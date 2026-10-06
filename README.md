@@ -1,12 +1,17 @@
 # MediVoz
 
-MediVoz es el MVP de una aplicación móvil para gestión de medicamentos con interfaz accesible, recordatorios, inventario y asistencia por voz en fases posteriores.
+MediVoz es el MVP de una aplicación móvil para gestión de medicamentos con interfaz accesible, recordatorios, inventario y asistente de voz con procesamiento de lenguaje natural en español.
 
 ## Estructura
 
-- `backend/`: API FastAPI, persistencia SQLite y pruebas automatizadas.
-- `mobile/`: app React Native con Expo en JavaScript y estructura MVVM.
+- `backend/`: API FastAPI, persistencia SQLite y pruebas automatizadas. Módulos: `health`, `medications`, `reminders`, `voice`.
+- `mobile/`: app React Native con Expo en JavaScript y estructura MVVM. Pestañas: Medicamentos, Recordatorios, Inventario y Voz.
 - `docs/`: guías técnicas y decisiones de arquitectura.
+- `docs/trazabilidad/`: matriz de trazabilidad, bitácora de desarrollo y decisiones técnicas (evidencia para el documento de tesis).
+
+## Asistente de voz
+
+`POST /voice/command` recibe el texto transcrito, por ejemplo `{"text": "ya me tomé la metformina"}`, reconoce la intención y ejecuta la acción. Responde con un texto que la app lee en voz alta. `GET /voice/metrics` devuelve la eficacia de los comandos por intención sin guardar lo que dijo el usuario.
 
 ## Guía de instalación y ejecución
 
