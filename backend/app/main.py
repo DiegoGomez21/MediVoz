@@ -16,6 +16,7 @@ from app.modules.reminders.router import router as reminders_router
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     database.Base.metadata.create_all(bind=database.engine)
+    database.ensure_inventory_columns()
     yield
 
 

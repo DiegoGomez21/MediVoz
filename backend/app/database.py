@@ -28,7 +28,7 @@ def _create_engine(database_url: str) -> Engine:
     return db_engine
 
 
-DATABASE_URL = os.getenv("MEDIVOZ_DATABASE_URL", DEFAULT_DATABASE_URL)
+DATABASE_URL = os.getenv("MEDIVOZ_DATABASE_URL") or os.getenv("DATABASE_URL", DEFAULT_DATABASE_URL)
 engine = _create_engine(DATABASE_URL)
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
@@ -39,6 +39,18 @@ def configure_database(database_url: str) -> None:
     DATABASE_URL = database_url
     engine = _create_engine(database_url)
     SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+
+
+def ensure_inventory_columns() -> None:
+    if not DATABASE_URL.startswith("sqlite"):
+        return
+
+    with engine.begin() as connection:
+        columns = {row[1] for row in connection.exec_driver_sql("PRAGMA table_info(medications)")}
+        if "stock_quantity" not in columns:
+            connection.exec_driver_sql("ALTER TABLE medications ADD COLUMN stock_quantity INTEGER NOT NULL DEFAULT 0")
+        if "critical_stock_quantity" not in columns:
+            connection.exec_driver_sql("ALTER TABLE medications ADD COLUMN critical_stock_quantity INTEGER NOT NULL DEFAULT 0")
 
 
 def get_db() -> Generator[Session, None, None]:

@@ -114,3 +114,19 @@ def test_mark_reminder_taken_creates_dose_log(client: TestClient):
     assert dose_log["status"] == "taken"
     assert "taken_at" in dose_log
     assert "created_at" in dose_log
+
+
+def test_mark_reminder_taken_decreases_inventory_by_one(client: TestClient):
+    medication_response = client.post(
+        "/medications",
+        json={"name": "Metformina", "dose_label": "500 mg", "stock_quantity": 2, "critical_stock_quantity": 1},
+    )
+    medication = medication_response.json()
+    reminder = client.post("/reminders", json={"medication_id": medication["id"], "time_of_day": "08:00"}).json()
+
+    response = client.post(f"/reminders/{reminder['id']}/taken")
+
+    assert response.status_code == 201
+    updated_medication = client.get(f"/medications/{medication['id']}").json()
+    assert updated_medication["stock_quantity"] == 1
+    assert updated_medication["is_stock_low"] is True

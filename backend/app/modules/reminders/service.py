@@ -46,4 +46,9 @@ def delete_reminder(db: Session, reminder_id: int) -> None:
 
 def mark_taken(db: Session, reminder_id: int) -> DoseLog:
     reminder = get_reminder_or_404(db, reminder_id)
-    return repository.create_taken_log(db, reminder)
+    dose_log = repository.create_taken_log(db, reminder)
+    medication = get_medication(db, reminder.medication_id)
+    if medication is not None and medication.stock_quantity > 0:
+        medication.stock_quantity -= 1
+        db.commit()
+    return dose_log

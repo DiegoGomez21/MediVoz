@@ -1,4 +1,24 @@
+import sqlite3
+
 from fastapi.testclient import TestClient
+
+
+def test_lifespan_adds_inventory_columns_to_legacy_sqlite_database(tmp_path):
+    from app import database
+    from app.main import create_app
+
+    database_path = tmp_path / "legacy.db"
+    connection = sqlite3.connect(database_path)
+    connection.execute("CREATE TABLE medications (id INTEGER PRIMARY KEY, name VARCHAR(120) NOT NULL, dose_label VARCHAR(120) NOT NULL, created_at DATETIME NOT NULL, updated_at DATETIME NOT NULL)")
+    connection.commit()
+    connection.close()
+    database.configure_database(f"sqlite:///{database_path}")
+
+    with TestClient(create_app()) as client:
+        response = client.post("/medications", json={"name": "Metformina", "dose_label": "500 mg", "stock_quantity": 5, "critical_stock_quantity": 2})
+
+    assert response.status_code == 201
+    assert response.json()["stock_quantity"] == 5
 
 
 def test_create_and_list_medications(client: TestClient):
@@ -19,6 +39,23 @@ def test_create_and_list_medications(client: TestClient):
 
     assert list_response.status_code == 200
     assert list_response.json() == [created]
+
+
+def test_create_medication_with_inventory_levels(client: TestClient):
+    response = client.post(
+        "/medications",
+        json={
+            "name": "Metformina",
+            "dose_label": "500 mg",
+            "stock_quantity": 12,
+            "critical_stock_quantity": 3,
+        },
+    )
+
+    assert response.status_code == 201
+    assert response.json()["stock_quantity"] == 12
+    assert response.json()["critical_stock_quantity"] == 3
+    assert response.json()["is_stock_low"] is False
 
 
 def test_get_patch_and_delete_medication(client: TestClient):

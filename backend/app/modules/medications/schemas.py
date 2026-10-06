@@ -6,6 +6,8 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 class MedicationBase(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     dose_label: str = Field(min_length=1, max_length=120)
+    stock_quantity: int = Field(default=0, ge=0)
+    critical_stock_quantity: int = Field(default=0, ge=0)
 
     @field_validator("name", "dose_label")
     @classmethod
@@ -23,6 +25,8 @@ class MedicationCreate(MedicationBase):
 class MedicationUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=120)
     dose_label: str | None = Field(default=None, min_length=1, max_length=120)
+    stock_quantity: int | None = Field(default=None, ge=0)
+    critical_stock_quantity: int | None = Field(default=None, ge=0)
 
     @field_validator("name", "dose_label")
     @classmethod
@@ -39,5 +43,8 @@ class MedicationRead(MedicationBase):
     id: int
     created_at: datetime
     updated_at: datetime
+    stock_quantity: int
+    critical_stock_quantity: int
+    is_stock_low: bool
 
     model_config = ConfigDict(from_attributes=True)
