@@ -5,6 +5,7 @@ import { StatusBar } from "expo-status-bar";
 import { InventoryScreen } from "./src/features/inventory/InventoryScreen";
 import { MedicationsScreen } from "./src/features/medications/MedicationsScreen";
 import { RemindersScreen } from "./src/features/reminders/RemindersScreen";
+import { VoiceAssistantScreen } from "./src/features/voice/VoiceAssistantScreen";
 
 export default function App() {
   const [activeSection, setActiveSection] = useState("medications");
@@ -33,8 +34,11 @@ export default function App() {
         <Pressable accessibilityLabel="Abrir inventario" accessibilityRole="tab" accessibilityState={{ selected: activeSection === "inventory" }} onPress={() => setActiveSection("inventory")} style={[styles.tab, activeSection === "inventory" ? styles.activeTab : null]}>
           <Text style={[styles.tabText, activeSection === "inventory" ? styles.activeTabText : null]}>Inventario</Text>
         </Pressable>
+        <Pressable accessibilityLabel="Abrir asistente de voz" accessibilityRole="tab" accessibilityState={{ selected: activeSection === "voice" }} onPress={() => setActiveSection("voice")} style={[styles.tab, activeSection === "voice" ? styles.activeTab : null]}>
+          <Text style={[styles.tabText, activeSection === "voice" ? styles.activeTabText : null]}>Voz</Text>
+        </Pressable>
       </View>
-      {activeSection === "medications" ? <MedicationsScreen /> : activeSection === "reminders" ? <RemindersScreen /> : <InventoryScreen />}
+      {activeSection === "medications" ? <MedicationsScreen /> : activeSection === "reminders" ? <RemindersScreen /> : activeSection === "inventory" ? <InventoryScreen /> : <VoiceAssistantScreen />}
       <StatusBar style="dark" />
     </View>
   );
