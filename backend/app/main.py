@@ -11,6 +11,7 @@ from app import database, models
 from app.modules.health.router import router as health_router
 from app.modules.medications.router import router as medications_router
 from app.modules.reminders.router import router as reminders_router
+from app.modules.voice.router import router as voice_router
 
 
 @asynccontextmanager
@@ -42,6 +43,7 @@ def create_app() -> FastAPI:
     app.include_router(health_router)
     app.include_router(medications_router)
     app.include_router(reminders_router)
+    app.include_router(voice_router)
     return app
 
 
