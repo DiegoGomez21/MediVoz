@@ -99,14 +99,14 @@ Cada decisión registra el contexto, las alternativas consideradas, lo elegido y
 **Contexto:** la app debía escuchar, entender y hablar desde Expo Go, sin compilar módulos nativos y con poco gasto.
 **Decisión:**
 - **Escuchar:** el teléfono graba (`expo-audio`) y el servidor transcribe con un modelo de audio detrás de cualquier endpoint con formato de OpenAI (`MEDIVOZ_STT_*`).
-- **Entender:** las reglas primero y, si no entienden, Claude Haiku (`MEDIVOZ_AI_*`).
+  El modelo es `mimo-v2.6-flash`, sin razonamiento y con los nombres de los medicamentos de la persona como pista.
+- **Entender:** las reglas primero y, si no entienden, Claude Haiku 5.5 (`MEDIVOZ_AI_*`).
 - **Hablar:** la voz del teléfono (`expo-speech`), también para leer las alarmas.
 - **Gasto:** cada tarea tiene su tope diario.
 - **Exposición pública:** con dominio, la API exige un token (`MEDIVOZ_API_TOKEN`) hasta tener login (US26).
 
-**Alternativas:** el reconocedor nativo de Android con `expo-speech-recognition` no funciona en Expo Go. `mimo-v2.6-flash` sí escucha audio, pero en las pruebas inventó la transcripción.
+**Alternativas:** el reconocedor nativo de Android con `expo-speech-recognition` no funciona en Expo Go. `gemini-4-argon` también transcribe bien, pero tarda 3,5 s, cuesta 250 veces más y guarda los datos 55 días. La primera prueba de MiMo pareció fallar porque el dictado llega en `reasoning_content` y no en `content`.
 **Consecuencias:**
-- El audio sale del teléfono hacia el proveedor elegido, y Ajustes lo explica.
-- `gemini-4-argon` por OpenCode Go guarda los datos 55 días, así que en producción conviene un Whisper propio en el VPS.
+- El audio sale del teléfono hacia el proveedor elegido, y Ajustes lo explica. Con MiMo por OpenCode Go no hay retención de datos (ZDR).
 - Con la app cerrada, la alarma suena pero no habla: para eso hace falta una compilación nativa.
 

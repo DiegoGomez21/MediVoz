@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from app.database import get_db
+from app.modules.medications import repository as medications_repository
 from app.modules.voice import service, stt
 from app.modules.voice.schemas import TranscribeRequest, TranscribeResponse, VoiceCommandRequest, VoiceCommandResponse, VoiceMetrics
 
@@ -20,11 +21,12 @@ def get_voice_metrics(db: Session = Depends(get_db)):
 
 
 @router.post("/transcribe", response_model=TranscribeResponse)
-def transcribe_voice(audio_in: TranscribeRequest):
+def transcribe_voice(audio_in: TranscribeRequest, db: Session = Depends(get_db)):
     if audio_in.format not in stt.FORMATS or len(audio_in.audio_base64) > stt.MAX_AUDIO_BASE64:
         raise HTTPException(status_code=400, detail="Formato de audio no válido o grabación muy larga.")
+    names = [medication.name for medication in medications_repository.list_medications(db)]
     try:
-        text = stt.transcribe(audio_in.audio_base64, audio_in.format)
+        text = stt.transcribe(audio_in.audio_base64, audio_in.format, names)
     except stt.TranscriptionUnavailable:
         raise HTTPException(status_code=503, detail="El reconocimiento de voz no está disponible. Escribe tu orden.")
     if text is None:

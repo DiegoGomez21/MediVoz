@@ -12,8 +12,9 @@ AUDIO = base64.b64encode(b"fake-m4a-bytes").decode()
 def fake_stt(monkeypatch: pytest.MonkeyPatch):
     """Turns transcription on against a fake OpenAI-compatible server: tests never spend quota."""
     monkeypatch.setenv("MEDIVOZ_STT_BASE_URL", "https://stt.example/v1/")
-    monkeypatch.setenv("MEDIVOZ_STT_MODEL", "gemini-4-argon")
+    monkeypatch.setenv("MEDIVOZ_STT_MODEL", "mimo-v2.6-flash")
     monkeypatch.setenv("MEDIVOZ_STT_API_KEY", "test-key")
+    monkeypatch.delenv("MEDIVOZ_STT_REASONING_EFFORT", raising=False)
     monkeypatch.setattr(stt, "_usage", {"day": None, "count": 0})
     calls: list[tuple] = []
     answer = {"content": " Ya me tomé el losartán.\n", "finish_reason": "stop"}
@@ -21,7 +22,8 @@ def fake_stt(monkeypatch: pytest.MonkeyPatch):
     def fake_post(url: str, body: dict, headers: dict, timeout: float) -> dict:
         calls.append((url, body, headers))
         assert timeout == stt.TIMEOUT_SECONDS
-        return {"choices": [{"finish_reason": answer["finish_reason"], "message": {"content": answer["content"]}}]}
+        message = {key: value for key, value in answer.items() if key != "finish_reason"}
+        return {"choices": [{"finish_reason": answer["finish_reason"], "message": message}]}
 
     monkeypatch.setattr(stt, "_post_json", fake_post)
     return calls, answer
@@ -36,11 +38,32 @@ def test_transcribes_the_recorded_phrase(client: TestClient, fake_stt):
     assert response.json() == {"text": "Ya me tomé el losartán."}
     url, body, headers = calls[0]
     assert url == "https://stt.example/v1/chat/completions"
-    assert body["model"] == "gemini-4-argon"
-    assert body["messages"][1]["content"][0] == {"type": "input_audio", "input_audio": {"data": AUDIO, "format": "m4a"}}
+    assert body["model"] == "mimo-v2.6-flash"
+    assert body["reasoning_effort"] == "none"
+    assert body["messages"][0]["content"][1] == {"type": "input_audio", "input_audio": {"data": AUDIO, "format": "m4a"}}
     assert headers["Authorization"] == "Bearer test-key"
     assert headers["User-Agent"].startswith("MediVoz/")
     assert headers["x-opencode-session"]
+
+
+def test_names_the_persons_medications_so_the_model_spells_them_right(client: TestClient, fake_stt):
+    calls, _ = fake_stt
+    client.post("/medications", json={"name": "Losartán", "dose_label": "50 mg"})
+
+    client.post("/voice/transcribe", json={"audio_base64": AUDIO, "format": "m4a"})
+
+    instruction = calls[0][1]["messages"][0]["content"][0]
+    assert instruction["type"] == "text"
+    assert "Losartán" in instruction["text"]
+
+
+def test_reads_the_phrase_when_the_model_answers_in_its_reasoning_field(client: TestClient, fake_stt):
+    _, answer = fake_stt
+    answer.update(content=None, reasoning_content="Ya me tomé el losartán.")
+
+    response = client.post("/voice/transcribe", json={"audio_base64": AUDIO, "format": "m4a"})
+
+    assert response.json() == {"text": "Ya me tomé el losartán."}
 
 
 def test_says_in_spanish_when_transcription_is_not_configured(client: TestClient, monkeypatch: pytest.MonkeyPatch):

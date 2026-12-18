@@ -128,10 +128,10 @@ Sirve cualquier servidor con el formato de chat de OpenAI (Ollama, vLLM, llama.c
 | Tarea | Dónde corre | Variables | Modelo probado |
 |---|---|---|---|
 | Entender frases que las reglas no entienden (IA-1) | Servidor | `MEDIVOZ_AI_*` | Claude Haiku 5.5 directo: 6/6, 0,9 s, ~0,0001 USD. Sin créditos de Claude: `muse-ember-1.1` por OpenCode Go, 6/6, 1,1 s, ~0,00006 USD. Sonnet 5.5 acertó lo mismo a 20 veces el costo |
-| Transcribir la voz (`POST /voice/transcribe`) | Servidor | `MEDIVOZ_STT_*` | `gemini-4-argon` por OpenCode Go: 4/4, 3,5 s, ~0,0035 USD. Es la tarea más cara: tope de 100 al día |
+| Transcribir la voz (`POST /voice/transcribe`) | Servidor | `MEDIVOZ_STT_*` | `mimo-v2.6-flash` por OpenCode Go, con los nombres de los medicamentos como pista y sin razonamiento: 4/4 en tres corridas, 2,2 s, ~0,000014 USD, sin retención de datos. `gemini-4-argon` también acertó, pero tarda 3,5 s, cuesta 250 veces más y guarda los datos 55 días |
 | Hablar (respuestas y alarmas) | Teléfono, `expo-speech` | Ajustes de la app | Voz del sistema, gratis |
 
-Cada tarea tiene su tope diario (`*_DAILY_LIMIT`) y cualquier servidor con formato de OpenAI sirve. Nota: OpenCode Go está pensado para agentes de programación; MediVoz se identifica como `MediVoz/1.0` y envía `x-opencode-session`. `gemini-4-argon` guarda datos 55 días según OpenCode; para producción conviene un Whisper propio.
+Cada tarea tiene su tope diario (`*_DAILY_LIMIT`) y cualquier servidor con formato de OpenAI sirve. Nota: OpenCode Go está pensado para agentes de programación; MediVoz se identifica como `MediVoz/1.0` y envía `x-opencode-session`. MiMo devuelve el dictado en `reasoning_content`; `stt.py` lo lee de ahí cuando `content` viene vacío.
 
 ### La app como "ejecutable"
 
