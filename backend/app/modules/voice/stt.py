@@ -1,0 +1,63 @@
+"""Speech to text: the phone records, an audio-capable model behind an OpenAI-compatible server transcribes.
+
+Configured only on the server: MEDIVOZ_STT_BASE_URL, MEDIVOZ_STT_MODEL and MEDIVOZ_STT_API_KEY (for example
+OpenCode Go with gemini-4-argon, or a Whisper server later). The audio is sent once and never stored here (RNF-02).
+"""
+
+import logging
+import os
+from datetime import date
+
+from app.modules.voice.llm_fallback import _post_json, openai_headers, take_daily_quota
+
+logger = logging.getLogger(__name__)
+
+FORMATS = {"m4a", "mp4", "aac", "wav", "mp3", "webm", "ogg"}
+# About 60 s of phone audio at 64 kbps, in base64.
+MAX_AUDIO_BASE64 = 700_000
+DEFAULT_DAILY_LIMIT = 300
+MAX_TOKENS = 400
+# Listening to audio takes the model 3 to 5 s; the person already waits for it.
+TIMEOUT_SECONDS = 15.0
+PROMPT = "Transcribe literalmente lo que dice la persona, en español. Responde solo con el texto, sin comillas."
+
+_usage: dict = {"day": None, "count": 0}
+
+
+class TranscriptionUnavailable(Exception):
+    """Transcription is off on this server."""
+
+
+def is_enabled() -> bool:
+    return bool(os.getenv("MEDIVOZ_STT_BASE_URL") and os.getenv("MEDIVOZ_STT_MODEL"))
+
+
+def transcribe(audio_base64: str, audio_format: str, today: date | None = None) -> str | None:
+    """Returns the phrase, or None when the model heard nothing or failed. Raises if transcription is off."""
+    if not is_enabled():
+        raise TranscriptionUnavailable()
+    if not take_daily_quota(_usage, int(os.getenv("MEDIVOZ_STT_DAILY_LIMIT", DEFAULT_DAILY_LIMIT)), today or date.today()):
+        logger.warning("STT daily limit reached")
+        return None
+    try:
+        choice = _post_json(
+            os.environ["MEDIVOZ_STT_BASE_URL"].rstrip("/") + "/chat/completions",
+            {
+                "model": os.environ["MEDIVOZ_STT_MODEL"],
+                "max_tokens": MAX_TOKENS,
+                "temperature": 0,
+                # Audio models think before answering; a dictation needs little of it.
+                "reasoning_effort": "low",
+                "messages": [
+                    {"role": "system", "content": PROMPT},
+                    {"role": "user", "content": [{"type": "input_audio", "input_audio": {"data": audio_base64, "format": audio_format}}]},
+                ],
+            },
+            openai_headers(os.getenv("MEDIVOZ_STT_API_KEY")),
+            timeout=TIMEOUT_SECONDS,
+        )["choices"][0]
+    except Exception as error:  # Network, timeout, quota or provider errors: the person is asked to repeat.
+        logger.warning("STT unavailable: %s", type(error).__name__)
+        return None
+    text = (choice.get("message", {}).get("content") or "").strip()
+    return text if choice.get("finish_reason") == "stop" and text else None

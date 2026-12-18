@@ -41,16 +41,51 @@ def configure_database(database_url: str) -> None:
     SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
 
-def ensure_inventory_columns() -> None:
+# Columns added after the first release. SQLite cannot alter tables through create_all,
+# so existing databases receive them here when the API starts.
+ADDED_COLUMNS = {
+    "medications": {
+        "stock_quantity": "INTEGER NOT NULL DEFAULT 0",
+        "critical_stock_quantity": "INTEGER NOT NULL DEFAULT 0",
+        "catalog_cum": "VARCHAR(40)",
+        "active_ingredient": "VARCHAR(400)",
+        "pharmaceutical_form": "VARCHAR(120)",
+        "laboratory": "VARCHAR(255)",
+        "schedule": "JSON",
+    },
+    "reminders": {
+        "days_of_week": "VARCHAR(20) NOT NULL DEFAULT '1,2,3,4,5,6,7'",
+        "dose_quantity": "INTEGER NOT NULL DEFAULT 1",
+        "instructions": "VARCHAR(160)",
+        "start_date": "DATE",
+        "end_date": "DATE",
+        "interval_days": "INTEGER",
+    },
+    "dose_logs": {
+        "scheduled_date": "DATE",
+        "units_deducted": "INTEGER NOT NULL DEFAULT 0",
+        "snooze_count": "INTEGER NOT NULL DEFAULT 0",
+    },
+    "voice_interactions": {
+        "resolved_by": "VARCHAR(10) NOT NULL DEFAULT 'rules'",
+    },
+}
+
+
+def ensure_schema_columns() -> None:
     if not DATABASE_URL.startswith("sqlite"):
         return
 
     with engine.begin() as connection:
-        columns = {row[1] for row in connection.exec_driver_sql("PRAGMA table_info(medications)")}
-        if "stock_quantity" not in columns:
-            connection.exec_driver_sql("ALTER TABLE medications ADD COLUMN stock_quantity INTEGER NOT NULL DEFAULT 0")
-        if "critical_stock_quantity" not in columns:
-            connection.exec_driver_sql("ALTER TABLE medications ADD COLUMN critical_stock_quantity INTEGER NOT NULL DEFAULT 0")
+        for table, added_columns in ADDED_COLUMNS.items():
+            existing = {row[1] for row in connection.exec_driver_sql(f"PRAGMA table_info({table})")}
+            if not existing:
+                continue
+            for column, definition in added_columns.items():
+                if column not in existing:
+                    connection.exec_driver_sql(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
+        # Logs written before doses were tied to a calendar day.
+        connection.exec_driver_sql("UPDATE dose_logs SET scheduled_date = date(taken_at, 'localtime') WHERE scheduled_date IS NULL")
 
 
 def get_db() -> Generator[Session, None, None]:

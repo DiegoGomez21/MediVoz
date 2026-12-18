@@ -45,3 +45,68 @@ Cada decisión registra el contexto, las alternativas consideradas, lo elegido y
   1. `expo-speech-recognition`: reconocimiento nativo del sistema, gratis, pero exige una *development build* (no funciona en Expo Go).
   2. Grabar audio con `expo-av` y enviarlo al backend para transcribirlo con Google Speech-to-Text: más control, pero con costo y envío de audio a la nube.
 - **Consecuencias:** el backend recibe solo texto, así que cualquiera de las dos opciones se conecta sin cambiar el PLN.
+
+## ADR-007 · Catálogo CUM como subconjunto local con autocompletado
+
+- **Contexto:** el plan (sección 5.7) pide registrar y buscar medicamentos con la base oficial del CUM del INVIMA, con búsqueda local por autocompletado y actualización manual.
+- **Alternativas:**
+  1. *Consultar la API de Datos Abiertos en cada búsqueda:* siempre actualizado, pero depende de internet y es lento para autocompletar.
+  2. *Empaquetar el catálogo dentro de la app móvil:* funciona sin backend, pero duplica datos y obliga a publicar la app para actualizarlo.
+  3. *Subconjunto local en la base SQLite del backend,* sembrado desde un CSV versionado y actualizable a petición.
+- **Decisión:** opción 3. `backend/app/modules/catalog/` guarda 1.525 productos vigentes de 34 principios activos de uso crónico. El importador agrupa las filas oficiales (una por principio activo y por rol) en un producto y deja un solo registro por producto, concentración, forma y titular, porque muchos códigos CUM solo difieren en el empaque. La búsqueda ignora tildes, coincide al inicio de palabra, corrige errores de escritura con la palabra más frecuente del catálogo y reúne en una sola sugerencia el mismo genérico de varios laboratorios.
+- **Elemento de interfaz:** campo de texto con lista de sugerencias debajo, dentro del flujo de la pantalla. Se prefirió a un selector desplegable o a una pantalla de búsqueda aparte porque el teclado no la tapa, no se recorta en pantallas pequeñas y deja escribir el medicamento a mano cuando no está en el subconjunto.
+- **Privacidad:** la búsqueda viaja por `POST`, así lo que el usuario escribe no queda en las URL ni en los registros del servidor, igual que los comandos de voz (RNF-02).
+- **Consecuencias:** el autocompletado responde en milisegundos y sin internet. El subconjunto no cubre todos los medicamentos; por eso el texto libre sigue permitido y el medicamento guarda el código CUM solo cuando se eligió del catálogo. Los nombres y concentraciones conservan las inconsistencias de la fuente oficial.
+
+## ADR-008 · Un registro de toma por recordatorio y día
+
+- **Contexto:** la app recordaba las tomas confirmadas solo en memoria; al reabrirla se podía confirmar otra vez y descontar el inventario dos veces. Además, un recordatorio en pausa desaparecía sin forma de reanudarlo.
+- **Decisión:** `DoseLog` guarda el día local al que pertenece la toma (`scheduled_date`) y las unidades descontadas (`units_deducted`). Hay un registro por recordatorio y día con estado `taken` o `skipped`; `GET /reminders/today` devuelve cada recordatorio con su estado. Confirmar es idempotente, cambiar de omitida a tomada reutiliza el registro, y deshacer lo borra y devuelve las unidades.
+- **Adherencia:** `GET /reminders/adherence` divide las tomas confirmadas entre las que debían hacerse. Como no se versiona el historial de horarios, cada día pasado se evalúa con los recordatorios actuales (activos y creados ese día o antes) más las tomas registradas; las de hoy que aún no llegan a su hora no cuentan.
+- **Consecuencias:** el estado sobrevive a reinicios y es el mismo por botón y por voz. El "día" es el del equipo que ejecuta la API, válido para el MVP local (ADR-005). La adherencia de días anteriores a un cambio de horario es aproximada; el reporte formal necesitará historial de horarios.
+
+## ADR-009 · Ajustes en el dispositivo y perfil de rendimiento
+
+- **Contexto:** el plan pide accesibilidad con texto ajustable y contraste (RNF-01); las pruebas se harán en teléfonos de gama baja de adultos mayores, donde las animaciones pueden recargar la app.
+- **Decisión:** los ajustes viven en `mobile/src/settings/settingsStore.js`, un almacén externo leído con `useSyncExternalStore` y guardado con AsyncStorage. `useTheme()` deriva de ellos el tema: escala tipográfica (los títulos crecen la mitad que el texto de lectura), paleta de alto contraste con bordes, sombras y nivel de movimiento. El perfil de rendimiento tiene tres niveles: **Fluido** (animaciones completas), **Equilibrado** (solo atenuaciones) y **Ahorro** (sin animaciones ni sombras); si el teléfono pide reducir movimiento, Fluido se comporta como Equilibrado.
+- **Reglas de animación:** solo se animan opacidad y transformaciones, que no recalculan el diseño; no se anima el cambio de pestaña ni la entrada de las listas al abrir una pantalla, solo los elementos que el usuario agrega o quita. Los valores salen de la guía `expo-animation`.
+- **Consecuencias:** no hace falta un proveedor de contexto, los servicios (voz, vibración) leen los ajustes sin hooks y las pruebas no necesitan envoltorios. Los estilos se generan una vez por tema con `makeStyles`.
+
+## ADR-010 · Pauta de dosificación en el medicamento
+
+- **Contexto:** el usuario pidió registrar la frecuencia de uso con fechas de inicio y fin. Antes, "3 veces al día" exigía crear 3 recordatorios a mano y un tratamiento de 7 días seguía sonando indefinidamente.
+- **Alternativas:**
+  1. *Pauta en el formulario de recordatorios:* sin cambios de modelo, pero sigue obligando a crear una toma por hora.
+  2. *Tabla nueva de pautas:* más normalizada, pero duplica lo que ya guardan los recordatorios.
+  3. *Pauta como JSON en el medicamento y recordatorios generados a partir de ella.*
+- **Decisión:** opción 3. `Medication.schedule` guarda la pauta tal como se escribió (inspirada en el tipo `Timing` de HL7 FHIR: frecuencia, horas, cantidad y límites). Al guardar, `sync_schedule_reminders` actualiza en su lugar los recordatorios cuya hora se mantiene, desactiva los que sobran si tienen tomas registradas (para conservar la adherencia) y borra los demás. Los recordatorios tienen `start_date`, `end_date` e `interval_days`; `is_scheduled_on` los respeta. Cantidades y existencias admiten medias unidades.
+- **Consecuencias:** un paso para el usuario y un solo origen de verdad para las horas. Los recordatorios creados antes o por voz siguen funcionando como tratamiento continuo; si luego se edita la pauta del medicamento, la pauta manda. "Cada X horas" solo acepta intervalos que dividen el día (4, 6, 8, 12, 24).
+
+## ADR-011 · El asistente de voz pregunta lo que falta sin guardar estado
+
+- **Contexto:** "Recuérdame tomar el ibuprofeno" sin hora fallaba. Pedir el dato que falta hace al asistente más natural, pero recordar la conversación en el servidor contradice RNF-02.
+- **Decisión:** la respuesta incluye un objeto `pending` (intención, dato que falta, lo ya conocido y el número de intento); la app lo guarda en memoria y lo reenvía con la siguiente frase. El backend lo valida y lo combina con lo que extrae de la nueva frase. Se pregunta como máximo dos veces; "cancelar", "no" u "olvídalo" descartan la pregunta.
+- **Consecuencias:** el servidor sigue sin estado y sin texto del usuario. Una pregunta no cuenta como fallo en las métricas; la acción completada cuenta una vez.
+
+## ADR-012 · La IA solo respalda a las reglas de voz, con permiso y en el servidor
+
+- **Contexto:** las reglas de `nlp.py` no entienden frases fuera de sus patrones. Hay créditos de la API de Claude y se quiere un uso barato y acotado.
+- **Decisión:** si las reglas devuelven `desconocido` en un comando nuevo, el backend consulta a Claude Haiku 5.5 (`llm_fallback.py`) con salida estructurada (intención, `medication_id`, hora), 256 tokens, sin razonamiento extendido, 5 s de espera, sin reintentos y un tope diario (`MEDIVOZ_AI_DAILY_LIMIT`, 200 por defecto). Solo actúa con `MEDIVOZ_AI_ENABLED=true`, `ANTHROPIC_API_KEY` en el servidor y el permiso de la persona (`allow_ai`, interruptor de Ajustes apagado por defecto). La respuesta se valida contra los medicamentos reales y el formato de hora; cualquier error deja la respuesta de las reglas.
+- **Consecuencias:** la clave nunca llega a la app; con la IA apagada el sistema funciona igual. La frase sí viaja a Anthropic (se informa en Ajustes) pero MediVoz no la guarda (RNF-02). `resolved_by` en las métricas permite comparar reglas e IA en la evaluación. El tope diario vive en memoria y se reinicia con el servidor.
+
+## ADR-013 · Un modelo por tarea, configurado en el servidor (2026-12-18)
+
+**Contexto:** la app debía escuchar, entender y hablar desde Expo Go, sin compilar módulos nativos y con poco gasto.
+**Decisión:**
+- **Escuchar:** el teléfono graba (`expo-audio`) y el servidor transcribe con un modelo de audio detrás de cualquier endpoint con formato de OpenAI (`MEDIVOZ_STT_*`).
+- **Entender:** las reglas primero y, si no entienden, Claude Haiku (`MEDIVOZ_AI_*`).
+- **Hablar:** la voz del teléfono (`expo-speech`), también para leer las alarmas.
+- **Gasto:** cada tarea tiene su tope diario.
+- **Exposición pública:** con dominio, la API exige un token (`MEDIVOZ_API_TOKEN`) hasta tener login (US26).
+
+**Alternativas:** el reconocedor nativo de Android con `expo-speech-recognition` no funciona en Expo Go. `mimo-v2.6-flash` sí escucha audio, pero en las pruebas inventó la transcripción.
+**Consecuencias:**
+- El audio sale del teléfono hacia el proveedor elegido, y Ajustes lo explica.
+- `gemini-4-argon` por OpenCode Go guarda los datos 55 días, así que en producción conviene un Whisper propio en el VPS.
+- Con la app cerrada, la alarma suena pero no habla: para eso hace falta una compilación nativa.
+

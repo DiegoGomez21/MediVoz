@@ -1,76 +1,134 @@
 import { useCallback, useEffect, useState } from "react";
 
 import { getMedications } from "../medications/medicationsService";
-import { createReminder, deleteReminder, getTodayReminders, markReminderTaken, updateReminder } from "./remindersService";
+import {
+  createReminder,
+  deleteReminder,
+  getAdherence,
+  getReminders,
+  getTodayReminders,
+  markReminderSkipped,
+  markReminderTaken,
+  undoReminderDose,
+  updateReminder
+} from "./remindersService";
+
+function messageOf(error, fallback) {
+  return error instanceof Error ? error.message : fallback;
+}
 
 export function useRemindersViewModel() {
   const [medications, setMedications] = useState([]);
   const [reminders, setReminders] = useState([]);
-  const [takenReminderIds, setTakenReminderIds] = useState([]);
-  const [takingReminderIds, setTakingReminderIds] = useState([]);
+  const [allReminders, setAllReminders] = useState([]);
+  const [adherence, setAdherence] = useState(null);
+  const [busyReminderIds, setBusyReminderIds] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
+  // Distingue "no hay recordatorios" de "no se pudieron cargar".
+  const [hasLoaded, setHasLoaded] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState(null);
+
+  const fetchEverything = useCallback(async () => {
+    const [loadedMedications, todayReminders, everyReminder, adherenceReport] = await Promise.all([
+      getMedications(),
+      getTodayReminders(),
+      getReminders(),
+      getAdherence(7)
+    ]);
+    setMedications(loadedMedications);
+    setReminders(todayReminders);
+    setAllReminders(everyReminder);
+    setAdherence(adherenceReport);
+    setHasLoaded(true);
+  }, []);
 
   const loadReminders = useCallback(async () => {
     setIsLoading(true);
     setErrorMessage(null);
 
     try {
-      const [loadedMedications, loadedReminders] = await Promise.all([getMedications(), getTodayReminders()]);
-      setMedications(loadedMedications);
-      setReminders(loadedReminders);
-      setTakenReminderIds([]);
+      await fetchEverything();
     } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : "No fue posible cargar los recordatorios.");
+      setErrorMessage(messageOf(error, "No fue posible cargar los recordatorios."));
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [fetchEverything]);
 
-  const saveReminder = useCallback(async (reminder) => {
+  // Después de un cambio se vuelve a leer todo sin mostrar el indicador de carga:
+  // el inventario y la adherencia dependen de cada toma.
+  const refresh = useCallback(async () => {
+    try {
+      await fetchEverything();
+    } catch (error) {
+      setErrorMessage(messageOf(error, "No fue posible actualizar los recordatorios."));
+    }
+  }, [fetchEverything]);
+
+  const runSaving = useCallback(async (action, fallback) => {
     setIsSaving(true);
     setErrorMessage(null);
 
     try {
-      const createdReminder = await createReminder(reminder);
-      setReminders((currentReminders) => [...currentReminders, createdReminder].sort((first, second) => first.time_of_day.localeCompare(second.time_of_day)));
-      return createdReminder;
+      const result = await action();
+      await refresh();
+      return result;
     } catch (error) {
-      const message = error instanceof Error ? error.message : "No fue posible guardar el recordatorio.";
-      setErrorMessage(message);
+      setErrorMessage(messageOf(error, fallback));
       throw error;
     } finally {
       setIsSaving(false);
     }
-  }, []);
+  }, [refresh]);
 
-  const confirmTaken = useCallback(async (reminderId) => {
-    setTakingReminderIds((currentIds) => [...currentIds, reminderId]);
+  const runOnReminder = useCallback(async (reminderId, action, fallback) => {
+    setBusyReminderIds((currentIds) => [...currentIds, reminderId]);
     setErrorMessage(null);
 
     try {
-      await markReminderTaken(reminderId);
-      setTakenReminderIds((currentIds) => [...currentIds, reminderId]);
+      const result = await action();
+      await refresh();
+      return result;
     } catch (error) {
-      const message = error instanceof Error ? error.message : "No fue posible confirmar la toma.";
-      setErrorMessage(message);
+      setErrorMessage(messageOf(error, fallback));
       throw error;
     } finally {
-      setTakingReminderIds((currentIds) => currentIds.filter((id) => id !== reminderId));
+      setBusyReminderIds((currentIds) => currentIds.filter((id) => id !== reminderId));
     }
-  }, []);
+  }, [refresh]);
 
-  const updateReminderRecord = useCallback(async (reminderId, reminder) => {
-    const updatedReminder = await updateReminder(reminderId, reminder);
-    setReminders((currentReminders) => currentReminders.map((currentReminder) => currentReminder.id === reminderId ? updatedReminder : currentReminder).filter((currentReminder) => currentReminder.is_active));
-    return updatedReminder;
-  }, []);
+  const saveReminder = useCallback((reminder) => runSaving(() => createReminder(reminder), "No fue posible guardar el recordatorio."), [runSaving]);
 
-  const removeReminder = useCallback(async (reminderId) => {
-    await deleteReminder(reminderId);
-    setReminders((currentReminders) => currentReminders.filter((reminder) => reminder.id !== reminderId));
-  }, []);
+  const updateReminderRecord = useCallback(
+    (reminderId, reminder) => runSaving(() => updateReminder(reminderId, reminder), "No fue posible actualizar el recordatorio."),
+    [runSaving]
+  );
+
+  const removeReminder = useCallback(
+    (reminderId) => runOnReminder(reminderId, () => deleteReminder(reminderId), "No fue posible eliminar el recordatorio."),
+    [runOnReminder]
+  );
+
+  const setReminderActive = useCallback(
+    (reminderId, isActive) => runOnReminder(reminderId, () => updateReminder(reminderId, { is_active: isActive }), "No fue posible cambiar el recordatorio."),
+    [runOnReminder]
+  );
+
+  const confirmTaken = useCallback(
+    (reminderId) => runOnReminder(reminderId, () => markReminderTaken(reminderId), "No fue posible confirmar la toma."),
+    [runOnReminder]
+  );
+
+  const skipDose = useCallback(
+    (reminderId) => runOnReminder(reminderId, () => markReminderSkipped(reminderId), "No fue posible omitir la toma."),
+    [runOnReminder]
+  );
+
+  const undoDose = useCallback(
+    (reminderId) => runOnReminder(reminderId, () => undoReminderDose(reminderId), "No fue posible deshacer el registro."),
+    [runOnReminder]
+  );
 
   useEffect(() => {
     void loadReminders();
@@ -79,15 +137,20 @@ export function useRemindersViewModel() {
   return {
     medications,
     reminders,
-    takenReminderIds,
-    takingReminderIds,
+    allReminders,
+    adherence,
+    busyReminderIds,
     isLoading,
+    hasLoaded,
     isSaving,
     errorMessage,
     loadReminders,
     saveReminder,
-    confirmTaken,
     updateReminder: updateReminderRecord,
-    removeReminder
+    removeReminder,
+    setReminderActive,
+    confirmTaken,
+    skipDose,
+    undoDose
   };
 }

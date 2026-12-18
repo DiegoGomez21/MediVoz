@@ -22,4 +22,6 @@ class VoiceInteraction(Base):
     id: Mapped[int] = mapped_column(primary_key=True, index=True)
     intent: Mapped[str] = mapped_column(String(40), nullable=False, index=True)
     success: Mapped[bool] = mapped_column(nullable=False)
+    # "rules" (nlp.py) or "ai" (llm_fallback.py), to compare both in the evaluation.
+    resolved_by: Mapped[str] = mapped_column(String(10), default="rules", nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)

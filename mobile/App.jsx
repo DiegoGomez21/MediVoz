@@ -1,76 +1,120 @@
-import { useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { BackHandler, Keyboard, View } from "react-native";
 import { StatusBar } from "expo-status-bar";
+import { BricolageGrotesque_700Bold, BricolageGrotesque_800ExtraBold, useFonts } from "@expo-google-fonts/bricolage-grotesque";
+import { initialWindowMetrics, SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { ToastHost } from "./src/components/Toast";
+import { HomeScreen } from "./src/features/home/HomeScreen";
 import { InventoryScreen } from "./src/features/inventory/InventoryScreen";
 import { MedicationsScreen } from "./src/features/medications/MedicationsScreen";
+import { startDoseNotifications } from "./src/features/notifications/doseNotifications";
 import { RemindersScreen } from "./src/features/reminders/RemindersScreen";
+import { SettingsScreen } from "./src/features/settings/SettingsScreen";
 import { VoiceAssistantScreen } from "./src/features/voice/VoiceAssistantScreen";
+import { ScreenActionsProvider } from "./src/navigation/ScreenActions";
+import { TabBar } from "./src/navigation/TabBar";
+import { loadSettings } from "./src/settings/settingsStore";
+import { colors, TAB_BAR_CLEARANCE, useTheme } from "./src/theme";
 
-export default function App() {
-  const [activeSection, setActiveSection] = useState("medications");
+const TABS = [
+  { key: "home", label: "Hoy", icon: "home", accessibilityLabel: "Abrir inicio" },
+  { key: "medications", label: "Medicinas", icon: "medkit", accessibilityLabel: "Abrir medicamentos" },
+  { key: "reminders", label: "Alarmas", icon: "alarm", accessibilityLabel: "Abrir recordatorios" },
+  { key: "inventory", label: "Inventario", icon: "cube", accessibilityLabel: "Abrir inventario" }
+];
+
+const VOICE_TAB = { key: "voice", label: "Hablar", accessibilityLabel: "Abrir asistente de voz" };
+const HOME = "home";
+const SETTINGS = "settings";
+
+// En pruebas no hay medición nativa del área segura; se parte de insets en cero.
+const FALLBACK_METRICS = { frame: { x: 0, y: 0, width: 0, height: 0 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } };
+
+function useKeyboardVisible() {
+  const [visible, setVisible] = useState(false);
+
+  useEffect(() => {
+    const showSubscription = Keyboard.addListener("keyboardDidShow", () => setVisible(true));
+    const hideSubscription = Keyboard.addListener("keyboardDidHide", () => setVisible(false));
+    return () => {
+      showSubscription.remove();
+      hideSubscription.remove();
+    };
+  }, []);
+
+  return visible;
+}
+
+function AppContent() {
+  const [activeSection, setActiveSection] = useState(HOME);
+  const sectionBeforeSettings = useRef(HOME);
+  const insets = useSafeAreaInsets();
+  const theme = useTheme();
+  const isKeyboardVisible = useKeyboardVisible();
+
+  const openSettings = useCallback(() => {
+    setActiveSection((current) => {
+      if (current !== SETTINGS) {
+        sectionBeforeSettings.current = current;
+      }
+      return SETTINGS;
+    });
+  }, []);
+
+  const closeSettings = useCallback(() => setActiveSection(sectionBeforeSettings.current), []);
+
+  // El botón "atrás" de Android vuelve a la pantalla anterior en vez de cerrar la app.
+  useEffect(() => {
+    const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
+      if (activeSection === HOME) {
+        return false;
+      }
+      setActiveSection(activeSection === SETTINGS ? sectionBeforeSettings.current : HOME);
+      return true;
+    });
+    return () => subscription.remove();
+  }, [activeSection]);
+
+  useEffect(() => startDoseNotifications(), []);
+
+  const screenActions = useMemo(() => ({ openSettings }), [openSettings]);
+  // Con el teclado abierto la barra se oculta: en Android quedaría flotando sobre el teclado y tapando el formulario.
+  const showTabBar = !isKeyboardVisible;
 
   return (
-    <View style={styles.app}>
-      <View style={styles.navigation}>
-        <Pressable
-          accessibilityLabel="Abrir medicamentos"
-          accessibilityRole="tab"
-          accessibilityState={{ selected: activeSection === "medications" }}
-          onPress={() => setActiveSection("medications")}
-          style={[styles.tab, activeSection === "medications" ? styles.activeTab : null]}
-        >
-          <Text style={[styles.tabText, activeSection === "medications" ? styles.activeTabText : null]}>Medicamentos</Text>
-        </Pressable>
-        <Pressable
-          accessibilityLabel="Abrir recordatorios"
-          accessibilityRole="tab"
-          accessibilityState={{ selected: activeSection === "reminders" }}
-          onPress={() => setActiveSection("reminders")}
-          style={[styles.tab, activeSection === "reminders" ? styles.activeTab : null]}
-        >
-          <Text style={[styles.tabText, activeSection === "reminders" ? styles.activeTabText : null]}>Recordatorios</Text>
-        </Pressable>
-        <Pressable accessibilityLabel="Abrir inventario" accessibilityRole="tab" accessibilityState={{ selected: activeSection === "inventory" }} onPress={() => setActiveSection("inventory")} style={[styles.tab, activeSection === "inventory" ? styles.activeTab : null]}>
-          <Text style={[styles.tabText, activeSection === "inventory" ? styles.activeTabText : null]}>Inventario</Text>
-        </Pressable>
-        <Pressable accessibilityLabel="Abrir asistente de voz" accessibilityRole="tab" accessibilityState={{ selected: activeSection === "voice" }} onPress={() => setActiveSection("voice")} style={[styles.tab, activeSection === "voice" ? styles.activeTab : null]}>
-          <Text style={[styles.tabText, activeSection === "voice" ? styles.activeTabText : null]}>Voz</Text>
-        </Pressable>
+    <ScreenActionsProvider value={screenActions}>
+      <View style={{ backgroundColor: theme.colors.canvas, flex: 1, paddingTop: insets.top }}>
+        {activeSection === HOME ? <HomeScreen onNavigate={setActiveSection} /> : null}
+        {activeSection === "medications" ? <MedicationsScreen /> : null}
+        {activeSection === "reminders" ? <RemindersScreen /> : null}
+        {activeSection === "inventory" ? <InventoryScreen /> : null}
+        {activeSection === "voice" ? <VoiceAssistantScreen /> : null}
+        {activeSection === SETTINGS ? <SettingsScreen onBack={closeSettings} /> : null}
+        <ToastHost bottomOffset={showTabBar ? TAB_BAR_CLEARANCE - 24 : 16} />
+        {showTabBar ? <TabBar activeKey={activeSection} onSelect={setActiveSection} tabs={TABS} voiceTab={VOICE_TAB} /> : null}
+        <StatusBar style="dark" />
       </View>
-      {activeSection === "medications" ? <MedicationsScreen /> : activeSection === "reminders" ? <RemindersScreen /> : activeSection === "inventory" ? <InventoryScreen /> : <VoiceAssistantScreen />}
-      <StatusBar style="dark" />
-    </View>
+    </ScreenActionsProvider>
   );
 }
 
-const styles = StyleSheet.create({
-  app: {
-    flex: 1
-  },
-  navigation: {
-    backgroundColor: "#FFFFFF",
-    flexDirection: "row",
-    paddingHorizontal: 16,
-    paddingTop: 44
-  },
-  tab: {
-    alignItems: "center",
-    borderBottomColor: "transparent",
-    borderBottomWidth: 3,
-    flex: 1,
-    minHeight: 48,
-    justifyContent: "center"
-  },
-  activeTab: {
-    borderBottomColor: "#147D73"
-  },
-  tabText: {
-    color: "#475467",
-    fontSize: 16,
-    fontWeight: "700"
-  },
-  activeTabText: {
-    color: "#147D73"
+export default function App() {
+  const [fontsLoaded, fontError] = useFonts({ BricolageGrotesque_700Bold, BricolageGrotesque_800ExtraBold });
+  const [settingsReady, setSettingsReady] = useState(false);
+
+  useEffect(() => {
+    // Los ajustes guardados (tamaño de texto, contraste) se aplican antes del primer dibujo.
+    loadSettings().finally(() => setSettingsReady(true));
+  }, []);
+
+  if (!settingsReady || (!fontsLoaded && !fontError)) {
+    return <View style={{ backgroundColor: colors.canvas, flex: 1 }} />;
   }
-});
+
+  return (
+    <SafeAreaProvider initialMetrics={initialWindowMetrics ?? FALLBACK_METRICS}>
+      <AppContent />
+    </SafeAreaProvider>
+  );
+}

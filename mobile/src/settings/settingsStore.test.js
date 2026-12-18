@@ -1,0 +1,107 @@
+import AsyncStorage from "@react-native-async-storage/async-storage";
+
+import { buildTheme } from "../theme";
+import { DEFAULT_SETTINGS, getSettings, loadSettings, resetSettings, speechRateOf, subscribe, textScaleOf, updateSetting } from "./settingsStore";
+
+const flush = () => new Promise((resolve) => setImmediate(resolve));
+
+describe("settingsStore", () => {
+  beforeEach(async () => {
+    await AsyncStorage.clear();
+    resetSettings();
+    await flush();
+  });
+
+  it("starts with the default settings", () => {
+    expect(getSettings()).toEqual(DEFAULT_SETTINGS);
+    expect(textScaleOf(getSettings())).toBe(1);
+    expect(speechRateOf(getSettings())).toBe(0.9);
+  });
+
+  it("updates a setting, notifies the screens and saves it on the device", async () => {
+    const listener = jest.fn();
+    const unsubscribe = subscribe(listener);
+
+    updateSetting("textSize", "muy-grande");
+    await flush();
+    unsubscribe();
+
+    expect(getSettings().textSize).toBe("muy-grande");
+    expect(textScaleOf(getSettings())).toBe(1.3);
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(await AsyncStorage.getItem("medivoz.settings.v1")).textSize).toBe("muy-grande");
+  });
+
+  it("ignores values that are not valid options", () => {
+    updateSetting("textSize", "enorme");
+    updateSetting("desconocido", true);
+
+    expect(getSettings()).toEqual(DEFAULT_SETTINGS);
+  });
+
+  it("loads saved settings and discards anything unknown or corrupted", async () => {
+    await AsyncStorage.setItem("medivoz.settings.v1", JSON.stringify({ highContrast: true, performance: "turbo", speechRate: "lenta", extra: 1 }));
+
+    await loadSettings();
+
+    expect(getSettings()).toEqual({ ...DEFAULT_SETTINGS, highContrast: true, speechRate: "lenta" });
+
+    await AsyncStorage.setItem("medivoz.settings.v1", "{no es json");
+    resetSettings();
+    await flush();
+    await AsyncStorage.setItem("medivoz.settings.v1", "{no es json");
+
+    await expect(loadSettings()).resolves.toEqual(DEFAULT_SETTINGS);
+  });
+});
+
+describe("buildTheme", () => {
+  it("scales the type ramp with the text size", () => {
+    const normal = buildTheme(DEFAULT_SETTINGS);
+    const large = buildTheme({ ...DEFAULT_SETTINGS, textSize: "muy-grande" });
+
+    expect(normal.type.body.fontSize).toBe(18);
+    expect(large.type.body.fontSize).toBe(23);
+    expect(large.type.body.lineHeight).toBe(34);
+    expect(large.font(20)).toBe(26);
+  });
+
+  it("scales headings half as much as the reading text", () => {
+    const normal = buildTheme(DEFAULT_SETTINGS);
+    const large = buildTheme({ ...DEFAULT_SETTINGS, textSize: "muy-grande" });
+
+    expect(normal.type.display.fontSize).toBe(38);
+    expect(large.type.display.fontSize).toBe(44);
+    expect(large.type.title.fontSize).toBe(30);
+    expect(large.headingFont(31)).toBe(36);
+  });
+
+  it("switches to the high contrast palette with visible borders", () => {
+    const theme = buildTheme({ ...DEFAULT_SETTINGS, highContrast: true });
+
+    expect(theme.colors.ink).toBe("#000000");
+    expect(theme.type.subhead.color).toBe(theme.colors.inkMuted);
+    expect(theme.surfaceBorder).toEqual({ borderColor: "#000000", borderWidth: 2 });
+    expect(buildTheme(DEFAULT_SETTINGS).surfaceBorder).toBeNull();
+  });
+
+  it("maps the performance profile to a motion level", () => {
+    expect(buildTheme(DEFAULT_SETTINGS).motionLevel).toBe("full");
+    expect(buildTheme({ ...DEFAULT_SETTINGS, performance: "equilibrado" }).motionLevel).toBe("reduced");
+    expect(buildTheme({ ...DEFAULT_SETTINGS, performance: "ahorro" }).motionLevel).toBe("none");
+  });
+
+  it("respects the reduced motion setting of the phone", () => {
+    expect(buildTheme(DEFAULT_SETTINGS, true).motionLevel).toBe("reduced");
+    expect(buildTheme({ ...DEFAULT_SETTINGS, performance: "ahorro" }, true).motionLevel).toBe("none");
+  });
+
+  it("drops the shadows in the saving profile", () => {
+    expect(buildTheme(DEFAULT_SETTINGS).shadows.card).toBeDefined();
+    expect(buildTheme({ ...DEFAULT_SETTINGS, performance: "ahorro" }).shadows).toEqual({ card: undefined, bar: undefined, raised: undefined });
+  });
+
+  it("reuses the same theme object for equal settings", () => {
+    expect(buildTheme({ ...DEFAULT_SETTINGS })).toBe(buildTheme({ ...DEFAULT_SETTINGS }));
+  });
+});

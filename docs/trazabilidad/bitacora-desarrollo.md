@@ -47,10 +47,68 @@ Registro cronológico de las iteraciones del MVP. Las fechas y hashes salen de `
 - **Verificación:** backend 52 pruebas (39 nuevas de voz), móvil 35 pruebas (9 nuevas), lint y verificación JS-only sin errores.
 - **Pendiente del sprint:** reconocimiento de voz (STT) integrado en la app (ver ADR-006); validar en emulador o teléfono físico.
 
+## 2026-10-20 a 2026-10-21 · Expo SDK 57 y rediseño de la interfaz
+
+- **Commit:** pendiente (cambios en el árbol de trabajo).
+- **Actualización:** Expo SDK 52 → 57 (React Native 0.86, React 19) para que el proyecto abra en la versión de Expo Go disponible en la tienda.
+- **Rediseño:** sistema de tokens en `mobile/src/theme/` (color, tipografía Bricolage Grotesque, espaciado, radios, sombras), componentes compartidos en `mobile/src/components/`, barra inferior con el micrófono del asistente en el centro y pantalla de inicio **Hoy**.
+- **Verificación:** móvil 35 pruebas, lint y `expo-doctor` sin errores; revisión visual en la versión web.
+
+## 2026-11-09 · Sprint 4: catálogo CUM, adherencia y configuración
+
+- **Commit:** pendiente (cambios en el árbol de trabajo).
+- **Catálogo CUM (RF-03):** módulo `catalog` en el backend con un subconjunto local de 1.525 productos vigentes de uso crónico, descargado del conjunto oficial del INVIMA en Datos Abiertos Colombia (`backend/scripts/update_cum_catalog.py` → `backend/app/modules/catalog/data/cum_subset.csv`). Búsqueda por nombre comercial o principio activo, sin tildes y tolerante a errores de escritura; actualización manual desde la fuente oficial. En la app, el nombre del medicamento se autocompleta y guarda el código CUM (ver ADR-007).
+- **Recordatorios:** días de la semana, cantidad por toma e indicaciones; estado diario persistente de cada toma (pendiente, tomada, omitida) con un registro por recordatorio y día, de modo que confirmar dos veces no descuenta dos veces el inventario; deshacer devuelve las unidades; los recordatorios en pausa se pueden reanudar (ver ADR-008).
+- **Adherencia (RF-07, RF-12):** `GET /reminders/adherence` y resumen semanal en la pantalla de inicio.
+- **Inventario:** días de cobertura según los recordatorios activos y reabastecimiento desde la app.
+- **Configuración (RNF-01):** pantalla de Ajustes con tamaño de texto, alto contraste, perfil de rendimiento para las animaciones, vibración, voz, estado del catálogo y de la conexión. Los ajustes se guardan en el dispositivo (ver ADR-009).
+- **Interfaz:** animaciones solo de opacidad y transformación, reguladas por el perfil de rendimiento; avisos con opción de deshacer; mensajes de error en español con botón para reintentar; confirmación en dos pasos antes de eliminar; el botón "atrás" de Android vuelve al inicio; la barra inferior se oculta con el teclado abierto.
+- **Voz:** respuestas con el estado real de las tomas, aviso de tomas atrasadas y corrección gramatical ("a la 1", "1 unidad").
+- **Verificación:** backend 99 pruebas (47 nuevas), móvil 109 pruebas (74 nuevas), lint y verificación JS-only sin errores. Auditoría de desbordes en la versión web a 320, 375 y 1024 px, con texto "Muy grande" y alto contraste: sin elementos fuera de la pantalla.
+- **Pendiente del sprint:** validar en un teléfono físico las animaciones, la vibración y el teclado; notificaciones del dispositivo (RF-06).
+
+## 2026-12-17 · Expo SDK 58 y prueba en teléfono físico
+
+- **Commit:** pendiente (cambios en el árbol de trabajo).
+- **Motivo:** Expo Go de la tienda pasó a SDK 58 y no abre proyectos SDK 57.
+- **Actualización:** Expo SDK 57 → 58 (React Native 0.88, React 19.3, Reanimated 4.7, Jest 30); se agrega `expo-font` (dependencia requerida por `@expo/vector-icons`) y el resolvedor de pruebas de Reanimated en la configuración de Jest.
+- **Conexión remota:** la app se abre en el teléfono con Expo Go a través de Tailscale (red privada), sin exponer la API a internet.
+- **Verificación:** móvil 109 pruebas, `expo-doctor` 20/20, lint y verificación JS-only sin errores.
+
+## 2026-12-17 · Sprint 5: pauta de dosificación y voz que pregunta
+
+- **Commit:** pendiente (cambios en el árbol de trabajo).
+- **Pauta de dosificación (RF-04):** el formulario del medicamento incluye "¿Cómo lo tomas?": varias veces al día, cada X horas, días de la semana, cada X días o solo cuando lo necesite; cantidad por toma con medias tabletas; inicio y duración (continuo, por N días o hasta una fecha); indicaciones. Al guardar se generan los recordatorios; al terminar el tratamiento dejan de sonar y la adherencia y los días de cobertura respetan las fechas (ver ADR-010). El modelo se inspira en el tipo `Timing` de HL7 FHIR.
+- **Voz que pregunta (RF-15):** si a un comando le falta la hora o el medicamento, el asistente lo pregunta y completa la acción con la siguiente respuesta; "cancelar" descarta la pregunta. El backend sigue sin guardar el texto (ver ADR-011).
+- **Inventario:** existencias con medias unidades (9,5).
+- **IA:** propuesta de puntos de integración con Claude Haiku 5.5 en `docs/architecture/puntos-ia.md` (sin implementar).
+- **Backlog:** se registra el inicio de sesión con Google (US26).
+- **Notificaciones (RF-06):** con `expo-notifications` (funciona en Expo Go para avisos locales; los push remotos requieren una build propia desde el SDK 53). La app programa los avisos de los próximos 7 días respetando fechas, días e intervalos, omite las tomas de hoy ya registradas y los reprograma al abrir la app o al cambiar cualquier dato. Cada aviso trae "Ya la tomé" (registra la toma) y "Posponer 10 min".
+- **Verificación:** backend 123 pruebas, móvil 132 pruebas, lint y verificación JS-only sin errores, expo-doctor 20/20; migración probada sobre una copia de la base real.
+- **Pendiente del sprint:** probar en el teléfono el formulario, la voz y las notificaciones; registrar "pospuso" en la adherencia (RF-07).
+
+### 2026-12-17 (tarde) · "Pospuso" y respaldo de voz con IA
+
+- **Pospuso (RF-07):** el botón "Posponer 10 min" de la alarma ahora queda registrado (`POST /reminders/{id}/snoozed`, columna `snooze_count`). El inicio muestra "Pospusiste N alarmas".
+- **Fallo corregido:** al posponer, la app se abría, se volvían a programar los avisos y se borraba la alarma pospuesta. Ahora la sincronización conserva las alarmas pospuestas hasta que la toma se registra.
+- **IA-1:** si las reglas no entienden un comando nuevo, el backend consulta a Claude Haiku 5.5 (`llm_fallback.py`) con salida estructurada, 256 tokens, 5 s sin reintentos y un tope diario. Hay doble interruptor: `MEDIVOZ_AI_ENABLED` + `ANTHROPIC_API_KEY` en el servidor y "Usar IA para entender mejor" en Ajustes (apagado por defecto). La respuesta de la IA se valida (medicamento existente, hora válida) y `GET /voice/metrics` cuenta `resolved_by_ai`. Ver ADR-012.
+- **Verificación:** backend 132 y móvil 136 pruebas en verde; lint limpio. Las pruebas usan un cliente falso: aún no se ha hecho una llamada real a la API.
+
+## 2026-12-18 · Voz completa y despliegue
+
+- **Escuchar (US21):**
+  - Botón "Toca para hablar": graba con `expo-audio` y el servidor transcribe en `POST /voice/transcribe`.
+  - Probado con audio real: unos 3 s por frase.
+- **Alarmas con voz:** con la app abierta, o al tocar la notificación, MediVoz lee la alarma en voz alta.
+- **Modelos:** un modelo por tarea, configurado por variables de entorno (ADR-013). IA-1 queda con Claude Haiku y la transcripción con OpenCode Go.
+- **Seguridad:** token de API para cuando el servidor sea público.
+- **Despliegue:** Dockerfile y docker-compose para el VPS.
+- **Pruebas:** 141 en el backend y 145 en el móvil.
+
 ## Próximos pasos
 
 1. Levantar backend y app en el dispositivo y hacer la QA manual del flujo completo, incluida la voz.
 2. Integrar STT en la app (ADR-006) y medir la eficacia con `GET /voice/metrics`.
-3. Catálogo CUM local (RF-03) para que el PLN reconozca más medicamentos.
-4. Adherencia completa (no tomó / pospuso), síntomas y reportes.
+3. Notificaciones del dispositivo a la hora de cada toma, con posponer (RF-06, RF-07).
+4. Registro de síntomas y reporte exportable de adherencia y consumo (RF-08, RF-12).
 5. Fases 2, 5 y 6 del plan: encuestas, pruebas SUS y análisis.

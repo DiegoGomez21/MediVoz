@@ -1,0 +1,85 @@
+import { ApiError, deleteRequest, getJson, onDataChanged, postJson } from "./client";
+
+describe("API client", () => {
+  beforeEach(() => {
+    global.fetch = jest.fn();
+  });
+
+  afterEach(() => {
+    jest.resetAllMocks();
+  });
+
+  it("tells listeners when a change succeeds, but not on reads or failures", async () => {
+    const listener = jest.fn();
+    const stop = onDataChanged(listener);
+    global.fetch.mockResolvedValue({ ok: true, json: async () => ({}) });
+
+    await getJson("/reminders");
+    expect(listener).not.toHaveBeenCalled();
+    await postJson("/reminders/1/taken");
+    expect(listener).toHaveBeenCalledTimes(1);
+
+    global.fetch.mockResolvedValue({ ok: false, status: 400, json: async () => ({}) });
+    await expect(postJson("/reminders", {})).rejects.toBeInstanceOf(ApiError);
+    expect(listener).toHaveBeenCalledTimes(1);
+
+    stop();
+    global.fetch.mockResolvedValue({ ok: true, json: async () => ({}) });
+    await deleteRequest("/reminders/1");
+    expect(listener).toHaveBeenCalledTimes(1);
+  });
+
+  it("explains in Spanish that the server cannot be reached", async () => {
+    global.fetch.mockRejectedValue(new TypeError("Network request failed"));
+
+    const request = getJson("/medications");
+
+    await expect(request).rejects.toBeInstanceOf(ApiError);
+    await expect(request).rejects.toThrow("No hay conexión con MediVoz. Revisa que el servidor esté encendido y que el Wi-Fi esté activo.");
+  });
+
+  it("shows the explanation the API gives when an external service fails", async () => {
+    global.fetch.mockResolvedValue({ ok: false, status: 503, json: async () => ({ detail: "No fue posible consultar la fuente oficial del INVIMA." }) });
+
+    await expect(postJson("/catalog/update")).rejects.toThrow("No fue posible consultar la fuente oficial del INVIMA.");
+  });
+
+  it("uses a generic message for unexpected server errors", async () => {
+    global.fetch.mockResolvedValue({
+      ok: false,
+      status: 500,
+      json: async () => {
+        throw new SyntaxError("Unexpected token");
+      }
+    });
+
+    await expect(getJson("/medications")).rejects.toThrow("El servidor de MediVoz respondió con un error (500).");
+  });
+
+  it("does not show the technical detail of a validation error", async () => {
+    global.fetch.mockResolvedValue({ ok: false, status: 400, json: async () => ({ detail: "Medication does not exist" }) });
+
+    await expect(postJson("/reminders", {})).rejects.toThrow("Algunos datos no son válidos. Revísalos e inténtalo de nuevo.");
+  });
+
+  it("tells the user that a record no longer exists", async () => {
+    global.fetch.mockResolvedValue({ ok: false, status: 404, json: async () => ({ detail: "Reminder not found" }) });
+
+    const request = deleteRequest("/reminders/9");
+
+    await expect(request).rejects.toThrow("Ese registro ya no existe. Actualiza la pantalla.");
+    await expect(request).rejects.toMatchObject({ status: 404 });
+  });
+
+  it("sends the server token on every request when the build has one", async () => {
+    process.env.EXPO_PUBLIC_API_TOKEN = "s3creto";
+    global.fetch.mockResolvedValue({ ok: true, json: async () => ({}) });
+
+    await getJson("/medications");
+    await postJson("/reminders/1/taken", { note: "x" });
+
+    expect(global.fetch.mock.calls[0][1]).toEqual({ headers: { Authorization: "Bearer s3creto" } });
+    expect(global.fetch.mock.calls[1][1].headers).toMatchObject({ Authorization: "Bearer s3creto", "Content-Type": "application/json" });
+    delete process.env.EXPO_PUBLIC_API_TOKEN;
+  });
+});

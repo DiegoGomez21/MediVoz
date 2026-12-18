@@ -195,3 +195,17 @@ def spoken_time(time_of_day: str) -> str:
     if minute == 30:
         return f"{display_hour} y media {period}"
     return f"{display_hour} y {minute} {period}"
+
+
+def _article(time_of_day: str) -> str:
+    """'la' for one o'clock and 'las' for the rest: «a la 1 de la tarde», «a las 8 de la noche»."""
+    hour = int(time_of_day.split(":")[0])
+    return "la" if hour % 12 == 1 else "las"
+
+
+def spoken_at(time_of_day: str) -> str:
+    return f"a {_article(time_of_day)} {spoken_time(time_of_day)}"
+
+
+def spoken_of(time_of_day: str) -> str:
+    return f"de {_article(time_of_day)} {spoken_time(time_of_day)}"

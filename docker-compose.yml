@@ -1,0 +1,26 @@
+# MediVoz API on a server. Usage: cp .env.example .env, edit it, then `docker compose up -d --build`.
+# The API has no login yet (US26), so it only listens on MEDIVOZ_BIND: 127.0.0.1 by default, or the
+# server's Tailscale IP so only your devices reach it. Never 0.0.0.0 until there is a login.
+services:
+  api:
+    build: ./backend
+    restart: unless-stopped
+    env_file: .env
+    ports:
+      - "${MEDIVOZ_BIND:-127.0.0.1}:${MEDIVOZ_PORT:-8000}:8000"
+    volumes:
+      - medivoz-data:/data
+
+  # Open models, only with `docker compose --profile modelos-abiertos up -d`.
+  # Then set MEDIVOZ_AI_PROVIDER=openai_compatible, MEDIVOZ_AI_BASE_URL=http://ollama:11434/v1
+  # and pull the model once: `docker compose exec ollama ollama pull qwen2.5:3b`.
+  ollama:
+    image: ollama/ollama
+    profiles: ["modelos-abiertos"]
+    restart: unless-stopped
+    volumes:
+      - ollama-models:/root/.ollama
+
+volumes:
+  medivoz-data:
+  ollama-models:

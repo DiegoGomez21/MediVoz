@@ -1,0 +1,201 @@
+import * as Notifications from "expo-notifications";
+
+import { postJson } from "../../api/client";
+import { updateSetting } from "../../settings/settingsStore";
+import { speak } from "../voice/voiceService";
+import {
+  ACTION_SNOOZE,
+  ACTION_TAKE,
+  announceDose,
+  handleDoseResponse,
+  planDoseNotifications,
+  syncDoseNotifications
+} from "./doseNotifications";
+
+jest.unmock("./doseNotifications");
+
+jest.mock("../voice/voiceService", () => ({ speak: jest.fn() }));
+
+jest.mock("expo-notifications", () => ({
+  AndroidImportance: { MAX: 5 },
+  DEFAULT_ACTION_IDENTIFIER: "expo.modules.notifications.actions.DEFAULT",
+  SchedulableTriggerInputTypes: { DATE: "date" },
+  setNotificationChannelAsync: jest.fn(() => Promise.resolve()),
+  setNotificationCategoryAsync: jest.fn(() => Promise.resolve()),
+  getPermissionsAsync: jest.fn(() => Promise.resolve({ granted: true })),
+  requestPermissionsAsync: jest.fn(() => Promise.resolve({ granted: true })),
+  getAllScheduledNotificationsAsync: jest.fn(() => Promise.resolve([])),
+  cancelScheduledNotificationAsync: jest.fn(() => Promise.resolve()),
+  scheduleNotificationAsync: jest.fn(() => Promise.resolve("id"))
+}));
+
+jest.mock("../../api/client", () => ({
+  ...jest.requireActual("../../api/client"),
+  getJson: jest.fn(),
+  postJson: jest.fn(() => Promise.resolve({}))
+}));
+
+const { getJson } = require("../../api/client");
+
+// Thursday 2026-12-17, 09:00 local time.
+const NOW = new Date(2026, 11, 17, 9, 0);
+
+function reminder(overrides) {
+  return {
+    id: 1,
+    time_of_day: "08:00",
+    days_of_week: [1, 2, 3, 4, 5, 6, 7],
+    dose_quantity: 1,
+    instructions: null,
+    is_active: true,
+    start_date: null,
+    end_date: null,
+    interval_days: null,
+    medication: { name: "Losartán" },
+    ...overrides
+  };
+}
+
+beforeEach(() => jest.clearAllMocks());
+
+test("plans one alert per dose for the next days, skipping times already past", () => {
+  const plan = planDoseNotifications([reminder({ time_of_day: "08:00" }), reminder({ id: 2, time_of_day: "20:00" })], new Set(), NOW, 2);
+
+  expect(plan.map((item) => [item.reminderId, item.date.getDate(), item.date.getHours()])).toEqual([
+    [2, 17, 20],
+    [1, 18, 8],
+    [2, 18, 20]
+  ]);
+  expect(plan[0]).toMatchObject({ title: "Hora de tu Losartán", body: "Toma 1 unidad." });
+});
+
+test("respects end date, weekdays, every-N-days and paused reminders", () => {
+  const plan = planDoseNotifications(
+    [
+      reminder({ id: 1, time_of_day: "21:00", end_date: "2026-12-18" }),
+      reminder({ id: 2, time_of_day: "21:00", days_of_week: [6] }),
+      reminder({ id: 3, time_of_day: "21:00", interval_days: 3, start_date: "2026-12-17" }),
+      reminder({ id: 4, time_of_day: "21:00", is_active: false })
+    ],
+    new Set(),
+    NOW,
+    7
+  );
+
+  const days = (id) => plan.filter((item) => item.reminderId === id).map((item) => item.date.getDate());
+  expect(days(1)).toEqual([17, 18]);
+  expect(days(2)).toEqual([19]);
+  expect(days(3)).toEqual([17, 20, 23]);
+  expect(days(4)).toEqual([]);
+});
+
+test("leaves out today's dose already taken but keeps tomorrow's", () => {
+  const plan = planDoseNotifications([reminder({ time_of_day: "21:00", instructions: "Con comida" })], new Set([1]), NOW, 2);
+
+  expect(plan).toHaveLength(1);
+  expect(plan[0].date.getDate()).toBe(18);
+  expect(plan[0].body).toBe("Toma 1 unidad. Con comida");
+});
+
+test("sync replaces the scheduled alerts with the plan from the server", async () => {
+  getJson.mockImplementation((path) =>
+    Promise.resolve(path === "/reminders" ? [reminder({ time_of_day: "21:00" })] : [{ id: 1, today_status: "pending" }])
+  );
+
+  Notifications.getAllScheduledNotificationsAsync.mockResolvedValueOnce([
+    { identifier: "old", content: { data: { reminderId: 1 } } },
+    { identifier: "snoozed", content: { data: { reminderId: 1, snoozed: true } } }
+  ]);
+
+  const count = await syncDoseNotifications(NOW);
+
+  expect(count).toBe(7);
+  // The postponed alert survives: "Posponer" opens the app, which triggers a sync.
+  expect(Notifications.cancelScheduledNotificationAsync.mock.calls).toEqual([["old"]]);
+  expect(Notifications.scheduleNotificationAsync).toHaveBeenCalledTimes(7);
+  expect(Notifications.scheduleNotificationAsync.mock.calls[0][0]).toMatchObject({
+    content: { categoryIdentifier: "dose", data: { reminderId: 1 } },
+    trigger: { type: "date", channelId: "doses" }
+  });
+});
+
+test("sync drops a postponed alert once that dose was recorded", async () => {
+  getJson.mockImplementation((path) =>
+    Promise.resolve(path === "/reminders" ? [reminder({ time_of_day: "21:00" })] : [{ id: 1, today_status: "taken" }])
+  );
+  Notifications.getAllScheduledNotificationsAsync.mockResolvedValueOnce([
+    { identifier: "snoozed", content: { data: { reminderId: 1, snoozed: true } } }
+  ]);
+
+  await syncDoseNotifications(NOW);
+
+  expect(Notifications.cancelScheduledNotificationAsync).toHaveBeenCalledWith("snoozed");
+});
+
+test("sync schedules nothing when the person denies the permission", async () => {
+  Notifications.getPermissionsAsync.mockResolvedValueOnce({ granted: false, canAskAgain: true });
+  Notifications.requestPermissionsAsync.mockResolvedValueOnce({ granted: false });
+
+  expect(await syncDoseNotifications(NOW)).toBe(0);
+  expect(Notifications.scheduleNotificationAsync).not.toHaveBeenCalled();
+});
+
+function response(actionIdentifier) {
+  return {
+    actionIdentifier,
+    notification: { request: { content: { title: "Hora de tu Losartán", body: "Toma 1 unidad.", data: { reminderId: 4 } } } }
+  };
+}
+
+test("'Ya la tomé' records the dose", async () => {
+  await handleDoseResponse(response(ACTION_TAKE), NOW);
+
+  expect(postJson).toHaveBeenCalledWith("/reminders/4/taken");
+});
+
+test("'Posponer' repeats the alert ten minutes later and records it", async () => {
+  await handleDoseResponse(response(ACTION_SNOOZE), NOW);
+
+  const [{ content, trigger }] = Notifications.scheduleNotificationAsync.mock.calls[0];
+  expect(content).toMatchObject({ title: "Hora de tu Losartán", data: { reminderId: 4, snoozed: true } });
+  expect(trigger.date).toEqual(new Date(2026, 11, 17, 9, 10));
+  expect(postJson).toHaveBeenCalledWith("/reminders/4/snoozed");
+});
+
+test("'Posponer' still repeats the alert without connection", async () => {
+  postJson.mockRejectedValueOnce(new Error("No hay conexión con MediVoz."));
+
+  await handleDoseResponse(response(ACTION_SNOOZE), NOW);
+
+  expect(Notifications.scheduleNotificationAsync).toHaveBeenCalledTimes(1);
+});
+
+describe("spoken dose alerts", () => {
+  const content = { title: "Hora de tu Losartán", body: "Toma 1 tableta.", data: { reminderId: 4 } };
+
+  afterEach(() => updateSetting("speechEnabled", true));
+
+  it("reads the alert aloud when it arrives with the app open", () => {
+    announceDose(content);
+
+    expect(speak).toHaveBeenCalledWith("Hora de tu Losartán. Toma 1 tableta.");
+  });
+
+  it("stays quiet when the person silenced the voice", () => {
+    speak.mockClear();
+    updateSetting("speechEnabled", false);
+
+    announceDose(content);
+
+    expect(speak).not.toHaveBeenCalled();
+  });
+
+  it("reads the alert when the person opens it by tapping", async () => {
+    speak.mockClear();
+
+    await handleDoseResponse({ actionIdentifier: Notifications.DEFAULT_ACTION_IDENTIFIER, notification: { request: { content } } }, NOW);
+
+    expect(speak).toHaveBeenCalledWith("Hora de tu Losartán. Toma 1 tableta.");
+    expect(postJson).not.toHaveBeenCalledWith("/reminders/4/taken");
+  });
+});

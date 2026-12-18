@@ -4,6 +4,7 @@ Esta carpeta conecta el plan del trabajo de grado (`plan_tg.pdf`) con el código
 
 | Archivo | Para qué sirve | Capítulo de la tesis donde se usa |
 |---|---|---|
+| [backlog.md](backlog.md) | Épicas → historias → tareas → requisito → evidencia → estado | Metodología (Scrum) |
 | [matriz-trazabilidad.md](matriz-trazabilidad.md) | Objetivo específico → requisito → implementación → prueba → commit → estado | Desarrollo, Resultados |
 | [bitacora-desarrollo.md](bitacora-desarrollo.md) | Registro cronológico de iteraciones, verificaciones y pendientes | Metodología (Scrum), Desarrollo |
 | [decisiones-tecnicas.md](decisiones-tecnicas.md) | Decisiones de arquitectura con alternativas y justificación (ADR) | Diseño de la arquitectura |

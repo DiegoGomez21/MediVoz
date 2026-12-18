@@ -1,9 +1,17 @@
-from fastapi import APIRouter, Depends, Response, status
+from fastapi import APIRouter, Depends, Query, Response, status
 from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.modules.reminders import service
-from app.modules.reminders.schemas import DoseLogRead, ReminderCreate, ReminderRead, ReminderUpdate
+from app.modules.reminders.models import STATUS_SKIPPED, STATUS_TAKEN
+from app.modules.reminders.schemas import (
+    AdherenceReport,
+    DoseLogRead,
+    ReminderCreate,
+    ReminderRead,
+    ReminderUpdate,
+    TodayReminderRead,
+)
 
 
 router = APIRouter(prefix="/reminders", tags=["reminders"])
@@ -19,9 +27,14 @@ def list_reminders(db: Session = Depends(get_db)):
     return service.list_reminders(db)
 
 
-@router.get("/today", response_model=list[ReminderRead])
+@router.get("/today", response_model=list[TodayReminderRead])
 def list_today_reminders(db: Session = Depends(get_db)):
     return service.list_today_reminders(db)
+
+
+@router.get("/adherence", response_model=AdherenceReport)
+def get_adherence(days: int = Query(default=7, ge=1, le=90), db: Session = Depends(get_db)):
+    return service.get_adherence(db, days)
 
 
 @router.get("/{reminder_id}", response_model=ReminderRead)
@@ -44,6 +57,32 @@ def delete_reminder(reminder_id: int, db: Session = Depends(get_db)):
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
+def _log_dose(reminder_id: int, dose_status: str, response: Response, db: Session):
+    dose_log, created = service.log_dose(db, reminder_id, dose_status)
+    if not created:
+        response.status_code = status.HTTP_200_OK
+    return dose_log
+
+
 @router.post("/{reminder_id}/taken", response_model=DoseLogRead, status_code=status.HTTP_201_CREATED)
-def mark_reminder_taken(reminder_id: int, db: Session = Depends(get_db)):
-    return service.mark_taken(db, reminder_id)
+def mark_reminder_taken(reminder_id: int, response: Response, db: Session = Depends(get_db)):
+    return _log_dose(reminder_id, STATUS_TAKEN, response, db)
+
+
+@router.post("/{reminder_id}/skipped", response_model=DoseLogRead, status_code=status.HTTP_201_CREATED)
+def mark_reminder_skipped(reminder_id: int, response: Response, db: Session = Depends(get_db)):
+    return _log_dose(reminder_id, STATUS_SKIPPED, response, db)
+
+
+@router.post("/{reminder_id}/snoozed", response_model=DoseLogRead, status_code=status.HTTP_201_CREATED)
+def snooze_reminder(reminder_id: int, response: Response, db: Session = Depends(get_db)):
+    dose_log, created = service.snooze_dose(db, reminder_id)
+    if not created:
+        response.status_code = status.HTTP_200_OK
+    return dose_log
+
+
+@router.delete("/{reminder_id}/today", status_code=status.HTTP_204_NO_CONTENT)
+def undo_today_dose(reminder_id: int, db: Session = Depends(get_db)):
+    service.undo_dose(db, reminder_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

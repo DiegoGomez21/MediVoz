@@ -45,7 +45,7 @@ export function HealthScreen() {
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: colors.background
+    backgroundColor: colors.canvas
   },
   container: {
     flex: 1,
@@ -54,19 +54,19 @@ const styles = StyleSheet.create({
     gap: spacing.lg
   },
   kicker: {
-    color: colors.primary,
+    color: colors.ink,
     fontSize: 18,
     fontWeight: "700",
     letterSpacing: 0.5
   },
   title: {
-    color: colors.text,
+    color: colors.ink,
     fontSize: 34,
     fontWeight: "800",
     lineHeight: 40
   },
   description: {
-    color: colors.mutedText,
+    color: colors.inkMuted,
     fontSize: 20,
     lineHeight: 30
   },
@@ -77,36 +77,36 @@ const styles = StyleSheet.create({
     gap: spacing.sm
   },
   connected: {
-    backgroundColor: colors.successBackground,
-    borderColor: colors.success
+    backgroundColor: colors.tealSoft,
+    borderColor: colors.teal
   },
   pending: {
-    backgroundColor: colors.warningBackground,
-    borderColor: colors.warning
+    backgroundColor: colors.coralSoft,
+    borderColor: colors.coral
   },
   statusLabel: {
-    color: colors.mutedText,
+    color: colors.inkMuted,
     fontSize: 16,
     fontWeight: "700",
     textTransform: "uppercase"
   },
   statusText: {
-    color: colors.text,
+    color: colors.ink,
     fontSize: 24,
     fontWeight: "800"
   },
   apiUrl: {
-    color: colors.mutedText,
+    color: colors.inkMuted,
     fontSize: 16
   },
   errorText: {
-    color: colors.danger,
+    color: colors.coral,
     fontSize: 16,
     fontWeight: "700"
   },
   button: {
     alignItems: "center",
-    backgroundColor: colors.primary,
+    backgroundColor: colors.ink,
     borderRadius: 18,
     minHeight: 56,
     justifyContent: "center",
@@ -116,7 +116,7 @@ const styles = StyleSheet.create({
     opacity: 0.8
   },
   buttonText: {
-    color: colors.onPrimary,
+    color: colors.onInk,
     fontSize: 20,
     fontWeight: "800"
   }

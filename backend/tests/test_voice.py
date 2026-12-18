@@ -66,7 +66,7 @@ def test_voice_command_reports_inventory(client: TestClient):
     result = run_command(client, "¿Cuántas pastillas de losartan me quedan?")
 
     assert result["intent"] == "consultar_inventario"
-    assert result["response_text"] == "Te quedan 1 unidades de Losartán 500 mg. Está en nivel crítico."
+    assert result["response_text"] == "Te queda 1 unidad de Losartán 500 mg. Está en nivel crítico."
 
 
 def test_voice_command_reports_next_dose(client: TestClient):

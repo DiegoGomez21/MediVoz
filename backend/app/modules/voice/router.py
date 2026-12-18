@@ -1,9 +1,9 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.modules.voice import service
-from app.modules.voice.schemas import VoiceCommandRequest, VoiceCommandResponse, VoiceMetrics
+from app.modules.voice import service, stt
+from app.modules.voice.schemas import TranscribeRequest, TranscribeResponse, VoiceCommandRequest, VoiceCommandResponse, VoiceMetrics
 
 
 router = APIRouter(prefix="/voice", tags=["voice"])
@@ -11,9 +11,22 @@ router = APIRouter(prefix="/voice", tags=["voice"])
 
 @router.post("/command", response_model=VoiceCommandResponse)
 def run_voice_command(command_in: VoiceCommandRequest, db: Session = Depends(get_db)):
-    return service.execute_command(db, command_in.text)
+    return service.execute_command(db, command_in.text, pending=command_in.pending, allow_ai=command_in.allow_ai)
 
 
 @router.get("/metrics", response_model=VoiceMetrics)
 def get_voice_metrics(db: Session = Depends(get_db)):
     return service.get_metrics(db)
+
+
+@router.post("/transcribe", response_model=TranscribeResponse)
+def transcribe_voice(audio_in: TranscribeRequest):
+    if audio_in.format not in stt.FORMATS or len(audio_in.audio_base64) > stt.MAX_AUDIO_BASE64:
+        raise HTTPException(status_code=400, detail="Formato de audio no válido o grabación muy larga.")
+    try:
+        text = stt.transcribe(audio_in.audio_base64, audio_in.format)
+    except stt.TranscriptionUnavailable:
+        raise HTTPException(status_code=503, detail="El reconocimiento de voz no está disponible. Escribe tu orden.")
+    if text is None:
+        raise HTTPException(status_code=503, detail="No te entendí. Inténtalo de nuevo, hablando cerca del teléfono.")
+    return TranscribeResponse(text=text)

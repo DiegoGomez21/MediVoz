@@ -5,12 +5,26 @@
     "version": "0.1.0",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
-    "platforms": ["android", "ios", "web"],
+    "platforms": [
+      "android",
+      "ios",
+      "web"
+    ],
     "android": {
       "package": "com.medivoz.app"
     },
     "extra": {
       "apiUrl": "http://10.0.2.2:8000"
-    }
+    },
+    "plugins": [
+      "expo-status-bar",
+      "expo-font",
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "MediVoz usa el micrófono para escuchar tus instrucciones."
+        }
+      ]
+    ]
   }
 }

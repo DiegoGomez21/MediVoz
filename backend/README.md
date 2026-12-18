@@ -4,9 +4,26 @@ API FastAPI para el MVP de MediVoz.
 
 ## Preparacion
 
+### Windows (PowerShell):
+```powershell
+python -m venv .venv
+.venv\Scripts\Activate.ps1
+# Si da error de directivas de ejecución:
+# Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
+pip install -r requirements-dev.txt
+```
+
+### Windows (CMD):
+```cmd
+python -m venv .venv
+.venv\Scripts\activate.bat
+pip install -r requirements-dev.txt
+```
+
+### Linux / macOS / WSL:
 ```bash
 python3 -m venv .venv
-. .venv/bin/activate
+source .venv/bin/activate
 pip install -r requirements-dev.txt
 ```
 
@@ -14,7 +31,7 @@ En entornos donde falte `ensurepip` o el paquete del sistema `python3.12-venv`, 
 
 ```bash
 uv venv .venv
-. .venv/bin/activate
+source .venv/bin/activate
 uv pip install -r requirements-dev.txt
 ```
 
@@ -54,4 +71,68 @@ Recordatorios/alarmas basicas:
 - `DELETE /reminders/{reminder_id}`
 - `POST /reminders/{reminder_id}/taken`
 
-La persistencia usa SQLite con SQLAlchemy. Por defecto la API crea `medivoz.db` en el directorio desde el que se ejecuta `uvicorn`.
+## Endpoints Sprint 4
+
+Catálogo CUM (INVIMA):
+
+- `POST /catalog/search`: autocompletado. Cuerpo `{"query": "losar", "limit": 8}`; busca por nombre comercial o principio activo, sin tildes y tolerando errores de escritura.
+- `GET /catalog/status`: cantidad de productos, origen (`bundled` u `official`) y fecha de la última carga.
+- `POST /catalog/update`: actualización manual desde el conjunto oficial en Datos Abiertos Colombia. Necesita internet; si falla, conserva el catálogo actual.
+
+El catálogo se siembra al iniciar la API desde `app/modules/catalog/data/cum_subset.csv`. Para regenerar ese archivo desde la fuente oficial:
+
+```bash
+python scripts/update_cum_catalog.py
+```
+
+Recordatorios, tomas y adherencia:
+
+- `POST /reminders` y `PATCH /reminders/{reminder_id}` aceptan además `days_of_week` (lista ISO, 1 = lunes ... 7 = domingo), `dose_quantity` e `instructions`.
+- `GET /reminders/today`: recordatorios activos programados para hoy, cada uno con `today_status` (`pending`, `taken` o `skipped`) y `today_logged_at`.
+- `POST /reminders/{reminder_id}/taken`: confirma la toma de hoy y descuenta `dose_quantity` del inventario. Repetirlo devuelve el mismo registro sin descontar otra vez.
+- `POST /reminders/{reminder_id}/skipped`: registra la toma de hoy como omitida.
+- `DELETE /reminders/{reminder_id}/today`: deshace el registro de hoy y devuelve las unidades al inventario.
+- `GET /reminders/adherence?days=7`: tomas programadas, confirmadas, omitidas y no registradas por día, y la tasa de adherencia.
+
+Los medicamentos devuelven además `catalog_cum`, `active_ingredient`, `pharmaceutical_form`, `laboratory` y `days_of_supply` (días que alcanza el inventario con los recordatorios activos).
+
+La persistencia usa SQLite con SQLAlchemy. Las bases creadas con versiones anteriores reciben las columnas nuevas al iniciar la API. Por defecto la API crea `medivoz.db` en el directorio desde el que se ejecuta `uvicorn`.
+
+## Despliegue en un servidor (Docker)
+
+Desde la raíz del repositorio, en el servidor:
+
+```bash
+cp .env.example .env      # edítalo: MEDIVOZ_BIND, IA, claves
+docker compose up -d --build
+curl http://<MEDIVOZ_BIND>:8000/health
+```
+
+- La base SQLite vive en el volumen `medivoz-data` (`/data/medivoz.db`), así que sobrevive a reconstrucciones.
+- La API todavía no tiene login (US26). Por eso solo escucha en `MEDIVOZ_BIND`: `127.0.0.1` o la IP de Tailscale del servidor (`tailscale ip -4`). No la publiques en `0.0.0.0` hasta tener login.
+- Las claves van solo en `.env` del servidor, nunca en la app ni en el repositorio.
+
+### Cambiar de modelo de IA
+
+El intérprete de voz con IA (IA-1) se elige por variables, sin tocar código:
+
+| Opción | Variables |
+|---|---|
+| Claude (por defecto, `claude-haiku-5-5`) | `MEDIVOZ_AI_PROVIDER=anthropic`, `ANTHROPIC_API_KEY` |
+| Modelo abierto en el mismo servidor | `docker compose --profile modelos-abiertos up -d`, luego `MEDIVOZ_AI_PROVIDER=openai_compatible`, `MEDIVOZ_AI_BASE_URL=http://ollama:11434/v1`, `MEDIVOZ_AI_MODEL=qwen2.5:3b` y `docker compose exec ollama ollama pull qwen2.5:3b` |
+
+Sirve cualquier servidor con el formato de chat de OpenAI (Ollama, vLLM, llama.cpp). `MEDIVOZ_AI_MODEL` también cambia el modelo de Claude.
+
+### Modelo por tarea
+
+| Tarea | Dónde corre | Variables | Modelo probado |
+|---|---|---|---|
+| Entender frases que las reglas no entienden (IA-1) | Servidor | `MEDIVOZ_AI_*` | Claude Haiku 5.5 (1 a 4 s) |
+| Transcribir la voz (`POST /voice/transcribe`) | Servidor | `MEDIVOZ_STT_*` | `gemini-4-argon` por OpenCode Go (unos 3 s) |
+| Hablar (respuestas y alarmas) | Teléfono, `expo-speech` | Ajustes de la app | Voz del sistema, gratis |
+
+Cada tarea tiene su tope diario (`*_DAILY_LIMIT`) y cualquier servidor con formato de OpenAI sirve. Nota: OpenCode Go está pensado para agentes de programación; MediVoz se identifica como `MediVoz/1.0` y envía `x-opencode-session`. `gemini-4-argon` guarda datos 55 días según OpenCode; para producción conviene un Whisper propio.
+
+### La app como "ejecutable"
+
+La app móvil se instala como APK de Android. La URL de la API queda fija al compilar con `EXPO_PUBLIC_API_URL=http://<ip-tailscale-del-servidor>:8000`, y se genera con EAS Build (`eas build -p android --profile preview`, perfil con `"buildType": "apk"`).
