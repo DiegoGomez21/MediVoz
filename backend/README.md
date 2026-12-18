@@ -127,7 +127,7 @@ Sirve cualquier servidor con el formato de chat de OpenAI (Ollama, vLLM, llama.c
 
 | Tarea | Dónde corre | Variables | Modelo probado |
 |---|---|---|---|
-| Entender frases que las reglas no entienden (IA-1) | Servidor | `MEDIVOZ_AI_*` | `muse-ember-1.1` por OpenCode Go: 6/6, 1,1 s, ~0,00006 USD (Claude Haiku: 5/6, 2,4 s, ~0,0005 USD) |
+| Entender frases que las reglas no entienden (IA-1) | Servidor | `MEDIVOZ_AI_*` | Claude Haiku 5.5 directo: 6/6, 0,9 s, ~0,0001 USD. Sin créditos de Claude: `muse-ember-1.1` por OpenCode Go, 6/6, 1,1 s, ~0,00006 USD. Sonnet 5.5 acertó lo mismo a 20 veces el costo |
 | Transcribir la voz (`POST /voice/transcribe`) | Servidor | `MEDIVOZ_STT_*` | `gemini-4-argon` por OpenCode Go: 4/4, 3,5 s, ~0,0035 USD. Es la tarea más cara: tope de 100 al día |
 | Hablar (respuestas y alarmas) | Teléfono, `expo-speech` | Ajustes de la app | Voz del sistema, gratis |
 
