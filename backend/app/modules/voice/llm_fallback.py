@@ -129,6 +129,8 @@ def _ask_open_model(prompt: str) -> AiCommand | None:
                 "type": "json_schema",
                 "json_schema": {"name": "command", "schema": AiCommand.model_json_schema()},
             },
+            # A classification needs little or no thinking; the lowest level the model accepts saves time and quota.
+            **({"reasoning_effort": effort} if (effort := os.getenv("MEDIVOZ_AI_REASONING_EFFORT")) else {}),
         },
         openai_headers(os.getenv("MEDIVOZ_AI_API_KEY")),
     )["choices"][0]

@@ -15,7 +15,8 @@ logger = logging.getLogger(__name__)
 FORMATS = {"m4a", "mp4", "aac", "wav", "mp3", "webm", "ogg"}
 # About 60 s of phone audio at 64 kbps, in base64.
 MAX_AUDIO_BASE64 = 700_000
-DEFAULT_DAILY_LIMIT = 300
+# The costliest task (about 0.0035 USD per phrase with gemini-4-argon): 100 a day is at most ~10 USD a month.
+DEFAULT_DAILY_LIMIT = 100
 MAX_TOKENS = 400
 # Listening to audio takes the model 3 to 5 s; the person already waits for it.
 TIMEOUT_SECONDS = 15.0
@@ -47,7 +48,7 @@ def transcribe(audio_base64: str, audio_format: str, today: date | None = None) 
                 "max_tokens": MAX_TOKENS,
                 "temperature": 0,
                 # Audio models think before answering; a dictation needs little of it.
-                "reasoning_effort": "low",
+                "reasoning_effort": os.getenv("MEDIVOZ_STT_REASONING_EFFORT", "low"),
                 "messages": [
                     {"role": "system", "content": PROMPT},
                     {"role": "user", "content": [{"type": "input_audio", "input_audio": {"data": audio_base64, "format": audio_format}}]},

@@ -127,6 +127,7 @@ def test_open_model_served_by_an_openai_compatible_server(client: TestClient, mo
     monkeypatch.setenv("MEDIVOZ_AI_BASE_URL", "http://ollama:11434/v1/")
     monkeypatch.setenv("MEDIVOZ_AI_MODEL", "qwen2.5:3b")
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.setenv("MEDIVOZ_AI_REASONING_EFFORT", "minimal")
     monkeypatch.setattr(llm_fallback, "_usage", {"day": None, "count": 0})
     medication = medication_with_reminder(client)
     calls: list[tuple] = []
@@ -146,6 +147,7 @@ def test_open_model_served_by_an_openai_compatible_server(client: TestClient, mo
     assert body["model"] == "qwen2.5:3b"
     assert body["max_tokens"] <= 256
     assert body["response_format"]["type"] == "json_schema"
+    assert body["reasoning_effort"] == "minimal"
     assert PHRASE in body["messages"][1]["content"]
 
 
