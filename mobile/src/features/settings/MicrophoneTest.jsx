@@ -8,6 +8,7 @@ import { useMicrophoneTestViewModel } from "../voice/useMicrophoneTestViewModel"
 const LEVEL_TEXT = {
   ok: "Se oyó tu voz con buen volumen.",
   low: "Se oyó muy bajo. Habla más cerca del teléfono.",
+  silent: "El micrófono no está captando sonido. Desliza desde arriba y revisa que «Acceso al micrófono» esté activado, y cierra otras apps que lo usen.",
   unmeasured: "Este teléfono no informa el volumen. La llamada escuchará unos segundos y tendrás el botón «Enviar ya»."
 };
 

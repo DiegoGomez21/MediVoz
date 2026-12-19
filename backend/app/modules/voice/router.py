@@ -40,6 +40,8 @@ def transcribe_voice(audio_in: TranscribeRequest, db: Session = Depends(get_db))
     names = [medication.name for medication in medications_repository.list_medications(db)]
     try:
         text = stt.transcribe(audio_in.audio_base64, audio_in.format, names)
+    except stt.SilentRecording:
+        raise HTTPException(status_code=503, detail=stt.SILENT_MESSAGE)
     except stt.TranscriptionUnavailable:
         raise HTTPException(status_code=503, detail="El reconocimiento de voz no está disponible. Escribe tu orden.")
     if text is None:

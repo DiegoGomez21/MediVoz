@@ -8,12 +8,16 @@ import { stopSpeaking, transcribeRecording } from "./voiceService";
 export const MIC_TEST_MS = 6000;
 // Una voz a un brazo del teléfono ronda -30 a -10 dB; por debajo de -45 dB el servidor suele no entender.
 const VOICE_DB = -45;
-// Un cuarto real nunca baja de -100 dB: más abajo es un medidor que no funciona.
-const DEAD_METER_DB = -100;
+// Un cuarto real nunca baja de -100 dB: más abajo, Android está grabando silencio total
+// (micrófono bloqueado en el menú rápido u ocupado por otra app), aunque el permiso esté concedido.
+const SILENT_DB = -100;
 
 function levelOf(peak) {
-  if (peak <= DEAD_METER_DB) {
+  if (peak === -Infinity) {
     return "unmeasured";
+  }
+  if (peak <= SILENT_DB) {
+    return "silent";
   }
   return peak >= VOICE_DB ? "ok" : "low";
 }
@@ -87,6 +91,6 @@ export function useMicrophoneTestViewModel() {
     }
   }, [recorder]);
 
-  const ok = Boolean(result && result.permission && result.text && result.level !== "low");
+  const ok = Boolean(result && result.permission && result.text && result.level !== "low" && result.level !== "silent");
   return { phase, result, ok, audioLevel: phase === "listening" ? audioLevelOf(recorderState.metering) : 0, start, finish };
 }

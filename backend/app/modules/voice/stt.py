@@ -7,6 +7,7 @@ The person's medication names go along as a hint, so "losartán" is not heard as
 
 import base64
 import binascii
+from array import array
 import logging
 import os
 import shutil
@@ -37,8 +38,26 @@ PROMPT = (
 _usage: dict = {"day": None, "count": 0}
 
 
+SILENT_MESSAGE = (
+    "El micrófono no captó ningún sonido. Desliza desde arriba y revisa que «Acceso al micrófono» esté activado, "
+    "y cierra otras apps que lo usen."
+)
+# Peak of a 16-bit sample. A real room never records below this; a blocked microphone records pure zeros.
+SILENT_PEAK = 30
+
+
 class TranscriptionUnavailable(Exception):
     """Transcription is off on this server."""
+
+
+class SilentRecording(Exception):
+    """The recording holds no sound at all: the phone's microphone is blocked or taken by another app."""
+
+
+def _is_silent(wav: bytes) -> bool:
+    start = wav.find(b"data") + 8
+    samples = array("h", wav[start:len(wav) - (len(wav) - start) % 2])
+    return max(map(abs, samples), default=0) < SILENT_PEAK
 
 
 def is_enabled() -> bool:
@@ -67,6 +86,8 @@ def _as_wav(audio_base64: str, audio_format: str) -> tuple[str, str]:
     except (OSError, subprocess.SubprocessError, binascii.Error) as error:
         logger.warning("Audio conversion failed (format %s): %s", audio_format, type(error).__name__)
         return audio_base64, audio_format
+    if _is_silent(wav):
+        raise SilentRecording()
     return base64.b64encode(wav).decode(), "wav"
 
 

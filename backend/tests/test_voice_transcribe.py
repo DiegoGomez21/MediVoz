@@ -70,6 +70,23 @@ def test_turns_a_phone_recording_into_wav_before_transcribing(client: TestClient
     assert int.from_bytes(wav[24:28], "little") == 16000
 
 
+@pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="needs ffmpeg, as the Docker image has")
+def test_says_the_microphone_sent_silence_instead_of_not_understood(client: TestClient, fake_stt, tmp_path):
+    # A phone whose microphone is blocked records pure zeros although the app has the permission.
+    calls, _ = fake_stt
+    recording = tmp_path / "blocked.m4a"
+    subprocess.run(
+        ["ffmpeg", "-loglevel", "error", "-f", "lavfi", "-i", "anullsrc=r=16000:cl=mono", "-t", "2", "-c:a", "aac", str(recording)],
+        check=True,
+    )
+
+    response = client.post("/voice/transcribe", json={"audio_base64": base64.b64encode(recording.read_bytes()).decode(), "format": "m4a"})
+
+    assert response.status_code == 503
+    assert response.json()["detail"] == stt.SILENT_MESSAGE
+    assert calls == []
+
+
 def test_sends_the_recording_as_it_came_when_it_cannot_be_converted(client: TestClient, fake_stt, monkeypatch: pytest.MonkeyPatch):
     calls, _ = fake_stt
     monkeypatch.setattr(stt.shutil, "which", lambda name: None)

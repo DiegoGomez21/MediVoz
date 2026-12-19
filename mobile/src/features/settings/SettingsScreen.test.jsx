@@ -165,6 +165,18 @@ describe("SettingsScreen", () => {
       expect(text).not.toContain("Todo funciona. Ya puedes hablar con MediVoz.");
     });
 
+    it("says the microphone is blocked when it records pure silence", async () => {
+      // Android records -160 dB when the quick-settings microphone toggle is off, even with the permission granted.
+      mockRecorderState.metering = -160;
+      const screen = await render();
+
+      await runTest(screen);
+
+      expect(visibleText(screen)).toContain(
+        "El micrófono no está captando sonido. Desliza desde arriba y revisa que «Acceso al micrófono» esté activado, y cierra otras apps que lo usen."
+      );
+    });
+
     it("says when the phone does not report the voice level", async () => {
       mockRecorderState.metering = undefined;
       const screen = await render();
