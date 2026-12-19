@@ -1,16 +1,17 @@
+import { useEffect, useRef } from "react";
 import { Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import Animated from "react-native-reanimated";
 
 import { Button } from "../../components/Button";
 import { PressableScale } from "../../components/PressableScale";
-import { Notice, Screen, Section, Surface } from "../../components/Screen";
+import { Screen, Surface } from "../../components/Screen";
 import { TextField } from "../../components/TextField";
 import { makeStyles, useTheme } from "../../theme";
 import { useMotion } from "../../theme/motion";
 import { useVoiceAssistantViewModel } from "./useVoiceAssistantViewModel";
 
-// Latido del indicador mientras MediVoz procesa: solo cambia la opacidad.
+// Latido de "pensando" y "transcribiendo": solo cambia la opacidad.
 // Es un objeto de estilo directo (no pasa por makeStyles) porque las animaciones CSS
 // de Reanimated no son válidas en la hoja de estilos de react-native-web.
 const PULSE_STYLE = {
@@ -21,15 +22,78 @@ const PULSE_STYLE = {
   animationTimingFunction: "ease-in-out"
 };
 
-function ThinkingIndicator() {
+// Alturas relativas de las barras: el centro sube más, como un ecualizador.
+const BAR_SHAPE = [0.45, 0.75, 1, 0.75, 0.45];
+
+function formatSeconds(seconds) {
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+}
+
+function Pulse({ children, style }) {
+  const theme = useTheme();
+  return <Animated.View style={[style, theme.motionLevel === "full" ? PULSE_STYLE : null]}>{children}</Animated.View>;
+}
+
+// Muestra que el micrófono capta sonido: el círculo crece y las barras suben con el volumen de la voz.
+function ListeningPanel({ level, seconds, onSend, onCancel }) {
   const theme = useTheme();
   const styles = useStyles();
 
   return (
-    <View accessibilityLiveRegion="polite" style={styles.thinking}>
-      <Animated.View style={[styles.thinkingDot, theme.motionLevel === "full" ? PULSE_STYLE : null]} />
-      <Text style={styles.thinkingText}>MediVoz está procesando tu instrucción...</Text>
-    </View>
+    <Surface style={styles.listening}>
+      <View accessibilityLabel="MediVoz te está escuchando" accessibilityLiveRegion="polite" accessibilityRole="image" style={styles.listeningVisual}>
+        <View style={[styles.halo, { transform: [{ scale: 1 + level * 0.45 }] }]} />
+        <View style={styles.micCircle}>
+          <Ionicons color={theme.colors.onInk} name="mic" size={theme.font(40)} />
+        </View>
+      </View>
+      <View style={styles.bars}>
+        {BAR_SHAPE.map((shape, index) => (
+          <View key={index} style={[styles.bar, { height: 8 + Math.round(level * 44 * shape) }]} />
+        ))}
+      </View>
+      <Text style={styles.listeningTitle}>Te escucho...</Text>
+      <Text style={styles.listeningHint}>{level > 0.05 ? "Sigue hablando. Toca Enviar cuando termines." : "Habla cerca del teléfono."} {formatSeconds(seconds)}</Text>
+      <Button accessibilityLabel="Terminar de hablar y enviar" icon="send" onPress={onSend} size="lg" title="Enviar" />
+      <Button accessibilityLabel="Cancelar la grabación" icon="close" onPress={onCancel} title="Cancelar" variant="secondary" />
+    </Surface>
+  );
+}
+
+function Bubble({ message, children }) {
+  const theme = useTheme();
+  const styles = useStyles();
+  const motion = useMotion();
+  const isUser = message.role === "user";
+  const isWarning = message.role === "assistant" && !message.success && !message.isQuestion;
+
+  return (
+    <Animated.View
+      entering={motion.enter}
+      style={[
+        styles.message,
+        isUser ? styles.userMessage : [styles.assistantMessage, theme.surfaceBorder],
+        message.isQuestion ? styles.questionMessage : null,
+        isWarning ? styles.warningMessage : null
+      ]}
+    >
+      <View style={styles.messageHeader}>
+        <Ionicons
+          color={isUser ? theme.colors.onInk : theme.colors.teal}
+          name={isUser ? (message.viaVoice || message.isTranscribing ? "mic" : "person") : message.isQuestion ? "help-circle" : "medkit"}
+          size={theme.font(16)}
+        />
+        <Text style={[styles.messageAuthor, isUser ? styles.userText : null]}>{isUser ? "Tú" : message.isQuestion ? "MediVoz pregunta" : "MediVoz"}</Text>
+      </View>
+      {message.isTranscribing ? (
+        <Pulse>
+          <Text style={[styles.messageText, styles.userText]}>{message.text}</Text>
+        </Pulse>
+      ) : (
+        <Text style={[styles.messageText, isUser ? styles.userText : null]}>{message.text}</Text>
+      )}
+      {children}
+    </Animated.View>
   );
 }
 
@@ -37,110 +101,145 @@ export function VoiceAssistantScreen() {
   const viewModel = useVoiceAssistantViewModel();
   const theme = useTheme();
   const styles = useStyles();
-  const motion = useMotion();
+  const scrollRef = useRef(null);
+  const lastQuestionId = viewModel.pendingQuestion ? [...viewModel.messages].reverse().find((message) => message.isQuestion)?.id : null;
+  const isBusy = viewModel.isProcessing || viewModel.isTranscribing;
+
+  // Como en un chat, lo último siempre queda a la vista.
+  useEffect(() => {
+    const timer = setTimeout(() => scrollRef.current?.scrollToEnd?.({ animated: true }), 80);
+    return () => clearTimeout(timer);
+  }, [viewModel.messages.length, viewModel.isListening, viewModel.isProcessing, viewModel.errorMessage]);
 
   return (
-    <Screen description="Toca el micrófono, di tu instrucción y vuelve a tocarlo. También puedes escribir. MediVoz te responde en voz alta." title="¿En qué te ayudo?">
-      <Button
-        accessibilityLabel={viewModel.isListening ? "Terminar de hablar y enviar" : "Hablar con MediVoz"}
-        disabled={viewModel.isProcessing}
-        icon={viewModel.isListening ? "stop" : "mic"}
-        onPress={viewModel.isListening ? viewModel.stopListening : viewModel.startListening}
-        size="lg"
-        title={viewModel.isListening ? "Te escucho... toca para enviar" : "Toca para hablar"}
-        variant={viewModel.isListening ? "secondary" : "primary"}
-      />
-
-      <View style={styles.suggestions}>
-        {viewModel.suggestedCommands.map((command) => (
-          <PressableScale
-            accessibilityLabel={`Usar sugerencia: ${command}`}
-            accessibilityRole="button"
-            contentStyle={[styles.chip, theme.surfaceBorder]}
-            disabled={viewModel.isProcessing}
-            key={command}
-            onPress={() => viewModel.sendCommand(command)}
-            style={styles.chipItem}
-          >
-            <Text style={styles.chipText}>{command}</Text>
-          </PressableScale>
-        ))}
-      </View>
-
-      <Surface style={styles.composer}>
-        <TextField
-          accessibilityLabel="Instrucción para el asistente"
-          label="¿Qué necesitas?"
-          multiline
-          onChangeText={viewModel.setCommandText}
-          onSubmitEditing={() => viewModel.sendCommand(viewModel.commandText)}
-          placeholder="Ej.: ya tomé la metformina"
-          returnKeyType="send"
-          style={styles.input}
-          value={viewModel.commandText}
-        />
-        {viewModel.pendingQuestion ? (
-          <View accessibilityLiveRegion="polite" style={styles.question}>
-            <Text style={styles.questionText}>{viewModel.pendingQuestion}</Text>
-            <Button accessibilityLabel="Cancelar la pregunta" icon="close" onPress={viewModel.cancelPending} title="Cancelar" variant="secondary" />
+    <Screen description="Toca el micrófono y dime qué necesitas. Te respondo aquí y en voz alta." scrollRef={scrollRef} title="Habla con MediVoz">
+      <View accessibilityLiveRegion="polite" style={styles.chat}>
+        <View style={[styles.message, styles.assistantMessage, theme.surfaceBorder]}>
+          <View style={styles.messageHeader}>
+            <Ionicons color={theme.colors.teal} name="medkit" size={theme.font(16)} />
+            <Text style={styles.messageAuthor}>MediVoz</Text>
           </View>
-        ) : null}
-        {viewModel.errorMessage ? <Notice>{viewModel.errorMessage}</Notice> : null}
-        {viewModel.isProcessing ? <ThinkingIndicator /> : null}
-        <Button accessibilityLabel="Enviar instrucción" icon="send" loading={viewModel.isProcessing} onPress={() => viewModel.sendCommand(viewModel.commandText)} size="lg" title="Enviar" />
-        <View style={styles.row}>
-          <PressableScale
-            accessibilityLabel={viewModel.isSpeechEnabled ? "Silenciar respuestas habladas" : "Activar respuestas habladas"}
-            accessibilityRole="switch"
-            accessibilityState={{ checked: viewModel.isSpeechEnabled }}
-            contentStyle={[styles.toggle, viewModel.isSpeechEnabled ? null : styles.toggleOff]}
-            onPress={viewModel.toggleSpeech}
-            style={styles.rowItem}
-          >
-            <Ionicons color={viewModel.isSpeechEnabled ? theme.colors.teal : theme.colors.ink} name={viewModel.isSpeechEnabled ? "volume-high" : "volume-mute"} size={theme.font(20)} />
-            <Text style={[styles.toggleText, viewModel.isSpeechEnabled ? null : styles.toggleTextOff]}>{viewModel.isSpeechEnabled ? "Voz: activada" : "Voz: silenciada"}</Text>
-          </PressableScale>
-          <Button accessibilityLabel="Repetir la última respuesta" icon="refresh" onPress={viewModel.repeatLastResponse} style={styles.rowItem} title="Repetir" variant="secondary" />
+          <Text style={styles.messageText}>Hola. Puedes decirme, por ejemplo, "ya me tomé la metformina" o "¿qué me toca ahora?".</Text>
         </View>
-      </Surface>
 
-      {viewModel.messages.length > 0 ? (
-        <Section title="Conversación">
-          <View accessibilityLiveRegion="polite" style={styles.history}>
-            {[...viewModel.messages].reverse().map((message) => (
-              <Animated.View
-                entering={motion.enter}
-                key={message.id}
-                style={[
-                  styles.message,
-                  message.role === "user" ? styles.userMessage : [styles.assistantMessage, theme.surfaceBorder],
-                  message.role === "assistant" && !message.success && !message.isQuestion ? styles.warningMessage : null
-                ]}
+        {viewModel.messages.length === 0 ? (
+          <View style={styles.suggestions}>
+            {viewModel.suggestedCommands.map((command) => (
+              <PressableScale
+                accessibilityLabel={`Usar sugerencia: ${command}`}
+                accessibilityRole="button"
+                contentStyle={[styles.chip, theme.surfaceBorder]}
+                disabled={isBusy}
+                key={command}
+                onPress={() => viewModel.sendCommand(command)}
+                style={styles.chipItem}
               >
-                <Text style={[styles.messageAuthor, message.role === "user" ? styles.userText : null]}>{message.role === "user" ? "Tú" : "MediVoz"}</Text>
-                <Text style={[styles.messageText, message.role === "user" ? styles.userText : null]}>{message.text}</Text>
-              </Animated.View>
+                <Text style={styles.chipText}>{command}</Text>
+              </PressableScale>
             ))}
           </View>
-        </Section>
-      ) : null}
+        ) : null}
+
+        {viewModel.messages.map((message) => (
+          <Bubble key={message.id} message={message}>
+            {message.id === lastQuestionId ? (
+              <Button accessibilityLabel="Cancelar la pregunta" icon="close" onPress={viewModel.cancelPending} title="Cancelar pregunta" variant="secondary" />
+            ) : null}
+          </Bubble>
+        ))}
+
+        {viewModel.isProcessing ? (
+          <Pulse style={[styles.message, styles.assistantMessage, styles.thinking, theme.surfaceBorder]}>
+            <Ionicons color={theme.colors.teal} name="ellipsis-horizontal" size={theme.font(22)} />
+            <Text style={styles.thinkingText}>MediVoz está pensando...</Text>
+          </Pulse>
+        ) : null}
+
+        {viewModel.errorMessage ? (
+          <View accessibilityRole="alert" style={[styles.message, styles.assistantMessage, styles.warningMessage]}>
+            <View style={styles.messageHeader}>
+              <Ionicons color={theme.colors.coral} name="alert-circle" size={theme.font(16)} />
+              <Text style={styles.messageAuthor}>MediVoz</Text>
+            </View>
+            <Text style={styles.messageText}>{viewModel.errorMessage}</Text>
+          </View>
+        ) : null}
+      </View>
+
+      {viewModel.isListening ? (
+        <ListeningPanel level={viewModel.audioLevel} onCancel={viewModel.cancelListening} onSend={viewModel.stopListening} seconds={viewModel.listeningSeconds} />
+      ) : (
+        <Surface style={styles.composer}>
+          <Button
+            accessibilityLabel="Hablar con MediVoz"
+            disabled={isBusy}
+            icon="mic"
+            onPress={viewModel.startListening}
+            size="lg"
+            title={viewModel.isTranscribing ? "Transcribiendo..." : "Toca para hablar"}
+          />
+          <View style={styles.typeRow}>
+            <TextField
+              accessibilityLabel="Instrucción para el asistente"
+              label="O escribe tu instrucción"
+              onChangeText={viewModel.setCommandText}
+              onSubmitEditing={() => viewModel.sendCommand(viewModel.commandText)}
+              placeholder="Ej.: ya tomé la metformina"
+              returnKeyType="send"
+              style={styles.input}
+              value={viewModel.commandText}
+            />
+            <Button accessibilityLabel="Enviar instrucción" icon="send" loading={viewModel.isProcessing} onPress={() => viewModel.sendCommand(viewModel.commandText)} title="Enviar" variant="secondary" />
+          </View>
+          <View style={styles.row}>
+            <PressableScale
+              accessibilityLabel={viewModel.isSpeechEnabled ? "Silenciar respuestas habladas" : "Activar respuestas habladas"}
+              accessibilityRole="switch"
+              accessibilityState={{ checked: viewModel.isSpeechEnabled }}
+              contentStyle={[styles.toggle, viewModel.isSpeechEnabled ? null : styles.toggleOff]}
+              onPress={viewModel.toggleSpeech}
+              style={styles.rowItem}
+            >
+              <Ionicons color={viewModel.isSpeechEnabled ? theme.colors.teal : theme.colors.ink} name={viewModel.isSpeechEnabled ? "volume-high" : "volume-mute"} size={theme.font(20)} />
+              <Text style={[styles.toggleText, viewModel.isSpeechEnabled ? null : styles.toggleTextOff]}>{viewModel.isSpeechEnabled ? "Voz: activada" : "Voz: silenciada"}</Text>
+            </PressableScale>
+            <Button accessibilityLabel="Repetir la última respuesta" icon="refresh" onPress={viewModel.repeatLastResponse} style={styles.rowItem} title="Repetir" variant="secondary" />
+          </View>
+        </Surface>
+      )}
     </Screen>
   );
 }
 
 const useStyles = makeStyles((theme) => ({
+  chat: { gap: theme.spacing.smd },
   suggestions: { flexDirection: "row", flexWrap: "wrap", gap: theme.spacing.sm },
   // Con letra grande una sugerencia larga ocupa el ancho de la pantalla y baja de línea.
   chipItem: { maxWidth: "100%" },
   chip: { backgroundColor: theme.colors.surface, borderRadius: theme.radius.full, justifyContent: "center", minHeight: 48, paddingHorizontal: theme.spacing.md, paddingVertical: theme.spacing.sm },
   chipText: theme.type.label,
-  composer: { gap: theme.spacing.md, padding: theme.spacing.mdl },
-  input: { fontSize: theme.font(20), minHeight: 88, paddingVertical: theme.spacing.smd, textAlignVertical: "top" },
+  message: { borderCurve: "continuous", borderRadius: theme.radius.md, gap: theme.spacing.xs, maxWidth: "88%", padding: theme.spacing.md },
+  messageHeader: { alignItems: "center", flexDirection: "row", gap: theme.spacing.xs },
+  userMessage: { alignSelf: "flex-end", backgroundColor: theme.colors.ink, borderBottomRightRadius: theme.spacing.xs },
+  assistantMessage: { alignSelf: "flex-start", backgroundColor: theme.colors.surface, borderBottomLeftRadius: theme.spacing.xs },
+  questionMessage: { backgroundColor: theme.colors.tealSoft, gap: theme.spacing.sm },
+  warningMessage: { backgroundColor: theme.colors.coralSoft },
+  messageAuthor: theme.type.caption,
+  messageText: { ...theme.type.body, fontSize: theme.font(19), lineHeight: theme.font(27) },
+  userText: { color: theme.colors.onInk },
   thinking: { alignItems: "center", flexDirection: "row", gap: theme.spacing.sm },
-  thinkingDot: { backgroundColor: theme.colors.coral, borderRadius: theme.radius.full, height: 12, width: 12 },
-  thinkingText: { ...theme.type.subhead, flex: 1 },
-  question: { backgroundColor: theme.colors.tealSoft, borderRadius: theme.radius.md, gap: theme.spacing.sm, padding: theme.spacing.md },
-  questionText: { ...theme.type.label, color: theme.colors.teal },
+  thinkingText: { ...theme.type.subhead, flexShrink: 1 },
+  listening: { alignItems: "stretch", gap: theme.spacing.md, padding: theme.spacing.mdl },
+  listeningVisual: { alignItems: "center", alignSelf: "center", height: 132, justifyContent: "center", width: 132 },
+  halo: { backgroundColor: theme.colors.tealSoft, borderRadius: theme.radius.full, height: 112, position: "absolute", width: 112 },
+  micCircle: { alignItems: "center", backgroundColor: theme.colors.teal, borderRadius: theme.radius.full, height: 84, justifyContent: "center", width: 84 },
+  bars: { alignItems: "center", alignSelf: "center", flexDirection: "row", gap: theme.spacing.sm, height: 56 },
+  bar: { backgroundColor: theme.colors.teal, borderRadius: theme.radius.full, width: 10 },
+  listeningTitle: { ...theme.type.label, fontSize: theme.font(22), textAlign: "center" },
+  listeningHint: { ...theme.type.subhead, textAlign: "center" },
+  composer: { gap: theme.spacing.md, padding: theme.spacing.mdl },
+  typeRow: { gap: theme.spacing.sm },
+  input: { fontSize: theme.font(19), minHeight: 56, paddingVertical: theme.spacing.smd },
   row: { flexDirection: "row", flexWrap: "wrap", gap: theme.spacing.sm },
   rowItem: { flexBasis: 132, flexGrow: 1 },
   toggle: {
@@ -158,13 +257,5 @@ const useStyles = makeStyles((theme) => ({
   },
   toggleOff: { backgroundColor: theme.colors.surfaceMuted, borderColor: theme.isHighContrast ? theme.colors.ink : "transparent" },
   toggleText: { ...theme.type.label, color: theme.colors.teal, flexShrink: 1 },
-  toggleTextOff: { color: theme.colors.ink },
-  history: { gap: theme.spacing.smd },
-  message: { borderCurve: "continuous", borderRadius: theme.radius.md, gap: theme.spacing.xs, maxWidth: "90%", padding: theme.spacing.md },
-  userMessage: { alignSelf: "flex-end", backgroundColor: theme.colors.ink, borderBottomRightRadius: theme.spacing.xs },
-  assistantMessage: { alignSelf: "flex-start", backgroundColor: theme.colors.surface, borderBottomLeftRadius: theme.spacing.xs },
-  warningMessage: { backgroundColor: theme.colors.coralSoft },
-  messageAuthor: theme.type.caption,
-  messageText: { ...theme.type.body, fontSize: theme.font(19), lineHeight: theme.font(27) },
-  userText: { color: theme.colors.onInk }
+  toggleTextOff: { color: theme.colors.ink }
 }));

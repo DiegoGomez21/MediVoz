@@ -7,13 +7,15 @@ The person's medication names go along as a hint, so "losartán" is not heard as
 
 import logging
 import os
+import urllib.error
 from datetime import date
 
 from app.modules.voice.llm_fallback import _post_json, openai_headers, take_daily_quota
 
 logger = logging.getLogger(__name__)
 
-FORMATS = {"m4a", "mp4", "aac", "wav", "mp3", "webm", "ogg"}
+# What the model reads (mp4 is sent as m4a); the web app turns its webm recording into wav first.
+FORMATS = {"m4a", "mp4", "wav", "mp3", "ogg", "flac"}
 # About 60 s of phone audio at 64 kbps, in base64.
 MAX_AUDIO_BASE64 = 700_000
 # About 0.000014 USD per phrase with mimo-v2.6-flash; the cap guards against a stuck microphone loop.
@@ -56,7 +58,8 @@ def transcribe(audio_base64: str, audio_format: str, medication_names: list[str]
                         "role": "user",
                         "content": [
                             {"type": "text", "text": hint + PROMPT},
-                            {"type": "input_audio", "input_audio": {"data": audio_base64, "format": audio_format}},
+                            # The model takes only mp3/flac/m4a/wav/ogg; mp4 audio is the same container as m4a.
+                            {"type": "input_audio", "input_audio": {"data": audio_base64, "format": "m4a" if audio_format == "mp4" else audio_format}},
                         ],
                     },
                 ],
@@ -64,7 +67,11 @@ def transcribe(audio_base64: str, audio_format: str, medication_names: list[str]
             openai_headers(os.getenv("MEDIVOZ_STT_API_KEY")),
             timeout=TIMEOUT_SECONDS,
         )["choices"][0]
-    except Exception as error:  # Network, timeout, quota or provider errors: the person is asked to repeat.
+    except urllib.error.HTTPError as error:
+        # The provider's reason ("invalid audio format...") never contains the person's words (RNF-02).
+        logger.warning("STT rejected (%s, format %s): %s", error.code, audio_format, error.read(300).decode(errors="replace"))
+        return None
+    except Exception as error:  # Network, timeout or quota errors: the person is asked to repeat.
         logger.warning("STT unavailable: %s", type(error).__name__)
         return None
     message = choice.get("message", {})

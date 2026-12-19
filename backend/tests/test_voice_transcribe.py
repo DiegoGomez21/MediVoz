@@ -1,4 +1,6 @@
 import base64
+import io
+import urllib.error
 
 import pytest
 from fastapi.testclient import TestClient
@@ -90,6 +92,36 @@ def test_failed_or_silent_audio_asks_to_repeat(client: TestClient, fake_stt, mon
     for response in (silent, failed):
         assert response.status_code == 503
         assert response.json()["detail"] == "No te entendí. Inténtalo de nuevo, hablando cerca del teléfono."
+
+
+def test_sends_mp4_audio_as_m4a_the_format_the_model_reads(client: TestClient, fake_stt):
+    calls, _ = fake_stt
+
+    assert client.post("/voice/transcribe", json={"audio_base64": AUDIO, "format": "mp4"}).status_code == 200
+
+    assert calls[0][1]["messages"][0]["content"][1]["input_audio"]["format"] == "m4a"
+
+
+def test_rejects_formats_the_model_cannot_read(client: TestClient, fake_stt):
+    calls, _ = fake_stt
+
+    for audio_format in ("webm", "aac"):
+        assert client.post("/voice/transcribe", json={"audio_base64": AUDIO, "format": audio_format}).status_code == 400
+    assert calls == []
+
+
+def test_logs_why_the_provider_rejected_the_audio(client: TestClient, fake_stt, monkeypatch: pytest.MonkeyPatch, caplog):
+    def rejected(*_, **__):
+        reason = io.BytesIO(b'{"error":{"param":"invalid audio format"}}')
+        raise urllib.error.HTTPError("https://stt.example/v1", 400, "Bad Request", {}, reason)
+
+    monkeypatch.setattr(stt, "_post_json", rejected)
+
+    response = client.post("/voice/transcribe", json={"audio_base64": AUDIO, "format": "m4a"})
+
+    assert response.status_code == 503
+    assert "STT rejected (400, format m4a)" in caplog.text
+    assert "invalid audio format" in caplog.text
 
 
 def test_rejects_unknown_formats_and_long_recordings(client: TestClient, fake_stt):

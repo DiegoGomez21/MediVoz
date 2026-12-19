@@ -1,3 +1,4 @@
+import { File } from "expo-file-system";
 import * as Speech from "expo-speech";
 
 import { postJson } from "../../api/client";
@@ -33,11 +34,74 @@ function readAsBase64(blob) {
   });
 }
 
-// El teléfono graba y el servidor transcribe; la grabación no se guarda (RNF-02).
-export async function transcribeRecording(uri) {
+// Lo que el modelo del servidor sabe leer; el webm de Chrome se convierte a wav antes de enviarlo.
+const SERVER_FORMATS = new Set(["m4a", "mp4", "ogg", "mp3", "wav", "flac"]);
+const WAV_SAMPLE_RATE = 16000;
+
+// WAV PCM de 16 bits y un canal, en base64.
+export function encodeWav(samples, sampleRate) {
+  const view = new DataView(new ArrayBuffer(44 + samples.length * 2));
+  const writeText = (offset, text) => [...text].forEach((char, index) => view.setUint8(offset + index, char.charCodeAt(0)));
+  writeText(0, "RIFF");
+  view.setUint32(4, 36 + samples.length * 2, true);
+  writeText(8, "WAVEfmt ");
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * 2, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  writeText(36, "data");
+  view.setUint32(40, samples.length * 2, true);
+  samples.forEach((sample, index) => view.setInt16(44 + index * 2, Math.max(-1, Math.min(1, sample)) * 0x7fff, true));
+  const bytes = new Uint8Array(view.buffer);
+  let binary = "";
+  for (let start = 0; start < bytes.length; start += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(start, start + 0x8000));
+  }
+  return globalThis.btoa(binary);
+}
+
+async function toWavBase64(blob) {
+  const context = new globalThis.AudioContext();
+  const decoded = await context.decodeAudioData(await blob.arrayBuffer());
+  context.close();
+  const offline = new globalThis.OfflineAudioContext(1, Math.ceil(decoded.duration * WAV_SAMPLE_RATE), WAV_SAMPLE_RATE);
+  const source = offline.createBufferSource();
+  source.buffer = decoded;
+  source.connect(offline.destination);
+  source.start();
+  return encodeWav((await offline.startRendering()).getChannelData(0), WAV_SAMPLE_RATE);
+}
+// Menos de esto es un toque sin voz: el encabezado de un m4a vacío ya pesa casi 1 KB.
+const MIN_RECORDING_BYTES = 2000;
+const HEARD_NOTHING = "No escuché nada. Toca el micrófono y habla cerca del teléfono.";
+
+// En el teléfono la grabación se lee del disco; leerla con fetch y FileReader fallaba en Android.
+async function readPhoneRecording(uri) {
+  const file = new File(uri);
+  if (!file.exists || file.size < MIN_RECORDING_BYTES) {
+    throw new Error(HEARD_NOTHING);
+  }
+  const extension = file.extension.replace(".", "").toLowerCase();
+  return { audio_base64: await file.base64(), format: SERVER_FORMATS.has(extension) ? extension : "m4a" };
+}
+
+// En la web la grabación es una dirección blob: sin extensión; el tipo sale del propio audio.
+async function readWebRecording(uri) {
   const blob = await (await fetch(uri)).blob();
   const extension = uri.split("?")[0].split(".").pop().toLowerCase();
-  const format = AUDIO_FORMATS[(blob.type ?? "").split(";")[0]] ?? (extension in { m4a: 1, mp4: 1, aac: 1, webm: 1, ogg: 1, mp3: 1, wav: 1 } ? extension : "m4a");
-  const { text } = await postJson("/voice/transcribe", { audio_base64: await readAsBase64(blob), format });
+  const format = AUDIO_FORMATS[(blob.type ?? "").split(";")[0]] ?? extension;
+  if (!SERVER_FORMATS.has(format)) {
+    return { audio_base64: await toWavBase64(blob), format: "wav" };
+  }
+  return { audio_base64: await readAsBase64(blob), format };
+}
+
+// El teléfono graba y el servidor transcribe; la grabación no se guarda (RNF-02).
+export async function transcribeRecording(uri) {
+  const audio = uri.startsWith("file:") ? await readPhoneRecording(uri) : await readWebRecording(uri);
+  const { text } = await postJson("/voice/transcribe", audio);
   return text;
 }

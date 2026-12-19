@@ -9,6 +9,7 @@ import { requestRecordingPermissionsAsync } from "expo-audio";
 
 import { runVoiceCommand, speak, transcribeRecording } from "./voiceService";
 import { VoiceAssistantScreen } from "./VoiceAssistantScreen";
+import { audioLevelOf } from "./useVoiceAssistantViewModel";
 
 jest.mock("./voiceService", () => ({
   runVoiceCommand: jest.fn(),
@@ -18,11 +19,13 @@ jest.mock("./voiceService", () => ({
 }));
 
 const mockRecorder = { prepareToRecordAsync: jest.fn(), record: jest.fn(), stop: jest.fn(), uri: "file:///cache/recording-1.m4a" };
+const mockRecorderState = { metering: -20, durationMillis: 4000 };
 jest.mock("expo-audio", () => ({
   RecordingPresets: { HIGH_QUALITY: {} },
   requestRecordingPermissionsAsync: jest.fn(),
   setAudioModeAsync: jest.fn(),
-  useAudioRecorder: () => mockRecorder
+  useAudioRecorder: () => mockRecorder,
+  useAudioRecorderState: () => mockRecorderState
 }));
 
 function findButton(screen, label) {
@@ -198,6 +201,49 @@ describe("VoiceAssistantScreen", () => {
     expect(runVoiceCommand).toHaveBeenCalledWith("ya me tomé el losartán");
     expect(visibleText(screen)).toEqual(expect.arrayContaining(["ya me tomé el losartán", "Listo, registré la toma de Losartán."]));
     expect(speak).toHaveBeenCalledWith("Listo, registré la toma de Losartán.");
+  });
+
+  it("turns the microphone level into a 0 to 1 value for the listening icon", () => {
+    expect(audioLevelOf(undefined)).toBe(0);
+    expect(audioLevelOf(-160)).toBe(0);
+    expect(audioLevelOf(-25)).toBe(0.5);
+    expect(audioLevelOf(0)).toBe(1);
+    expect(audioLevelOf(6)).toBe(1);
+  });
+
+  it("opens the listening panel at once and shows that it hears the voice", async () => {
+    requestRecordingPermissionsAsync.mockResolvedValue({ granted: true });
+    let screen;
+
+    await act(async () => {
+      screen = create(<VoiceAssistantScreen />);
+    });
+    await act(async () => {
+      await findButton(screen, "Hablar con MediVoz").props.onPress();
+    });
+
+    expect(screen.root.findAll((node) => node.props.accessibilityLabel === "MediVoz te está escuchando").length).toBeGreaterThan(0);
+    expect(visibleText(screen)).toContain("Te escucho...");
+    expect(findButton(screen, "Hablar con MediVoz")).toBeUndefined();
+  });
+
+  it("drops the recording when the person cancels it", async () => {
+    requestRecordingPermissionsAsync.mockResolvedValue({ granted: true });
+    let screen;
+
+    await act(async () => {
+      screen = create(<VoiceAssistantScreen />);
+    });
+    await act(async () => {
+      await findButton(screen, "Hablar con MediVoz").props.onPress();
+    });
+    await act(async () => {
+      await findButton(screen, "Cancelar la grabación").props.onPress();
+    });
+
+    expect(mockRecorder.stop).toHaveBeenCalled();
+    expect(transcribeRecording).not.toHaveBeenCalled();
+    expect(findButton(screen, "Hablar con MediVoz")).toBeTruthy();
   });
 
   it("explains that it needs the microphone when permission is denied", async () => {

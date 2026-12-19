@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioRecorder } from "expo-audio";
+import { RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioRecorder, useAudioRecorderState } from "expo-audio";
 
 import { updateSetting, useSettings } from "../../settings/settingsStore";
 import { runVoiceCommand, speak, stopSpeaking, transcribeRecording } from "./voiceService";
@@ -11,12 +11,32 @@ export const SUGGESTED_COMMANDS = [
   "Ayuda"
 ];
 
+// Voz, no música: mono a 16 kHz pesa ~8 veces menos y sube más rápido, y el modelo entiende igual.
+// El nivel del micrófono (metering) mueve el icono que muestra que MediVoz te escucha.
+export const SPEECH_RECORDING = { ...RecordingPresets.HIGH_QUALITY, sampleRate: 16000, numberOfChannels: 1, bitRate: 32000, isMeteringEnabled: true };
+
 // Un audio más largo no cabe en lo que acepta el servidor (unos 60 s).
 const MAX_LISTENING_MS = 30000;
+const LEVEL_POLL_MS = 120;
+// El micrófono reporta decibeles de -160 (silencio) a 0; la voz cercana ronda -30 a -10.
+const QUIET_DB = -50;
+
+export function audioLevelOf(metering) {
+  if (typeof metering !== "number") {
+    return 0;
+  }
+  return Math.min(1, Math.max(0, (metering - QUIET_DB) / -QUIET_DB));
+}
+
+function messageOf(error, fallback) {
+  return error instanceof Error && error.message ? error.message : fallback;
+}
 
 export function useVoiceAssistantViewModel() {
-  const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
+  const recorder = useAudioRecorder(SPEECH_RECORDING);
+  const recorderState = useAudioRecorderState(recorder, LEVEL_POLL_MS);
   const [isListening, setIsListening] = useState(false);
+  const [isTranscribing, setIsTranscribing] = useState(false);
   const [commandText, setCommandText] = useState("");
   const [messages, setMessages] = useState([]);
   const [isProcessing, setIsProcessing] = useState(false);
@@ -30,9 +50,19 @@ export function useVoiceAssistantViewModel() {
     const id = nextMessageId.current;
     nextMessageId.current += 1;
     setMessages((currentMessages) => [...currentMessages, { id, ...message }]);
+    return id;
   }, []);
 
-  const sendCommand = useCallback(async (text) => {
+  const updateMessage = useCallback((id, changes) => {
+    setMessages((currentMessages) => currentMessages.map((message) => (message.id === id ? { ...message, ...changes } : message)));
+  }, []);
+
+  const removeMessage = useCallback((id) => {
+    setMessages((currentMessages) => currentMessages.filter((message) => message.id !== id));
+  }, []);
+
+  // `voiceMessageId` es la burbuja "Transcribiendo..." que ya muestra lo que dijo la persona.
+  const sendCommand = useCallback(async (text, voiceMessageId) => {
     const cleanedText = text.trim();
     if (!cleanedText) {
       setErrorMessage("Escribe o dicta una instrucción.");
@@ -42,7 +72,11 @@ export function useVoiceAssistantViewModel() {
     setIsProcessing(true);
     setErrorMessage(null);
     setCommandText("");
-    addMessage({ role: "user", text: cleanedText });
+    if (voiceMessageId) {
+      updateMessage(voiceMessageId, { text: cleanedText, isTranscribing: false, viaVoice: true });
+    } else {
+      addMessage({ role: "user", text: cleanedText });
+    }
 
     try {
       const result = await (pending ? runVoiceCommand(cleanedText, pending) : runVoiceCommand(cleanedText));
@@ -53,43 +87,65 @@ export function useVoiceAssistantViewModel() {
       }
       return result;
     } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : "No fue posible procesar la instrucción.");
+      console.warn("MediVoz: voice command failed", error);
+      setErrorMessage(messageOf(error, "No fue posible procesar la instrucción."));
       return null;
     } finally {
       setIsProcessing(false);
     }
-  }, [addMessage, isSpeechEnabled, pending]);
+  }, [addMessage, isSpeechEnabled, pending, updateMessage]);
 
   const startListening = useCallback(async () => {
     stopSpeaking();
     setErrorMessage(null);
-    const permission = await requestRecordingPermissionsAsync();
-    if (!permission.granted) {
-      setErrorMessage("MediVoz necesita permiso para usar el micrófono. Actívalo en los ajustes del teléfono.");
-      return;
+    try {
+      const permission = await requestRecordingPermissionsAsync();
+      if (!permission.granted) {
+        setErrorMessage("MediVoz necesita permiso para usar el micrófono. Actívalo en los ajustes del teléfono.");
+        return;
+      }
+      await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
+      await recorder.prepareToRecordAsync();
+      recorder.record();
+      setIsListening(true);
+    } catch (error) {
+      console.warn("MediVoz: could not start recording", error);
+      setErrorMessage(messageOf(error, "No fue posible abrir el micrófono. Inténtalo de nuevo."));
     }
-    await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
-    await recorder.prepareToRecordAsync();
-    recorder.record();
-    setIsListening(true);
+  }, [recorder]);
+
+  const finishRecording = useCallback(async () => {
+    setIsListening(false);
+    await recorder.stop();
+    // Sin esto, la respuesta hablada saldría por el auricular y muy baja.
+    await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true });
   }, [recorder]);
 
   const stopListening = useCallback(async () => {
-    setIsListening(false);
-    setIsProcessing(true);
+    const voiceMessageId = addMessage({ role: "user", text: "Transcribiendo tu voz...", isTranscribing: true });
+    setIsTranscribing(true);
+    let heard;
     try {
-      await recorder.stop();
-      // Sin esto, la respuesta hablada saldría por el auricular y muy baja.
-      await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true });
-      const heard = await transcribeRecording(recorder.uri);
-      return await sendCommand(heard);
+      await finishRecording();
+      heard = await transcribeRecording(recorder.uri);
     } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : "No fue posible escucharte. Inténtalo de nuevo.");
+      console.warn("MediVoz: transcription failed", error);
+      removeMessage(voiceMessageId);
+      setErrorMessage(messageOf(error, "No fue posible escucharte. Inténtalo de nuevo."));
       return null;
     } finally {
-      setIsProcessing(false);
+      setIsTranscribing(false);
     }
-  }, [recorder, sendCommand]);
+    return sendCommand(heard, voiceMessageId);
+  }, [addMessage, finishRecording, recorder, removeMessage, sendCommand]);
+
+  const cancelListening = useCallback(async () => {
+    try {
+      await finishRecording();
+    } catch (error) {
+      console.warn("MediVoz: could not stop recording", error);
+    }
+  }, [finishRecording]);
 
   useEffect(() => {
     if (!isListening) {
@@ -126,8 +182,12 @@ export function useVoiceAssistantViewModel() {
     messages,
     isProcessing,
     isListening,
+    isTranscribing,
+    audioLevel: isListening ? audioLevelOf(recorderState?.metering) : 0,
+    listeningSeconds: isListening ? Math.floor((recorderState?.durationMillis ?? 0) / 1000) : 0,
     startListening,
     stopListening,
+    cancelListening,
     isSpeechEnabled,
     errorMessage,
     pendingQuestion: pending ? [...messages].reverse().find((message) => message.isQuestion)?.text ?? null : null,
