@@ -5,6 +5,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     MEDIVOZ_DATABASE_URL=sqlite:////data/medivoz.db
 
 WORKDIR /app
+# ffmpeg turns the phone's recordings into wav before transcribing (stt._as_wav).
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg && rm -rf /var/lib/apt/lists/*
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 

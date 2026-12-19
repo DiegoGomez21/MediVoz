@@ -5,8 +5,13 @@ OpenCode Go with mimo-v2.6-flash, zero data retention). The audio is sent once a
 The person's medication names go along as a hint, so "losartán" is not heard as "los artán".
 """
 
+import base64
+import binascii
 import logging
 import os
+import shutil
+import subprocess
+import tempfile
 import urllib.error
 from datetime import date
 
@@ -40,10 +45,36 @@ def is_enabled() -> bool:
     return bool(os.getenv("MEDIVOZ_STT_BASE_URL") and os.getenv("MEDIVOZ_STT_MODEL"))
 
 
+def _as_wav(audio_base64: str, audio_format: str) -> tuple[str, str]:
+    """16 kHz mono wav with an evened-out volume, which the provider always reads and a soft voice gains from.
+
+    The provider refused the Android phone's m4a recordings. Without ffmpeg, or if the conversion fails, the
+    recording goes as it came. The audio passes through a temporary folder that is deleted right away (RNF-02):
+    an m4a with its index at the end cannot be read from a pipe.
+    """
+    ffmpeg = shutil.which("ffmpeg")
+    if ffmpeg is None:
+        return audio_base64, audio_format
+    try:
+        with tempfile.TemporaryDirectory() as folder:
+            source = os.path.join(folder, f"input.{audio_format}")
+            with open(source, "wb") as file:
+                file.write(base64.b64decode(audio_base64, validate=True))
+            wav = subprocess.run(
+                [ffmpeg, "-loglevel", "error", "-i", source, "-ac", "1", "-ar", "16000", "-af", "dynaudnorm", "-f", "wav", "pipe:1"],
+                capture_output=True, timeout=15, check=True,
+            ).stdout
+    except (OSError, subprocess.SubprocessError, binascii.Error) as error:
+        logger.warning("Audio conversion failed (format %s): %s", audio_format, type(error).__name__)
+        return audio_base64, audio_format
+    return base64.b64encode(wav).decode(), "wav"
+
+
 def transcribe(audio_base64: str, audio_format: str, medication_names: list[str] = (), today: date | None = None) -> str | None:
     """Returns the phrase, or None when the model heard nothing or failed. Raises if transcription is off."""
     if not is_enabled():
         raise TranscriptionUnavailable()
+    audio_base64, audio_format = _as_wav(audio_base64, audio_format)
     if not take_daily_quota(_usage, int(os.getenv("MEDIVOZ_STT_DAILY_LIMIT", DEFAULT_DAILY_LIMIT)), today or date.today()):
         logger.warning("STT daily limit reached")
         return None

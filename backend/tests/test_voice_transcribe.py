@@ -1,5 +1,7 @@
 import base64
 import io
+import shutil
+import subprocess
 import urllib.error
 
 import pytest
@@ -46,6 +48,35 @@ def test_transcribes_the_recorded_phrase(client: TestClient, fake_stt):
     assert headers["Authorization"] == "Bearer test-key"
     assert headers["User-Agent"].startswith("MediVoz/")
     assert headers["x-opencode-session"]
+
+
+@pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="needs ffmpeg, as the Docker image has")
+def test_turns_a_phone_recording_into_wav_before_transcribing(client: TestClient, fake_stt, tmp_path):
+    # The provider refused every m4a the Android phone recorded; a 16 kHz wav it always reads.
+    calls, _ = fake_stt
+    recording = tmp_path / "phone.m4a"
+    subprocess.run(
+        ["ffmpeg", "-loglevel", "error", "-f", "lavfi", "-i", "sine=frequency=300:duration=1", "-c:a", "aac", "-b:a", "32k", "-ar", "16000", str(recording)],
+        check=True,
+    )
+
+    response = client.post("/voice/transcribe", json={"audio_base64": base64.b64encode(recording.read_bytes()).decode(), "format": "m4a"})
+
+    assert response.status_code == 200
+    sent = calls[0][1]["messages"][0]["content"][1]["input_audio"]
+    assert sent["format"] == "wav"
+    wav = base64.b64decode(sent["data"])
+    assert wav[:4] == b"RIFF"
+    assert int.from_bytes(wav[24:28], "little") == 16000
+
+
+def test_sends_the_recording_as_it_came_when_it_cannot_be_converted(client: TestClient, fake_stt, monkeypatch: pytest.MonkeyPatch):
+    calls, _ = fake_stt
+    monkeypatch.setattr(stt.shutil, "which", lambda name: None)
+
+    client.post("/voice/transcribe", json={"audio_base64": AUDIO, "format": "m4a"})
+
+    assert calls[0][1]["messages"][0]["content"][1]["input_audio"] == {"data": AUDIO, "format": "m4a"}
 
 
 def test_names_the_persons_medications_so_the_model_spells_them_right(client: TestClient, fake_stt):
