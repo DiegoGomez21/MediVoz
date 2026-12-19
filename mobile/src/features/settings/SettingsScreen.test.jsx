@@ -66,7 +66,7 @@ describe("SettingsScreen", () => {
     const screen = await render();
 
     expect(getSettings().aiEnabled).toBe(true);
-    expect(visibleText(screen)).toContain("Si MediVoz no entiende una frase, se la envía a un modelo de IA (Claude) para interpretarla. Tu voz se transcribe en el servidor. Nada se guarda.");
+    expect(visibleText(screen)).toContain("Lo que dices pasa por un modelo de IA de OpenCode para entenderte y hacer lo que pides. Tu voz se transcribe en el servidor. Nada se guarda.");
 
     await act(async () => {
       findSwitch(screen, "Usar IA para entender mejor").props.onValueChange(false);

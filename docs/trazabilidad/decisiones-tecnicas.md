@@ -90,6 +90,8 @@ Cada decisión registra el contexto, las alternativas consideradas, lo elegido y
 
 ## ADR-012 · La IA solo respalda a las reglas de voz, con permiso y en el servidor
 
+> Actualizado por ADR-014 (2026-12-18): la app conversa con el agente de `POST /voice/chat`, y IA-1 usa `muse-ember-1.1` por OpenCode Go en lugar de Claude.
+
 - **Contexto:** las reglas de `nlp.py` no entienden frases fuera de sus patrones. Hay créditos de la API de Claude y se quiere un uso barato y acotado.
 - **Decisión:** si las reglas devuelven `desconocido` en un comando nuevo, el backend consulta a Claude Haiku 5.5 (`llm_fallback.py`) con salida estructurada (intención, `medication_id`, hora), 256 tokens, sin razonamiento extendido, 5 s de espera, sin reintentos y un tope diario (`MEDIVOZ_AI_DAILY_LIMIT`, 200 por defecto). Solo actúa con `MEDIVOZ_AI_ENABLED=true`, `ANTHROPIC_API_KEY` en el servidor y el permiso de la persona (`allow_ai`, interruptor de Ajustes apagado por defecto). La respuesta se valida contra los medicamentos reales y el formato de hora; cualquier error deja la respuesta de las reglas.
 - **Consecuencias:** la clave nunca llega a la app; con la IA apagada el sistema funciona igual. La frase sí viaja a Anthropic (se informa en Ajustes) pero MediVoz no la guarda (RNF-02). `resolved_by` en las métricas permite comparar reglas e IA en la evaluación. El tope diario vive en memoria y se reinicia con el servidor.
@@ -116,16 +118,19 @@ Cada decisión registra el contexto, las alternativas consideradas, lo elegido y
 **Decisión:**
 - **Llamada:** un toque en "Hablar" abre el micrófono. El teléfono mide el ruido del cuarto en los primeros 400 ms y toma como voz lo que suba 12 dB sobre ese nivel. Envía la frase tras 1,4 s de silencio. Responde en voz y vuelve a escuchar sin otro toque, hasta "Terminar", una despedida o 7 s sin hablar. Nunca graba mientras habla.
 - **Agente:** `POST /voice/chat` recibe la conversación que guarda la app y responde con un modelo que usa herramientas sobre los servicios existentes: tomas, inventario, medicamentos, recordatorios, próxima toma y adherencia. Toma todo dato de una herramienta, confirma los cambios grandes o ambiguos, da solo información general de salud y manda al 123 ante una emergencia.
-- **Modelo:** se eligió midiendo con `scripts/agent_bench.py` sobre 11 escenarios y una base temporal. Claude Sonnet 5.5 sin pensar es el modelo por defecto, como pidió el autor. Claude Haiku 5.5 acertó igual, con la mitad de la espera y 20 veces más barato, y queda a una variable de distancia (`MEDIVOZ_AGENT_MODEL`).
+- **Proveedor:** el autor decidió usar solo la suscripción de OpenCode Go, sin Claude. El agente, la transcripción e IA-1 usan la misma clave de OpenCode Go.
+- **Modelo:** se eligió midiendo con `scripts/agent_bench.py` sobre 11 escenarios y una base temporal. Es `gpt-6-luna` sin pensar: acertó 44/44 en 4 corridas, con una mediana de 2,1–3,1 s y unos 0,0002 USD por turno.
 - **Voz:** la del teléfono, en este orden: Colombia, Latinoamérica, EE. UU. y México. Se descartó la de España.
 
 **Alternativas:**
-- Sonnet pensando tuvo la misma tasa de acierto con picos de hasta 6,6 s.
-- DeepSeek V4.1 Flash por OpenCode Go acertó, pero tardó más y una vez omitió el 123.
+- `glm-5.3-flash` (33/33, 1,8–2,3 s) y `muse-ember-1.1` (22/22, 2,1–2,3 s) son igual de buenos. El primero cuesta el doble; el segundo no acepta `none` y pide `MEDIVOZ_AGENT_THINKING=adaptive` con esfuerzo `minimal`.
+- Los modelos grandes de OpenCode (`mimo-v2.6-pro`, `deepseek-v4-pro`, `glm-5.4`, `qwen3.7-plus`) acertaron 11/11, pero tardan más y cuestan de 3 a 20 veces más. En estas tareas un modelo pequeño con herramientas basta.
+- `deepseek-v4.1-flash` omitió dos veces el 123 ante un síntoma.
+- Claude Sonnet 5.5 (32/33, 3,4 s) y Haiku 5.5 (33/33, 1,8 s) también sirven, pero quedaron fuera por la decisión de proveedor.
 - Una voz del servidor (Deepgram Aura-2 `es-co`, Azure `es-CO`) suena mejor, pero necesita una cuenta del proveedor (US29).
 
 **Consecuencias:**
-- El servidor sigue sin guardar texto ni historial (RNF-02). La conversación viaja al proveedor del modelo solo con el permiso de IA activo.
+- El servidor sigue sin guardar texto ni historial (RNF-02). La conversación viaja a OpenCode Go solo con el permiso de IA activo, y Ajustes lo dice.
 - Cualquier fallo, negativa, demora de más de 12 s o el tope diario devuelve la respuesta de las reglas.
 - Los umbrales de silencio no se han probado en un cuarto ruidoso. "Enviar ya" y el tope de 30 s son la salida.
 

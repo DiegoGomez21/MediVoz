@@ -42,8 +42,7 @@ from app.modules.reminders.models import DoseLog, Reminder  # noqa: E402
 from app.modules.voice import agent, nlp  # noqa: E402
 from app.modules.voice.schemas import VoiceChatMessage  # noqa: E402
 
-OPENCODE_GO_URL = "https://opencode.ai/inference/go/openai/v1"
-DEFAULT_CATALOG = r"C:\Users\DIEGO\AppData\Local\Temp\claude\s\151208925426\scratchpad\catalog.json"
+OPENCODE_GO_URL = agent.OPENCODE_GO_URL
 # USD per 1M tokens (input, output).
 PRICES = {
     "claude-sonnet-5-5": (2, 10),
@@ -133,9 +132,11 @@ def style_problem(text: str) -> str | None:
     return None
 
 
-def price_of(model: str, catalog_path: str) -> tuple[float, float] | None:
+def price_of(model: str, catalog_path: str | None) -> tuple[float, float] | None:
     if model in PRICES:
         return PRICES[model]
+    if not catalog_path:
+        return None
     try:
         entry = next(item for item in json.loads(Path(catalog_path).read_text(encoding="utf-8")) if item["id"] == model)
         text = entry["cost"]["text"]
@@ -181,7 +182,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("models", nargs="+", help="provider:model, for example anthropic:claude-haiku-5-5")
     parser.add_argument("--only", help="comma-separated scenario names")
-    parser.add_argument("--catalog", default=DEFAULT_CATALOG)
+    parser.add_argument("--catalog", help="OpenCode catalog JSON (GET /zen/go/v1/models) for prices missing from PRICES")
     args = parser.parse_args()
     only = set(args.only.split(",")) if args.only else None
     scenarios = [scenario for scenario in SCENARIOS if only is None or scenario[0] in only]

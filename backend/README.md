@@ -118,7 +118,8 @@ El intérprete de voz con IA (IA-1) se elige por variables, sin tocar código:
 
 | Opción | Variables |
 |---|---|
-| Claude (por defecto, `claude-haiku-5-5`) | `MEDIVOZ_AI_PROVIDER=anthropic`, `ANTHROPIC_API_KEY` |
+| OpenCode Go (en uso, `muse-ember-1.1`) | `MEDIVOZ_AI_PROVIDER=openai_compatible`, `MEDIVOZ_AI_BASE_URL=https://opencode.ai/inference/go/openai/v1`, `MEDIVOZ_AI_MODEL=muse-ember-1.1`, `MEDIVOZ_AI_REASONING_EFFORT=minimal`, `MEDIVOZ_AI_API_KEY` |
+| Claude (valor por defecto del código, no se usa desde 2026-12-18) | `MEDIVOZ_AI_PROVIDER=anthropic`, `ANTHROPIC_API_KEY`; sin esa clave IA-1 queda apagada |
 | Modelo abierto en el mismo servidor | `docker compose --profile modelos-abiertos up -d`, luego `MEDIVOZ_AI_PROVIDER=openai_compatible`, `MEDIVOZ_AI_BASE_URL=http://ollama:11434/v1`, `MEDIVOZ_AI_MODEL=qwen2.5:3b` y `docker compose exec ollama ollama pull qwen2.5:3b` |
 
 Sirve cualquier servidor con el formato de chat de OpenAI (Ollama, vLLM, llama.cpp). `MEDIVOZ_AI_MODEL` también cambia el modelo de Claude.
@@ -129,21 +130,22 @@ Conversación con herramientas que usan los mismos servicios de la app (tomas, i
 
 | Variable | Significado |
 |---|---|
-| `MEDIVOZ_AGENT_PROVIDER` | `anthropic` (por defecto, usa `ANTHROPIC_API_KEY`) u `openai` (OpenCode Go u otro servidor con formato OpenAI) |
-| `MEDIVOZ_AGENT_MODEL` | Por defecto `claude-sonnet-5-5`; con `openai` es obligatorio |
+| `MEDIVOZ_AGENT_PROVIDER` | `openai` (por defecto: OpenCode Go u otro servidor con formato OpenAI) o `anthropic` (usa `ANTHROPIC_API_KEY`) |
+| `MEDIVOZ_AGENT_API_KEY` | Clave de OpenCode Go; basta con ella para usar los valores por defecto |
+| `MEDIVOZ_AGENT_MODEL` | Por defecto `gpt-6-luna` en OpenCode Go (`claude-sonnet-5-5` con `anthropic`); obligatorio con otro `MEDIVOZ_AGENT_BASE_URL` |
 | `MEDIVOZ_AGENT_EFFORT` | Esfuerzo de razonamiento, `low` por defecto |
 | `MEDIVOZ_AGENT_THINKING` | `off` por defecto (responde antes en la llamada); `adaptive` deja pensar al modelo |
 | `MEDIVOZ_AGENT_DAILY_LIMIT` | Turnos por día, 300 por defecto |
-| `MEDIVOZ_AGENT_BASE_URL`, `MEDIVOZ_AGENT_API_KEY` | Solo con `openai` |
+| `MEDIVOZ_AGENT_BASE_URL` | Por defecto OpenCode Go; cambia el servidor con formato OpenAI |
 
-Para elegir el modelo con datos: `python scripts/agent_bench.py anthropic:claude-sonnet-5-5 anthropic:claude-haiku-5-5 openai:deepseek-v4.1-flash` corre 11 conversaciones sobre una base temporal (nunca la real) y muestra, por modelo, escenarios superados, latencia mediana y p95 y costo por turno. Lee las claves de `backend/.env`; `--only compra,despedida` corre solo algunos escenarios y `modelo@adaptive` lo prueba pensando.
+Para elegir el modelo con datos: `python scripts/agent_bench.py openai:gpt-6-luna openai:glm-5.3-flash@adaptive --catalog catalogo.json` corre 11 conversaciones sobre una base temporal (nunca la real) y muestra, por modelo, escenarios superados, latencia mediana y p95 y costo por turno. Lee las claves de `backend/.env`; `--only compra,despedida` corre solo algunos escenarios y `modelo@adaptive` lo prueba pensando con `MEDIVOZ_AGENT_EFFORT` (algunos modelos no aceptan `none` y piden su propio nivel, por ejemplo `minimal`). `--catalog` toma los precios de la lista de modelos de OpenCode Go (`GET https://opencode.ai/zen/go/v1/models`).
 
 ### Modelo por tarea
 
 | Tarea | Dónde corre | Variables | Modelo probado |
 |---|---|---|---|
-| Entender frases que las reglas no entienden (IA-1) | Servidor | `MEDIVOZ_AI_*` | Claude Haiku 5.5 directo: 6/6, 0,9 s, ~0,0001 USD. Sin créditos de Claude: `muse-ember-1.1` por OpenCode Go, 6/6, 1,1 s, ~0,00006 USD. Sonnet 5.5 acertó lo mismo a 20 veces el costo |
-| Conversar y configurar la app (`POST /voice/chat`) | Servidor | `MEDIVOZ_AGENT_*` | Sin pensar, en 4 corridas de 11 escenarios (2026-12-18): Claude Sonnet 5.5, 32/33, mediana 3,3–3,6 s, p95 hasta 8,6 s, ~0,003 USD por turno, las respuestas de salud más completas. Claude Haiku 5.5, 33/33, 1,6–1,9 s, p95 2,9 s, ~0,00015 USD. Por OpenCode Go: `gpt-6-luna` 11/11, 3,1 s, ~0,0002 USD; `deepseek-v4.1-flash` 11/11, 5,2 s, ~0,0005 USD, pero omitió el 123 ante un síntoma |
+| Entender frases que las reglas no entienden (IA-1, `POST /voice/command`) | Servidor | `MEDIVOZ_AI_*` | `muse-ember-1.1` por OpenCode Go, esfuerzo `minimal`: 6/6, 1,1 s, ~0,00006 USD. La app ya conversa por `/voice/chat`, así que IA-1 solo atiende a otros clientes de `/voice/command` |
+| Conversar y configurar la app (`POST /voice/chat`) | Servidor | `MEDIVOZ_AGENT_*` | `gpt-6-luna` por OpenCode Go, sin pensar: 44/44 en 4 corridas de 11 escenarios, mediana 2,1–3,1 s, ~0,0002 USD por turno. Le siguen `glm-5.3-flash` (esfuerzo `low`, 33/33, 1,8–2,3 s, el doble de costo) y `muse-ember-1.1` (esfuerzo `minimal`, 22/22, 2,1–2,3 s). Los modelos grandes de OpenCode (`mimo-v2.6-pro`, `deepseek-v4-pro`, `glm-5.4`, `qwen3.7-plus`) también acertaron 11/11, pero tardan más y cuestan de 3 a 20 veces más. `deepseek-v4.1-flash` omitió dos veces el 123 ante un síntoma. Claude Sonnet 5.5 (32/33, 3,4 s) y Haiku 5.5 (33/33, 1,8 s) quedaron fuera: el proyecto usa solo OpenCode Go |
 | Transcribir la voz (`POST /voice/transcribe`) | Servidor | `MEDIVOZ_STT_*` | `mimo-v2.6-flash` por OpenCode Go, con los nombres de los medicamentos como pista y sin razonamiento: 4/4 en tres corridas, 2,2 s, ~0,000014 USD, sin retención de datos. `gemini-4-argon` también acertó, pero tarda 3,5 s, cuesta 250 veces más y guarda los datos 55 días |
 | Hablar (respuestas y alarmas) | Teléfono, `expo-speech` | Ajustes de la app | Voz del sistema, gratis |
 

@@ -1,9 +1,10 @@
 """Voice agent: a spoken conversation where a language model uses tools backed by the app's services.
 
 Configured only by environment variables (keys never reach the app):
-- MEDIVOZ_AGENT_PROVIDER=anthropic (default) | openai. Anthropic needs ANTHROPIC_API_KEY; openai (OpenCode Go
-  and any OpenAI-compatible server) needs MEDIVOZ_AGENT_BASE_URL, MEDIVOZ_AGENT_MODEL and MEDIVOZ_AGENT_API_KEY.
-- MEDIVOZ_AGENT_MODEL (default claude-sonnet-5-5), MEDIVOZ_AGENT_EFFORT (default low), MEDIVOZ_AGENT_DAILY_LIMIT.
+- MEDIVOZ_AGENT_PROVIDER=openai (default) | anthropic. openai talks to OpenCode Go (gpt-6-luna) with
+  MEDIVOZ_AGENT_API_KEY; MEDIVOZ_AGENT_BASE_URL and MEDIVOZ_AGENT_MODEL point it at any other OpenAI-compatible
+  server. anthropic needs ANTHROPIC_API_KEY (default model claude-sonnet-5-5).
+- MEDIVOZ_AGENT_MODEL, MEDIVOZ_AGENT_EFFORT (default low), MEDIVOZ_AGENT_THINKING (default off), MEDIVOZ_AGENT_DAILY_LIMIT.
 The server is stateless (RNF-02): the app sends the whole conversation, nothing of it is stored or logged.
 Any failure (consent off, not configured, limit, timeout, provider error, refusal) hands the last phrase to the
 rules engine, so the person always gets an answer.
@@ -25,7 +26,10 @@ from app.modules.voice.schemas import VoiceChatMessage, VoiceChatResponse
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_MODEL = "claude-sonnet-5-5"
+# Chosen with scripts/agent_bench.py (ADR-014): the project runs only on the OpenCode Go subscription.
+OPENCODE_GO_URL = "https://opencode.ai/inference/go/openai/v1"
+DEFAULT_MODEL = "gpt-6-luna"
+CLAUDE_MODEL = "claude-sonnet-5-5"
 SERVER_SIDE_FALLBACK_BETA = "server-side-fallback-2026-07-01"
 MAX_TOOL_ROUNDS = 4
 MAX_TOKENS = 1024
@@ -54,23 +58,29 @@ Cómo respondes:
 
 @dataclass
 class AgentConfig:
-    provider: str = "anthropic"
+    provider: str = "openai"
     model: str | None = DEFAULT_MODEL
     effort: str = "low"
-    base_url: str | None = None
+    base_url: str | None = OPENCODE_GO_URL
     api_key: str | None = None
     # "off" measured the same success with a steadier wait on a voice call (agent_bench.py); "adaptive" lets it think.
     thinking: str = "off"
 
     @classmethod
     def from_env(cls) -> "AgentConfig":
-        provider = os.getenv("MEDIVOZ_AGENT_PROVIDER", "anthropic")
+        provider = os.getenv("MEDIVOZ_AGENT_PROVIDER", "openai")
+        base_url = os.getenv("MEDIVOZ_AGENT_BASE_URL")
+        if provider == "anthropic":
+            default_model = CLAUDE_MODEL
+        else:
+            # Another OpenAI-compatible server has no sensible default model; OpenCode Go does.
+            default_model = None if base_url else DEFAULT_MODEL
+            base_url = base_url or OPENCODE_GO_URL
         return cls(
             provider=provider,
-            # An OpenAI-compatible server has no sensible default model.
-            model=os.getenv("MEDIVOZ_AGENT_MODEL") or (DEFAULT_MODEL if provider == "anthropic" else None),
+            model=os.getenv("MEDIVOZ_AGENT_MODEL") or default_model,
             effort=os.getenv("MEDIVOZ_AGENT_EFFORT", "low"),
-            base_url=os.getenv("MEDIVOZ_AGENT_BASE_URL"),
+            base_url=base_url,
             api_key=os.getenv("MEDIVOZ_AGENT_API_KEY"),
             thinking=os.getenv("MEDIVOZ_AGENT_THINKING", "off"),
         )

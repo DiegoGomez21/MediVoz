@@ -99,7 +99,7 @@ export function SettingsScreen({ onBack }) {
           </View>
           <Button accessibilityLabel="Probar la voz" icon="volume-high" onPress={() => speak(VOICE_SAMPLE)} title="Probar la voz" variant="secondary" />
           <SwitchRow
-            description="Si MediVoz no entiende una frase, se la envía a un modelo de IA (Claude) para interpretarla. Tu voz se transcribe en el servidor. Nada se guarda."
+            description="Lo que dices pasa por un modelo de IA de OpenCode para entenderte y hacer lo que pides. Tu voz se transcribe en el servidor. Nada se guarda."
             label="Usar IA para entender mejor"
             onValueChange={(value) => updateSetting("aiEnabled", value)}
             value={settings.aiEnabled}

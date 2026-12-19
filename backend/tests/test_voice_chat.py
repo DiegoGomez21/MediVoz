@@ -178,6 +178,27 @@ def test_sends_the_history_and_todays_date_to_the_model(client: TestClient, prov
     assert requests[0]["body"]["reasoning_effort"] == "none"
 
 
+def test_uses_opencode_go_by_default_with_only_its_key(client: TestClient, provider, monkeypatch: pytest.MonkeyPatch):
+    replies, requests = provider
+    for name in ("MEDIVOZ_AGENT_PROVIDER", "MEDIVOZ_AGENT_BASE_URL", "MEDIVOZ_AGENT_MODEL"):
+        monkeypatch.delenv(name)
+    replies += [say("Hola, ¿en qué te ayudo?")]
+
+    response = chat(client, "hola")
+
+    assert response.json()["resolved_by"] == "ai"
+    assert requests[0]["url"] == "https://opencode.ai/inference/go/openai/v1/chat/completions"
+    assert requests[0]["body"]["model"] == "gpt-6-luna"
+    assert requests[0]["headers"]["Authorization"] == "Bearer test-key"
+
+
+def test_another_openai_server_needs_its_own_model(client: TestClient, provider, monkeypatch: pytest.MonkeyPatch):
+    _, requests = provider
+    monkeypatch.delenv("MEDIVOZ_AGENT_MODEL")
+
+    assert_answered_by_rules(chat(client, "¿qué medicamento sigue?"), requests)
+
+
 def test_records_one_anonymous_interaction_per_turn(client: TestClient, provider):
     replies, _ = provider
     replies += [say("Hola, ¿cómo estás?")]

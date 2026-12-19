@@ -27,6 +27,7 @@ User quotes are verbatim (Spanish). Everything else is the parent's design decis
 - **S6 A Colombian / Latin American voice.** User: "Además requiero que la voz que salga pues no sea tan fea, me parece que no está especial para Colombia, o al menos no es audio hispanohablante, entonces sería bueno mirar qué servicio nos puede servir para eso."
   - Now (free, on-device): stop forcing `es-ES`; pick the best installed voice in order es-CO, es-419, es-US, es-MX, preferring `quality === "Enhanced"`, falling back to language `es-US`.
   - Later (needs a key from the user): a server TTS with a Colombian voice. Research result: Deepgram Aura-2 `celeste` / `gloria` (es-co, about 30 USD per 1M chars, 200 USD free credit) or Azure `es-CO-SalomeNeural` (free tier 0.5M chars/month).
+- **S8 Only the OpenCode Go subscription.** User (L9): "no usemos claude, usemos unicamente la suscripcoin de openocode". The agent, the transcription and IA-1 use OpenCode Go models with one key; no Claude model or Anthropic key is used. The app's consent copy names OpenCode.
 - **S7 Validate the models are current.** User: "Además veo que estás usando algunos modelos muy viejos, no los recientes, no los de vanguardia, que suelen estar más optimizados para todo el uso, incluso en bajos efforts. Entonces, valida realmente esa información. Si no la tienes, solicítamela y vamos a mejorar la aplicación."
 
 ## Tasks
@@ -38,7 +39,8 @@ User quotes are verbatim (Spanish). Everything else is the parent's design decis
 | T2 | S3, S4 | delegated (writer trigger a: parallel with T3, disjoint backend surface) | done | 43b4aaf; RED import error -> GREEN 28 chat tests |
 | T3 | S1, S2, S5, S6-now | delegated (writer trigger a: parallel with T2, disjoint mobile surface) | done | 20c8146; RED detector 6/6, service 6/16, screen 17/27 -> GREEN 176 mobile, lint, check:js-only |
 | T4 | S4 | inline after T2 | done | see L7; thinking off by default; lowercase-name RED -> GREEN |
-| T5 | S6-later | inline | blocked: needs the user's Deepgram or Azure key | |
+| T5 | S6-later | inline | blocked: needs the user's Deepgram or Azure key | OpenCode Go has no audio-output model (catalog 2026-12-18) |
+| T7 | S4, S8 | inline | done | agent default gpt-6-luna on OpenCode Go (RED default test -> GREEN 31); Settings copy without Claude; local .env OpenCode only; see L9-L10 |
 | T6 | all | inline | done | ADR-014, US27-US29, README; backend 175, mobile 176; web check of the chat turn |
 
 ## Log
@@ -51,4 +53,14 @@ User quotes are verbatim (Spanish). Everything else is the parent's design decis
 - L6 T3 report: `speechDetector.js` (floor = median of first 400 ms, threshold = clamp(floor + 12 dB, -50, -30), ended after 1400 ms of silence, no_speech 7 s, max 30 s, 8 s window without metering); call loop with call id cancellation and a speech watchdog; the centre tab starts the call through a one-shot flag in `App.jsx`; `speak` picks es-CO > es-419 > es-US > es-MX, Enhanced first, fallback es-US. Not verified on a real phone: metering, `onDone` timing, installed voices.
 - L7 T4 (2026-12-18): run 1 over 9 configurations found two harness issues and two prompt issues. The harness matched names exactly, and models stored "ibuprofeno" in lowercase, so `crear_medicamento` now capitalizes. In the prompt, health answers ran over 45 words, and some models asked before adding bought pills. After the fixes, every finalist passed 11/11. Thinking off, four runs: Sonnet 5.5 passed 32/33, median 3.3-3.6 s, p95 4.2-8.6 s (once 11.4 s on 2 scenarios), ~0.003 USD/turn, with the fullest health answers. Haiku 5.5 passed 33/33, 1.6-1.9 s, p95 2.2-2.9 s, ~0.00015 USD. gpt-6-luna passed 11/11, 3.1 s, 0.0002 USD. deepseek-v4.1-flash passed 11/11, 5.2 s, 0.0005 USD, but left out the 123 on a symptom. Default: Sonnet 5.5, as the user asked, with thinking off. Haiku is the measured alternative and one env line away; the question went to the user.
 - L8 web check: the centre tab asks for the microphone at once (the pane blocks it). A typed question went through /voice/chat; with an empty DB the agent said there were no medications and offered to register one. The local uvicorn had stopped reloading and served no /voice/chat (404), so it was restarted.
-- Next: the user's choice of Sonnet or Haiku; T5 when the user sends a TTS key; deploy when the user asks.
+- L9 (2026-12-18, user, verbatim): "no usemos claude, usemos unicamente la suscripcoin de openocode pero respecto a lo otro dime que acciones o llaves debo darte y debemos usar?"
+- L10 OpenCode-only measurement (catalog refreshed 2026-12-18, 38 models, none with audio output):
+  - gpt-6-luna passed 44/44 across 4 runs, median 2.1-3.1 s, 0.00022 USD per turn.
+  - glm-5.3-flash at effort low passed 33/33, 1.8-2.3 s, 0.00041 USD.
+  - muse-ember-1.1 at effort minimal passed 22/22, 2.1-2.3 s. It returns 400 with reasoning_effort "none".
+  - hy4-flash, mimo-v2.6-flash, mimo-v2.6-pro, deepseek-v4-pro, glm-5.4 and qwen3.7-plus each passed 11/11, but were slower or more expensive.
+  - qwen3.8-flash and minimax-m3.1-flash each failed the confirmation scenario. longcat-2.5 timed out once.
+  - deepseek-v4.1-flash left out the 123 a second time.
+  - Default chosen: gpt-6-luna. The app does not call IA-1 any more (it uses /voice/chat with AI on and /voice/command without AI), and IA-1 is set to muse-ember-1.1.
+  - Voice research: Deepgram Aura-2 `aura-2-celeste-es` is Colombian, at 0.030 USD per 1k chars with 200 USD of free credit and no card; Aura-2 is now Deepgram's previous generation, and its newer Flux TTS has English voices only. Azure F0 includes 0.5M neural chars per month.
+- Next: T5 when the user sends a TTS key; deploy and the Coolify env when the user asks.

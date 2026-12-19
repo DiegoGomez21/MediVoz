@@ -9,7 +9,7 @@ const FALLBACK_LANGUAGE = "es-US";
 const LANGUAGE_ORDER = ["es-co", "es-419", "es-us", "es-mx"];
 
 // `pending` es la pregunta que dejó abierta el asistente; el backend no guarda estado (RNF-02).
-// `allow_ai` es el permiso de Ajustes para que el servidor consulte a Claude si las reglas no entienden.
+// Sin el permiso de IA de Ajustes, el servidor responde solo con reglas.
 export function runVoiceCommand(text, pending) {
   const body = pending ? { text, pending } : { text };
   return postJson("/voice/command", getSettings().aiEnabled ? { ...body, allow_ai: true } : body);

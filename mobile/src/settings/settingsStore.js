@@ -29,7 +29,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   hapticsEnabled: true,
   speechEnabled: true,
   speechRate: "normal",
-  // Off by default: the phrase only goes to Anthropic with explicit consent.
+  // Off by default: the conversation only goes to the AI provider with explicit consent.
   // On by default so voice works when the app opens; Ajustes explains it and turns it off.
   aiEnabled: true
 });
