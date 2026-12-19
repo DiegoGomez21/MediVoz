@@ -132,16 +132,18 @@ Conversación con herramientas que usan los mismos servicios de la app (tomas, i
 | `MEDIVOZ_AGENT_PROVIDER` | `anthropic` (por defecto, usa `ANTHROPIC_API_KEY`) u `openai` (OpenCode Go u otro servidor con formato OpenAI) |
 | `MEDIVOZ_AGENT_MODEL` | Por defecto `claude-sonnet-5-5`; con `openai` es obligatorio |
 | `MEDIVOZ_AGENT_EFFORT` | Esfuerzo de razonamiento, `low` por defecto |
+| `MEDIVOZ_AGENT_THINKING` | `off` por defecto (responde antes en la llamada); `adaptive` deja pensar al modelo |
 | `MEDIVOZ_AGENT_DAILY_LIMIT` | Turnos por día, 300 por defecto |
 | `MEDIVOZ_AGENT_BASE_URL`, `MEDIVOZ_AGENT_API_KEY` | Solo con `openai` |
 
-Para elegir el modelo con datos: `python scripts/agent_bench.py anthropic:claude-sonnet-5-5 anthropic:claude-haiku-5-5 openai:deepseek-v4.1-flash` corre 11 conversaciones sobre una base temporal (nunca la real) y muestra, por modelo, escenarios superados, latencia mediana y p95 y costo por turno. Lee las claves de `backend/.env`; `--only compra,despedida` corre solo algunos escenarios.
+Para elegir el modelo con datos: `python scripts/agent_bench.py anthropic:claude-sonnet-5-5 anthropic:claude-haiku-5-5 openai:deepseek-v4.1-flash` corre 11 conversaciones sobre una base temporal (nunca la real) y muestra, por modelo, escenarios superados, latencia mediana y p95 y costo por turno. Lee las claves de `backend/.env`; `--only compra,despedida` corre solo algunos escenarios y `modelo@adaptive` lo prueba pensando.
 
 ### Modelo por tarea
 
 | Tarea | Dónde corre | Variables | Modelo probado |
 |---|---|---|---|
 | Entender frases que las reglas no entienden (IA-1) | Servidor | `MEDIVOZ_AI_*` | Claude Haiku 5.5 directo: 6/6, 0,9 s, ~0,0001 USD. Sin créditos de Claude: `muse-ember-1.1` por OpenCode Go, 6/6, 1,1 s, ~0,00006 USD. Sonnet 5.5 acertó lo mismo a 20 veces el costo |
+| Conversar y configurar la app (`POST /voice/chat`) | Servidor | `MEDIVOZ_AGENT_*` | Sin pensar, en 4 corridas de 11 escenarios (2026-12-18): Claude Sonnet 5.5, 32/33, mediana 3,3–3,6 s, p95 hasta 8,6 s, ~0,003 USD por turno, las respuestas de salud más completas. Claude Haiku 5.5, 33/33, 1,6–1,9 s, p95 2,9 s, ~0,00015 USD. Por OpenCode Go: `gpt-6-luna` 11/11, 3,1 s, ~0,0002 USD; `deepseek-v4.1-flash` 11/11, 5,2 s, ~0,0005 USD, pero omitió el 123 ante un síntoma |
 | Transcribir la voz (`POST /voice/transcribe`) | Servidor | `MEDIVOZ_STT_*` | `mimo-v2.6-flash` por OpenCode Go, con los nombres de los medicamentos como pista y sin razonamiento: 4/4 en tres corridas, 2,2 s, ~0,000014 USD, sin retención de datos. `gemini-4-argon` también acertó, pero tarda 3,5 s, cuesta 250 veces más y guarda los datos 55 días |
 | Hablar (respuestas y alarmas) | Teléfono, `expo-speech` | Ajustes de la app | Voz del sistema, gratis |
 

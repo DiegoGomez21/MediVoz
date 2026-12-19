@@ -65,15 +65,20 @@ def seed() -> None:
             create_medication(db, MedicationCreate(name=name, dose_label=dose, stock_quantity=stock, critical_stock_quantity=critical, schedule=schedule))
 
 
+def _medication(db, name: str) -> Medication | None:
+    # The model may store "ibuprofeno" or "Ibuprofeno 400 mg": match the name, not its spelling.
+    return next((m for m in db.scalars(select(Medication)) if nlp.normalize(m.name).startswith(nlp.normalize(name))), None)
+
+
 def stock(name: str) -> float | None:
     with database.SessionLocal() as db:
-        medication = db.scalar(select(Medication).where(Medication.name == name))
+        medication = _medication(db, name)
         return medication.stock_quantity if medication else None
 
 
 def reminder_times(name: str) -> set[str]:
     with database.SessionLocal() as db:
-        medication = db.scalar(select(Medication).where(Medication.name == name))
+        medication = _medication(db, name)
         return {reminder.time_of_day for reminder in medication.reminders} if medication else set()
 
 
@@ -140,11 +145,11 @@ def price_of(model: str, catalog_path: str) -> tuple[float, float] | None:
 
 
 def config_for(spec: str) -> agent.AgentConfig:
-    """provider:model, optionally ending in @off to run the model without thinking."""
+    """provider:model, optionally ending in @off or @adaptive to choose thinking."""
     spec, _, thinking = spec.partition("@")
     provider, _, model = spec.partition(":")
     effort = os.getenv("MEDIVOZ_AGENT_EFFORT", "low")
-    thinking = thinking or os.getenv("MEDIVOZ_AGENT_THINKING", "adaptive")
+    thinking = thinking or os.getenv("MEDIVOZ_AGENT_THINKING", "off")
     if provider == "anthropic":
         return agent.AgentConfig("anthropic", model, effort, thinking=thinking)
     key = os.getenv("MEDIVOZ_AGENT_API_KEY") or os.getenv("OPENCODE_GO_API_KEY")

@@ -29,6 +29,7 @@ def provider(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setenv("MEDIVOZ_AGENT_MODEL", "fake-model")
     monkeypatch.setenv("MEDIVOZ_AGENT_API_KEY", "test-key")
     monkeypatch.delenv("MEDIVOZ_AGENT_DAILY_LIMIT", raising=False)
+    monkeypatch.delenv("MEDIVOZ_AGENT_THINKING", raising=False)
     monkeypatch.setattr(agent, "_usage", {"day": None, "count": 0})
     replies: list = []
     requests: list[dict] = []
@@ -106,7 +107,8 @@ def test_registers_a_dose_and_discounts_the_stock(client: TestClient, provider):
 def test_creates_a_medication_with_its_schedule(client: TestClient, provider):
     replies, _ = provider
     replies += [
-        call("crear_medicamento", nombre="Metformina", dosis="850 mg", cantidad_inicial=60, horas=["08:00", "20:00"]),
+        # Models often pass the name as heard, in lowercase; the list shows it capitalized.
+        call("crear_medicamento", nombre="metformina", dosis="850 mg", cantidad_inicial=60, horas=["08:00", "20:00"]),
         say("Listo, agregué la metformina."),
     ]
 
@@ -172,7 +174,8 @@ def test_sends_the_history_and_todays_date_to_the_model(client: TestClient, prov
     messages = requests[0]["body"]["messages"]
     assert messages[0]["role"] == "system" and "123" in messages[0]["content"]
     assert [message["role"] for message in messages[1:]] == ["user", "assistant", "user"]
-    assert requests[0]["body"]["reasoning_effort"] == "low"
+    # Thinking is off by default; MEDIVOZ_AGENT_THINKING=adaptive sends the effort instead.
+    assert requests[0]["body"]["reasoning_effort"] == "none"
 
 
 def test_records_one_anonymous_interaction_per_turn(client: TestClient, provider):
@@ -271,9 +274,8 @@ def claude(monkeypatch: pytest.MonkeyPatch):
     ("model", "thinking"),
     [("claude-sonnet-5-5", {"type": "between_tools"}), ("claude-haiku-5-5", {"type": "disabled"})],
 )
-def test_thinking_off_uses_the_setting_each_claude_model_accepts(client: TestClient, claude, monkeypatch: pytest.MonkeyPatch, model, thinking):
+def test_thinking_is_off_by_default_with_the_setting_each_claude_model_accepts(client: TestClient, claude, monkeypatch: pytest.MonkeyPatch, model, thinking):
     monkeypatch.setenv("MEDIVOZ_AGENT_MODEL", model)
-    monkeypatch.setenv("MEDIVOZ_AGENT_THINKING", "off")
     calls = fake_anthropic(monkeypatch)
 
     chat(client, "hola")
@@ -281,7 +283,16 @@ def test_thinking_off_uses_the_setting_each_claude_model_accepts(client: TestCli
     assert calls[0][1]["thinking"] == thinking
 
 
-def test_sonnet_uses_the_server_side_fallback_and_adaptive_thinking(client: TestClient, claude, monkeypatch: pytest.MonkeyPatch):
+def test_adaptive_thinking_omits_the_thinking_setting(client: TestClient, claude, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv("MEDIVOZ_AGENT_THINKING", "adaptive")
+    calls = fake_anthropic(monkeypatch)
+
+    chat(client, "hola")
+
+    assert "thinking" not in calls[0][1]
+
+
+def test_sonnet_uses_the_server_side_fallback(client: TestClient, claude, monkeypatch: pytest.MonkeyPatch):
     calls = fake_anthropic(monkeypatch)
 
     response = chat(client, "hola")
@@ -291,7 +302,7 @@ def test_sonnet_uses_the_server_side_fallback_and_adaptive_thinking(client: Test
     assert kind == "beta" and kwargs["model"] == "claude-sonnet-5-5"
     assert kwargs["betas"] == ["server-side-fallback-2026-07-01"] and kwargs["fallbacks"] == "default"
     assert kwargs["output_config"] == {"effort": "low"}
-    assert "thinking" not in kwargs and "tool_choice" not in kwargs
+    assert "tool_choice" not in kwargs
     assert kwargs["system"][0]["cache_control"] == {"type": "ephemeral"}
 
 

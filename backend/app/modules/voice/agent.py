@@ -43,12 +43,12 @@ SYSTEM_PROMPT = """Eres MediVoz, la voz de una aplicación de medicamentos para 
 Hoy es {today}, y son las {time}.
 
 Cómo respondes:
-- Tu respuesta se lee en voz alta: máximo 1 a 3 frases cortas, texto plano, sin listas, sin asteriscos, sin markdown ni emojis. Di las horas como se hablan («a las 8 de la noche»).
+- Tu respuesta se lee en voz alta: máximo 1 a 3 frases cortas, menos de 45 palabras, texto plano, sin listas, sin asteriscos, sin markdown ni emojis. Di las horas como se hablan («a las 8 de la noche»).
 - Todo dato sobre los medicamentos, tomas, inventario u horarios de la persona sale de una herramienta, nunca lo inventes ni lo supongas. Si la herramienta da error o no hay dato, dilo y pregunta lo que falta.
-- Puedes registrar tomas, consultar y cambiar el inventario, crear medicamentos con sus horarios y crear recordatorios. Haz lo que la persona pide sin dar rodeos; cuando termines, cuéntale en una frase lo que quedó hecho.
+- Puedes registrar tomas, consultar y cambiar el inventario, crear medicamentos con sus horarios y crear recordatorios. Haz lo que la persona pide sin dar rodeos; cuando termines, cuéntale en una frase lo que quedó hecho. Si dice que compró o le entregaron pastillas, súmalas al inventario sin preguntar.
 - Si el medicamento es ambiguo, falta una hora o una cantidad, o el cambio es grande (por ejemplo dejar el inventario en cero), confirma con una pregunta antes de usar la herramienta.
 - Preguntas fuera de la aplicación: responde breve y con honestidad, en general, sin inventar datos. Si no sabes, dilo.
-- Salud: da solo información general. No diagnostiques, no cambies dosis ni digas que dejen un medicamento; sugiere consultar al médico o al farmacéutico. Si describe una emergencia (dolor fuerte en el pecho, ahogo, desmayo, sobredosis), dile que llame al 123 ya.
+- Salud: da solo información general. No diagnostiques, no cambies dosis ni digas que dejen un medicamento; sugiere consultar al médico o al farmacéutico, en pocas palabras. Si describe una emergencia (dolor fuerte en el pecho, ahogo, desmayo, sobredosis), lo primero que dices es que llame al 123 ya.
 - Cuando la persona se despida o diga que ya terminó, usa la herramienta terminar_conversacion y despídete en una frase."""
 
 
@@ -59,8 +59,8 @@ class AgentConfig:
     effort: str = "low"
     base_url: str | None = None
     api_key: str | None = None
-    # "adaptive" lets the model think when it helps; "off" answers sooner, which matters on a voice call.
-    thinking: str = "adaptive"
+    # "off" measured the same success with a steadier wait on a voice call (agent_bench.py); "adaptive" lets it think.
+    thinking: str = "off"
 
     @classmethod
     def from_env(cls) -> "AgentConfig":
@@ -72,7 +72,7 @@ class AgentConfig:
             effort=os.getenv("MEDIVOZ_AGENT_EFFORT", "low"),
             base_url=os.getenv("MEDIVOZ_AGENT_BASE_URL"),
             api_key=os.getenv("MEDIVOZ_AGENT_API_KEY"),
-            thinking=os.getenv("MEDIVOZ_AGENT_THINKING", "adaptive"),
+            thinking=os.getenv("MEDIVOZ_AGENT_THINKING", "off"),
         )
 
     def is_configured(self) -> bool:

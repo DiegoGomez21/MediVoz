@@ -35,11 +35,11 @@ User quotes are verbatim (Spanish). Everything else is the parent's design decis
 |----|-------|-------|--------|----------|
 | T0 | S5 | inline | done | 4c756b7 (chat UI, Android recording read from disk, wav on web) |
 | T1 | S7 | inline | done | Anthropic `models.list` + OpenCode Go catalog, see L3 |
-| T2 | S3, S4 | delegated (writer trigger a: parallel with T3, disjoint backend surface) | done (uncommitted) | RED import error -> GREEN 28 chat tests, 174 backend total; smoke bench haiku 1/1 |
-| T3 | S1, S2, S5, S6-now | delegated (writer trigger a: parallel with T2, disjoint mobile surface) | done (uncommitted) | RED detector 6/6, service 6/16, screen 17/27 -> GREEN 176 mobile, lint, check:js-only |
-| T4 | S4 | inline after T2 | in progress | benchmark of 9 configurations running; added MEDIVOZ_AGENT_THINKING=off |
+| T2 | S3, S4 | delegated (writer trigger a: parallel with T3, disjoint backend surface) | done | 43b4aaf; RED import error -> GREEN 28 chat tests |
+| T3 | S1, S2, S5, S6-now | delegated (writer trigger a: parallel with T2, disjoint mobile surface) | done | 20c8146; RED detector 6/6, service 6/16, screen 17/27 -> GREEN 176 mobile, lint, check:js-only |
+| T4 | S4 | inline after T2 | done | see L7; thinking off by default; lowercase-name RED -> GREEN |
 | T5 | S6-later | inline | blocked: needs the user's Deepgram or Azure key | |
-| T6 | all | inline | pending | docs (README, ADR-013, backlog), full suites, web check |
+| T6 | all | inline | done | ADR-014, US27-US29, README; backend 175, mobile 176; web check of the chat turn |
 
 ## Log
 
@@ -49,4 +49,6 @@ User quotes are verbatim (Spanish). Everything else is the parent's design decis
 - L4 TTS research (sources in the session): Deepgram Aura-2 es-co (celeste, gloria) and Azure es-CO-SalomeNeural are the verified Colombian voices; Google and Polly have no es-CO; OpenAI TTS models shut down on 2027-01-06.
 - L5 T2 report: POST /voice/chat, 10 tools (registrar_toma, actualizar_inventario sumar/fijar, crear_medicamento, crear_recordatorio, listar_medicamentos, consultar_inventario, recordatorios_hoy, proxima_toma, resumen_adherencia, terminar_conversacion) over the existing helpers; validation errors are 400 (main.py maps them), not 422. Haiku smoke turn took 6-8 s with adaptive thinking, so the parent added `MEDIVOZ_AGENT_THINKING=off` (Sonnet 5.5 `between_tools`, Haiku 5.5 `disabled`, OpenAI-compatible `reasoning_effort: none`) with a test, to measure both.
 - L6 T3 report: `speechDetector.js` (floor = median of first 400 ms, threshold = clamp(floor + 12 dB, -50, -30), ended after 1400 ms of silence, no_speech 7 s, max 30 s, 8 s window without metering); call loop with call id cancellation and a speech watchdog; the centre tab starts the call through a one-shot flag in `App.jsx`; `speak` picks es-CO > es-419 > es-US > es-MX, Enhanced first, fallback es-US. Not verified on a real phone: metering, `onDone` timing, installed voices.
-- Next: T4 result, default model, web check, commit, then T5 when the user sends a TTS key.
+- L7 T4 (2026-12-18): run 1 over 9 configurations found two harness issues and two prompt issues. The harness matched names exactly, and models stored "ibuprofeno" in lowercase, so `crear_medicamento` now capitalizes. In the prompt, health answers ran over 45 words, and some models asked before adding bought pills. After the fixes, every finalist passed 11/11. Thinking off, four runs: Sonnet 5.5 passed 32/33, median 3.3-3.6 s, p95 4.2-8.6 s (once 11.4 s on 2 scenarios), ~0.003 USD/turn, with the fullest health answers. Haiku 5.5 passed 33/33, 1.6-1.9 s, p95 2.2-2.9 s, ~0.00015 USD. gpt-6-luna passed 11/11, 3.1 s, 0.0002 USD. deepseek-v4.1-flash passed 11/11, 5.2 s, 0.0005 USD, but left out the 123 on a symptom. Default: Sonnet 5.5, as the user asked, with thinking off. Haiku is the measured alternative and one env line away; the question went to the user.
+- L8 web check: the centre tab asks for the microphone at once (the pane blocks it). A typed question went through /voice/chat; with an empty DB the agent said there were no medications and offered to register one. The local uvicorn had stopped reloading and served no /voice/chat (404), so it was restarted.
+- Next: the user's choice of Sonnet or Haiku; T5 when the user sends a TTS key; deploy when the user asks.

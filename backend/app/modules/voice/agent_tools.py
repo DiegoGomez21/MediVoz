@@ -147,6 +147,8 @@ def _update_inventory(db: Session, args: dict) -> ToolResult:
 
 def _create_medication(db: Session, args: dict) -> ToolResult:
     name = str(args.get("nombre", "")).strip()
+    # Models pass the name as heard ("ibuprofeno"); the medication list shows it capitalized.
+    name = name[:1].upper() + name[1:]
     if any(nlp.normalize(medication.name) == nlp.normalize(name) for medication in _known(db)):
         return ToolResult(f"{name} ya está registrado; usa las otras herramientas para cambiarlo.", True)
     times = args.get("horas") or []

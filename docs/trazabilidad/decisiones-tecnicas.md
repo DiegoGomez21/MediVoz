@@ -110,3 +110,22 @@ Cada decisión registra el contexto, las alternativas consideradas, lo elegido y
 - El audio sale del teléfono hacia el proveedor elegido, y Ajustes lo explica. Con MiMo por OpenCode Go no hay retención de datos (ZDR).
 - Con la app cerrada, la alarma suena pero no habla: para eso hace falta una compilación nativa.
 
+## ADR-014 · Conversación manos libres con un agente que usa herramientas (2026-12-18)
+
+**Contexto:** el usuario objetivo es un adulto mayor poco acostumbrado a pantallas. Tocar para hablar, tocar para enviar y leer cada respuesta era demasiado. Además, las reglas solo cubrían siete intenciones: no podían sumar inventario comprado, crear un medicamento ni responder fuera de su tema.
+**Decisión:**
+- **Llamada:** un toque en "Hablar" abre el micrófono. El teléfono mide el ruido del cuarto en los primeros 400 ms y toma como voz lo que suba 12 dB sobre ese nivel. Envía la frase tras 1,4 s de silencio. Responde en voz y vuelve a escuchar sin otro toque, hasta "Terminar", una despedida o 7 s sin hablar. Nunca graba mientras habla.
+- **Agente:** `POST /voice/chat` recibe la conversación que guarda la app y responde con un modelo que usa herramientas sobre los servicios existentes: tomas, inventario, medicamentos, recordatorios, próxima toma y adherencia. Toma todo dato de una herramienta, confirma los cambios grandes o ambiguos, da solo información general de salud y manda al 123 ante una emergencia.
+- **Modelo:** se eligió midiendo con `scripts/agent_bench.py` sobre 11 escenarios y una base temporal. Claude Sonnet 5.5 sin pensar es el modelo por defecto, como pidió el autor. Claude Haiku 5.5 acertó igual, con la mitad de la espera y 20 veces más barato, y queda a una variable de distancia (`MEDIVOZ_AGENT_MODEL`).
+- **Voz:** la del teléfono, en este orden: Colombia, Latinoamérica, EE. UU. y México. Se descartó la de España.
+
+**Alternativas:**
+- Sonnet pensando tuvo la misma tasa de acierto con picos de hasta 6,6 s.
+- DeepSeek V4.1 Flash por OpenCode Go acertó, pero tardó más y una vez omitió el 123.
+- Una voz del servidor (Deepgram Aura-2 `es-co`, Azure `es-CO`) suena mejor, pero necesita una cuenta del proveedor (US29).
+
+**Consecuencias:**
+- El servidor sigue sin guardar texto ni historial (RNF-02). La conversación viaja al proveedor del modelo solo con el permiso de IA activo.
+- Cualquier fallo, negativa, demora de más de 12 s o el tope diario devuelve la respuesta de las reglas.
+- Los umbrales de silencio no se han probado en un cuarto ruidoso. "Enviar ya" y el tope de 30 s son la salida.
+

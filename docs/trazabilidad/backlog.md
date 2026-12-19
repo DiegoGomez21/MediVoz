@@ -76,6 +76,9 @@ pie showData title Historias por estado
 | US19 | Como paciente, quiero dar órdenes en español | PLN por reglas; 7 intenciones; métricas sin guardar texto | RF-15, RNF-02 | `2bda8d7` | ✅ |
 | US20 | Como paciente, quiero que la app me responda hablando | TTS; historial; silenciar y repetir | RF-14, RF-16 | `bb1f514` | ✅ |
 | US21 | Como adulto mayor, quiero hablar sin escribir | Botón "Toca para hablar": el teléfono graba y el servidor transcribe (`POST /voice/transcribe`) | RF-13 | ADR-013 | ✅ |
+| US27 | Como adulto mayor, quiero hablar con el asistente como en una llamada | Un toque abre el micrófono; detecta el final de la frase por silencio; responde en voz y vuelve a escuchar; "Terminar" o una despedida cierran; voz latinoamericana del teléfono | RF-13, RF-14 | `20c8146`, ADR-014; falta probar el micrófono en un teléfono real | 🟡 |
+| US28 | Como paciente, quiero configurar todo hablando | Agente con herramientas (`POST /voice/chat`): tomas, inventario, medicamentos nuevos, recordatorios y consultas; respuestas generales de salud sin inventar datos; reglas como respaldo | RF-11, RF-15, RNF-02 | `43b4aaf`, ADR-014 | ✅ |
+| US29 | Como adulto mayor, quiero una voz colombiana más natural | Voz del servidor (Deepgram Aura-2 `es-co` o Azure `es-CO`) | RF-14 | Falta la clave del proveedor | ⬜ |
 
 ## E7. Accesibilidad (OE2)
 
