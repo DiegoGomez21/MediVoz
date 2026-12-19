@@ -101,3 +101,10 @@ User quotes are verbatim (Spanish). Everything else is the parent's design decis
   - Controls are 44–50 px tall, still above the 44 px touch minimum.
   - Settings is now five collapsible groups (new `Disclosure`): Voz y micrófono opens by default, and the others show a one-line summary.
   - Jest 185 passed, lint clean. Seen in the emulator.
+- L24 (2026-12-19, user, verbatim): "Sí, revísalo"
+- L25 STT echoed the medication hint on noise:
+  - Reproduced 9 of 9: pink, white and brown noise at -50 dBFS (6 s m4a) came back as «Acetaminofén, atorvastatina.», the local DB's medication names.
+  - Cause: dynaudnorm raises the noise to voice level, and the model fills the gap with the hint list. In a call that could log a dose nobody took.
+  - Fix: the prompt asks for the marker `[SIN VOZ]` when nobody speaks, and says the names only help spelling and must never be written unless heard. The server treats the marker as "No te entendí".
+  - Live check after the fix: noise 6/6 rejected; spoken phrases 5/5 and weak-voice phrases 4/4 still transcribed.
+  - Backend 185 passed.

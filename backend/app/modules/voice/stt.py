@@ -29,9 +29,13 @@ DEFAULT_DAILY_LIMIT = 100
 MAX_TOKENS = 400
 # Listening to a short phrase takes the model 2 to 4 s; a one-minute instruction takes longer.
 TIMEOUT_SECONDS = 30.0
+# With only room noise the model used to answer with the hint's medication names (9 of 9 tries), which a call
+# could take as "I took it". It now answers this marker instead.
+NO_SPEECH = "[SIN VOZ]"
 PROMPT = (
     "Transcribe literalmente lo que dice la persona, en español. Puede ser una persona mayor que habla bajo, "
     "despacio o con pausas para respirar: transcribe todo lo que dice, sin resumir ni inventar palabras. "
+    f"Si no se oye a nadie hablando (solo ruido o silencio), responde exactamente {NO_SPEECH}. "
     "Responde solo con el texto, sin comillas."
 )
 
@@ -99,7 +103,10 @@ def transcribe(audio_base64: str, audio_format: str, medication_names: list[str]
     if not take_daily_quota(_usage, int(os.getenv("MEDIVOZ_STT_DAILY_LIMIT", DEFAULT_DAILY_LIMIT)), today or date.today()):
         logger.warning("STT daily limit reached")
         return None
-    hint = f"Medicamentos que la persona puede nombrar: {', '.join(medication_names)}. " if medication_names else ""
+    hint = (
+        f"Nombres de medicamentos, solo para escribirlos bien si la persona los dice: {', '.join(medication_names)}. "
+        "Nunca escribas un nombre que no se oiga en el audio. "
+    ) if medication_names else ""
     try:
         choice = _post_json(
             os.environ["MEDIVOZ_STT_BASE_URL"].rstrip("/") + "/chat/completions",
@@ -137,4 +144,4 @@ def transcribe(audio_base64: str, audio_format: str, medication_names: list[str]
     message = choice.get("message", {})
     # Some audio models (MiMo) put the dictation in the reasoning field and leave content empty.
     text = (message.get("content") or message.get("reasoning_content") or "").strip()
-    return text if choice.get("finish_reason") == "stop" and text else None
+    return text if choice.get("finish_reason") == "stop" and text and NO_SPEECH not in text else None

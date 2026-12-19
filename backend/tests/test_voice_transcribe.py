@@ -107,6 +107,18 @@ def test_names_the_persons_medications_so_the_model_spells_them_right(client: Te
     assert "Losartán" in instruction["text"]
 
 
+def test_noise_without_a_voice_asks_to_repeat_instead_of_naming_a_medication(client: TestClient, fake_stt):
+    calls, answer = fake_stt
+    answer["content"] = f" {stt.NO_SPEECH}\n"
+
+    response = client.post("/voice/transcribe", json={"audio_base64": AUDIO, "format": "m4a"})
+
+    assert response.status_code == 503
+    assert response.json()["detail"] == "No te entendí. Inténtalo de nuevo, hablando cerca del teléfono."
+    instruction = calls[0][1]["messages"][0]["content"][0]["text"]
+    assert stt.NO_SPEECH in instruction
+
+
 def test_reads_the_phrase_when_the_model_answers_in_its_reasoning_field(client: TestClient, fake_stt):
     _, answer = fake_stt
     answer.update(content=None, reasoning_content="Ya me tomé el losartán.")
