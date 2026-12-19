@@ -55,7 +55,7 @@ function CallPanel({ state, level, seconds, onSend, onEnd }) {
       <View accessibilityLabel={`MediVoz: ${label}`} accessibilityLiveRegion="polite" accessibilityRole="image" style={styles.listeningVisual}>
         <View style={[styles.halo, isAnimated ? { transform: [{ scale: 1 + level * 0.45 }] } : null]} />
         <Pulse style={styles.micCircle}>
-          <Ionicons color={theme.colors.onInk} name={icon} size={theme.font(40)} />
+          <Ionicons color={theme.colors.onInk} name={icon} size={theme.font(34)} />
         </Pulse>
       </View>
       <View style={styles.bars}>
@@ -245,21 +245,21 @@ const useStyles = makeStyles((theme) => ({
   questionMessage: { backgroundColor: theme.colors.tealSoft, gap: theme.spacing.sm },
   warningMessage: { backgroundColor: theme.colors.coralSoft },
   messageAuthor: theme.type.caption,
-  messageText: { ...theme.type.body, fontSize: theme.font(19), lineHeight: theme.font(27) },
+  messageText: { ...theme.type.body, fontSize: theme.font(16), lineHeight: theme.font(23) },
   userText: { color: theme.colors.onInk },
   thinking: { alignItems: "center", flexDirection: "row", gap: theme.spacing.sm },
   thinkingText: { ...theme.type.subhead, flexShrink: 1 },
   listening: { alignItems: "stretch", gap: theme.spacing.md, padding: theme.spacing.mdl },
   listeningVisual: { alignItems: "center", alignSelf: "center", height: 132, justifyContent: "center", width: 132 },
   halo: { backgroundColor: theme.colors.tealSoft, borderRadius: theme.radius.full, height: 112, position: "absolute", width: 112 },
-  micCircle: { alignItems: "center", backgroundColor: theme.colors.teal, borderRadius: theme.radius.full, height: 84, justifyContent: "center", width: 84 },
+  micCircle: { alignItems: "center", backgroundColor: theme.colors.teal, borderRadius: theme.radius.full, height: 72, justifyContent: "center", width: 72 },
   bars: { alignItems: "center", alignSelf: "center", flexDirection: "row", gap: theme.spacing.sm, height: 56 },
   bar: { backgroundColor: theme.colors.teal, borderRadius: theme.radius.full, width: 10 },
-  listeningTitle: { ...theme.type.label, fontSize: theme.font(22), textAlign: "center" },
+  listeningTitle: { ...theme.type.label, fontSize: theme.font(18), textAlign: "center" },
   listeningHint: { ...theme.type.subhead, textAlign: "center" },
   composer: { gap: theme.spacing.md, padding: theme.spacing.mdl },
   typeRow: { gap: theme.spacing.sm },
-  input: { fontSize: theme.font(19), minHeight: 56, paddingVertical: theme.spacing.smd },
+  input: { fontSize: theme.font(16), minHeight: 48, paddingVertical: theme.spacing.smd },
   row: { flexDirection: "row", flexWrap: "wrap", gap: theme.spacing.sm },
   rowItem: { flexBasis: 132, flexGrow: 1 },
   toggle: {

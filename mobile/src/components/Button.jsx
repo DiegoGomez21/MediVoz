@@ -42,7 +42,7 @@ export function Button({ title, accessibilityLabel, icon, variant = "primary", s
       style={style}
     >
       {loading ? <ActivityIndicator color={palette.foreground} /> : null}
-      {!loading && icon ? <Ionicons color={palette.foreground} name={icon} size={theme.font(20)} /> : null}
+      {!loading && icon ? <Ionicons color={palette.foreground} name={icon} size={theme.font(18)} /> : null}
       <Text style={[size === "lg" ? styles.largeTitle : styles.title, { color: palette.foreground }]}>{title}</Text>
     </PressableScale>
   );
@@ -93,23 +93,23 @@ const useStyles = makeStyles((theme) => ({
     paddingVertical: theme.spacing.sm
   },
   medium: {
-    minHeight: 48,
+    minHeight: 44,
     paddingHorizontal: theme.spacing.md
   },
   large: {
-    minHeight: 56,
+    minHeight: 50,
     paddingHorizontal: theme.spacing.mdl
   },
   // flexShrink deja que el texto baje de línea en pantallas angostas o con letra grande.
   title: {
     flexShrink: 1,
-    fontSize: theme.font(16),
+    fontSize: theme.font(15),
     fontWeight: "700",
     textAlign: "center"
   },
   largeTitle: {
     flexShrink: 1,
-    fontSize: theme.font(18),
+    fontSize: theme.font(16),
     fontWeight: "700",
     textAlign: "center"
   },

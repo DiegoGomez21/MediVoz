@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { KeyboardAvoidingView, Platform, ScrollView, Text, useWindowDimensions, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 
@@ -58,6 +59,33 @@ export function Section({ title, action, children, style }) {
   );
 }
 
+// Grupo plegable: cerrado muestra un resumen de una línea, así una lista larga de opciones cabe en una pantalla.
+export function Disclosure({ title, summary, icon, defaultOpen = false, children }) {
+  const theme = useTheme();
+  const styles = useStyles();
+  const [open, setOpen] = useState(defaultOpen);
+
+  return (
+    <Surface style={styles.disclosure}>
+      <PressableScale
+        accessibilityLabel={title}
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        contentStyle={styles.disclosureHeader}
+        onPress={() => setOpen((current) => !current)}
+      >
+        {icon ? <Ionicons color={theme.colors.teal} name={icon} size={22} /> : null}
+        <View style={styles.disclosureText}>
+          <Text accessibilityRole="header" style={styles.disclosureTitle}>{title}</Text>
+          {summary && !open ? <Text numberOfLines={1} style={styles.disclosureSummary}>{summary}</Text> : null}
+        </View>
+        <Ionicons color={theme.colors.inkMuted} name={open ? "chevron-up" : "chevron-down"} size={22} />
+      </PressableScale>
+      {open ? <View style={styles.disclosureBody}>{children}</View> : null}
+    </Surface>
+  );
+}
+
 export function Surface({ children, style }) {
   const theme = useTheme();
   const styles = useStyles();
@@ -115,7 +143,7 @@ const useStyles = makeStyles((theme) => ({
   },
   eyebrow: theme.type.subhead,
   title: theme.type.display,
-  titleCompact: { fontSize: theme.headingFont(31), lineHeight: theme.headingFont(35) },
+  titleCompact: { fontSize: theme.headingFont(26), lineHeight: theme.headingFont(30) },
   description: theme.type.subhead,
   iconButton: {
     alignItems: "center",
@@ -139,6 +167,29 @@ const useStyles = makeStyles((theme) => ({
   sectionTitle: {
     ...theme.type.title,
     flexShrink: 1
+  },
+  disclosure: {
+    gap: 0,
+    padding: 0
+  },
+  disclosureHeader: {
+    alignItems: "center",
+    flexDirection: "row",
+    gap: theme.spacing.smd,
+    minHeight: 56,
+    paddingHorizontal: theme.spacing.md,
+    paddingVertical: theme.spacing.smd
+  },
+  disclosureText: {
+    flex: 1,
+    gap: 2
+  },
+  disclosureTitle: theme.type.headline,
+  disclosureSummary: theme.type.subhead,
+  disclosureBody: {
+    gap: theme.spacing.md,
+    paddingBottom: theme.spacing.md,
+    paddingHorizontal: theme.spacing.md
   },
   surface: {
     backgroundColor: theme.colors.surface,

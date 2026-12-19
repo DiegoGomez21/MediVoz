@@ -37,6 +37,11 @@ async function render(onBack = jest.fn()) {
   return screen;
 }
 
+// Ajustes agrupa las opciones en secciones plegables; solo "Voz y micrófono" empieza abierta.
+async function openSection(screen, title) {
+  await press(screen, title);
+}
+
 function findSwitch(screen, label) {
   return screen.root.findAll((node) => node.props.accessibilityLabel === label && typeof node.props.onValueChange === "function")[0];
 }
@@ -56,6 +61,7 @@ describe("SettingsScreen", () => {
 
   it("changes the text size for the whole app", async () => {
     const screen = await render();
+    await openSection(screen, "Pantalla");
 
     await press(screen, "Muy grande");
 
@@ -65,6 +71,7 @@ describe("SettingsScreen", () => {
 
   it("turns on high contrast and turns off vibration", async () => {
     const screen = await render();
+    await openSection(screen, "Pantalla");
 
     await act(async () => {
       findSwitch(screen, "Alto contraste").props.onValueChange(true);
@@ -189,6 +196,7 @@ describe("SettingsScreen", () => {
 
   it("explains the selected performance profile", async () => {
     const screen = await render();
+    await openSection(screen, "Pantalla");
 
     await press(screen, "Ahorro");
 
@@ -209,6 +217,7 @@ describe("SettingsScreen", () => {
   it("shows the catalog and updates it from the official source", async () => {
     updateCatalog.mockResolvedValue({ total: 1600, source: "official", updated_at: "2026-11-10T15:00:00Z" });
     const screen = await render();
+    await openSection(screen, "Catálogo de medicamentos");
 
     expect(visibleText(screen).some((text) => typeof text === "string" && text.startsWith("1525 medicamentos del CUM. Versión incluida con la app"))).toBe(true);
 
@@ -221,6 +230,7 @@ describe("SettingsScreen", () => {
   it("keeps the catalog and explains when the official source fails", async () => {
     updateCatalog.mockRejectedValue(new Error("No fue posible consultar la fuente oficial del INVIMA. Se conserva el catálogo actual."));
     const screen = await render();
+    await openSection(screen, "Catálogo de medicamentos");
 
     await press(screen, "Actualizar catálogo desde la fuente oficial");
 
@@ -231,6 +241,7 @@ describe("SettingsScreen", () => {
   it("reports the connection with the server and lets the user retry", async () => {
     getHealthStatus.mockRejectedValue(new Error("No hay conexión con MediVoz."));
     const screen = await render();
+    await openSection(screen, "Conexión");
 
     expect(visibleText(screen)).toContain("Sin conexión con el servidor");
     expect(visibleText(screen)).toContain("No hay conexión con MediVoz.");
@@ -245,6 +256,7 @@ describe("SettingsScreen", () => {
     updateSetting("textSize", "grande");
     updateSetting("highContrast", true);
     const screen = await render();
+    await openSection(screen, "Acerca de");
 
     await press(screen, "Restablecer ajustes");
 

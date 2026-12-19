@@ -97,7 +97,7 @@ const useStyles = makeStyles((theme) => ({
     borderRadius: theme.radius.sm,
     borderWidth: 2,
     gap: 2,
-    minHeight: 56,
+    minHeight: 48,
     paddingHorizontal: theme.spacing.md,
     paddingVertical: theme.spacing.smd
   },

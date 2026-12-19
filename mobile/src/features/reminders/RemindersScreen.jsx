@@ -235,7 +235,7 @@ const useStyles = makeStyles((theme) => ({
   todayTaken: { backgroundColor: theme.colors.tealSoft },
   todayHeader: { alignItems: "center", flexDirection: "row", flexWrap: "wrap", gap: theme.spacing.md },
   todayText: { flex: 1, gap: 2, minWidth: 120 },
-  time: { color: theme.colors.ink, fontFamily: theme.fonts.display, fontSize: theme.font(40), letterSpacing: -1, lineHeight: theme.font(44) },
+  time: { color: theme.colors.ink, fontFamily: theme.fonts.display, fontSize: theme.font(32), letterSpacing: -0.8, lineHeight: theme.font(44) },
   name: theme.type.headline,
   details: theme.type.subhead,
   // Los botones se reparten el ancho y bajan de línea cuando el texto es grande o la pantalla angosta.
@@ -246,6 +246,6 @@ const useStyles = makeStyles((theme) => ({
   row: { gap: theme.spacing.smd, paddingVertical: theme.spacing.md },
   rowSeparator: { borderTopColor: theme.colors.separator, borderTopWidth: theme.isHighContrast ? 2 : 1 },
   rowHeader: { alignItems: "center", flexDirection: "row", flexWrap: "wrap", gap: theme.spacing.md },
-  rowTime: { color: theme.colors.ink, fontFamily: theme.fonts.display, fontSize: theme.font(26), lineHeight: theme.font(30) },
+  rowTime: { color: theme.colors.ink, fontFamily: theme.fonts.display, fontSize: theme.font(21), lineHeight: theme.font(25) },
   paused: { color: theme.colors.inkMuted }
 }));

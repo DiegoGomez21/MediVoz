@@ -3,7 +3,7 @@ import { Ionicons } from "@expo/vector-icons";
 
 import { Button, ConfirmButton } from "../../components/Button";
 import { SegmentedControl, SwitchRow } from "../../components/Controls";
-import { Notice, Screen, Section, Surface } from "../../components/Screen";
+import { Disclosure, Notice, Screen } from "../../components/Screen";
 import { notifySuccess } from "../../feedback/haptics";
 import { showToast } from "../../feedback/toastStore";
 import { PERFORMANCE_PROFILES, resetSettings, SPEECH_RATES, TEXT_SIZES, updateSetting, useSettings } from "../../settings/settingsStore";
@@ -35,6 +35,8 @@ export function SettingsScreen({ onBack }) {
   const catalog = useCatalogStatusViewModel();
   const health = useHealthViewModel();
   const profile = PERFORMANCE_PROFILES.find((option) => option.value === settings.performance);
+  const textSize = TEXT_SIZES.find((option) => option.value === settings.textSize);
+  const connectionText = health.isChecking ? "Verificando la conexión..." : health.isConnected ? "Conectado al servidor de MediVoz" : "Sin conexión con el servidor";
 
   const updateCatalog = async () => {
     const status = await catalog.updateFromOfficialSource();
@@ -51,43 +53,9 @@ export function SettingsScreen({ onBack }) {
 
   return (
     <Screen description="Adapta MediVoz a tu vista, tu oído y tu celular." hideSettings onBack={onBack} title="Ajustes">
-      <Section title="Lectura">
-        <Surface style={styles.card}>
-          <View style={styles.group}>
-            <Text style={styles.label}>Tamaño del texto</Text>
-            <SegmentedControl accessibilityLabel="Tamaño del texto" onChange={(value) => updateSetting("textSize", value)} options={TEXT_SIZES} value={settings.textSize} />
-            <Text style={styles.preview}>Así se verá el texto de tus medicamentos.</Text>
-          </View>
-          <SwitchRow
-            description="Negro sobre blanco y bordes marcados."
-            label="Alto contraste"
-            onValueChange={(value) => updateSetting("highContrast", value)}
-            value={settings.highContrast}
-          />
-        </Surface>
-      </Section>
-
-      <Section title="Movimiento y rendimiento">
-        <Surface style={styles.card}>
-          <View style={styles.group}>
-            <Text style={styles.label}>Perfil de rendimiento</Text>
-            <SegmentedControl accessibilityLabel="Perfil de rendimiento" onChange={(value) => updateSetting("performance", value)} options={PERFORMANCE_PROFILES} value={settings.performance} />
-            <Text style={styles.helper}>{profile?.description}</Text>
-            {settings.performance === "fluido" && theme.motionLevel === "reduced" ? (
-              <Text style={styles.helper}>Tu celular pide reducir el movimiento, así que MediVoz solo usa transiciones suaves.</Text>
-            ) : null}
-          </View>
-          <SwitchRow
-            description="Vibra al confirmar una toma o guardar."
-            label="Vibración"
-            onValueChange={(value) => updateSetting("hapticsEnabled", value)}
-            value={settings.hapticsEnabled}
-          />
-        </Surface>
-      </Section>
-
-      <Section title="Voz">
-        <Surface style={styles.card}>
+      <View style={styles.list}>
+        <Disclosure defaultOpen icon="mic-outline" title="Voz y micrófono">
+          <MicrophoneTest />
           <SwitchRow
             description="MediVoz lee en voz alta sus respuestas."
             label="Respuestas habladas"
@@ -105,12 +73,37 @@ export function SettingsScreen({ onBack }) {
             onValueChange={(value) => updateSetting("aiEnabled", value)}
             value={settings.aiEnabled}
           />
-          <MicrophoneTest />
-        </Surface>
-      </Section>
+        </Disclosure>
 
-      <Section title="Catálogo de medicamentos">
-        <Surface style={styles.card}>
+        <Disclosure icon="text-outline" summary={`Texto ${textSize?.label.toLowerCase()} · ${profile?.label}`} title="Pantalla">
+          <View style={styles.group}>
+            <Text style={styles.label}>Tamaño del texto</Text>
+            <SegmentedControl accessibilityLabel="Tamaño del texto" onChange={(value) => updateSetting("textSize", value)} options={TEXT_SIZES} value={settings.textSize} />
+            <Text style={styles.preview}>Así se verá el texto de tus medicamentos.</Text>
+          </View>
+          <SwitchRow
+            description="Negro sobre blanco y bordes marcados."
+            label="Alto contraste"
+            onValueChange={(value) => updateSetting("highContrast", value)}
+            value={settings.highContrast}
+          />
+          <View style={styles.group}>
+            <Text style={styles.label}>Perfil de rendimiento</Text>
+            <SegmentedControl accessibilityLabel="Perfil de rendimiento" onChange={(value) => updateSetting("performance", value)} options={PERFORMANCE_PROFILES} value={settings.performance} />
+            <Text style={styles.helper}>{profile?.description}</Text>
+            {settings.performance === "fluido" && theme.motionLevel === "reduced" ? (
+              <Text style={styles.helper}>Tu celular pide reducir el movimiento, así que MediVoz solo usa transiciones suaves.</Text>
+            ) : null}
+          </View>
+          <SwitchRow
+            description="Vibra al confirmar una toma o guardar."
+            label="Vibración"
+            onValueChange={(value) => updateSetting("hapticsEnabled", value)}
+            value={settings.hapticsEnabled}
+          />
+        </Disclosure>
+
+        <Disclosure icon="library-outline" summary={catalog.isLoading ? "Consultando..." : catalogSummary(catalog.status)} title="Catálogo de medicamentos">
           <Text style={styles.body}>{catalog.isLoading ? "Consultando el catálogo..." : catalogSummary(catalog.status)}</Text>
           <Text style={styles.helper}>Los nombres provienen del Código Único de Medicamentos del INVIMA (Datos Abiertos Colombia). Sirven para identificar el medicamento; no reemplazan la fórmula médica.</Text>
           {catalog.errorMessage ? <Notice>{catalog.errorMessage}</Notice> : null}
@@ -123,38 +116,34 @@ export function SettingsScreen({ onBack }) {
             variant="secondary"
           />
           {catalog.isUpdating ? <Text style={styles.helper}>La descarga puede tardar cerca de un minuto. Necesita internet.</Text> : null}
-        </Surface>
-      </Section>
+        </Disclosure>
 
-      <Section title="Conexión">
-        <Surface style={styles.card}>
+        <Disclosure icon="cloud-outline" summary={connectionText} title="Conexión">
           <View style={styles.status}>
             <Ionicons
               color={health.isConnected ? theme.colors.teal : health.isChecking ? theme.colors.inkMuted : theme.colors.coral}
               name={health.isConnected ? "checkmark-circle" : health.isChecking ? "ellipsis-horizontal-circle" : "alert-circle"}
-              size={26}
+              size={24}
             />
-            <Text style={styles.statusText}>{health.isChecking ? "Verificando la conexión..." : health.isConnected ? "Conectado al servidor de MediVoz" : "Sin conexión con el servidor"}</Text>
+            <Text style={styles.statusText}>{connectionText}</Text>
           </View>
           <Text selectable style={styles.helper}>{health.apiUrl}</Text>
           {health.errorMessage ? <Notice>{health.errorMessage}</Notice> : null}
           <Button accessibilityLabel="Probar la conexión con el servidor" disabled={health.isChecking} icon="refresh" onPress={health.checkConnection} title="Probar conexión" variant="secondary" />
-        </Surface>
-      </Section>
+        </Disclosure>
 
-      <Section title="Acerca de">
-        <Surface style={styles.card}>
+        <Disclosure icon="information-circle-outline" summary={`MediVoz ${APP_VERSION}`} title="Acerca de">
           <Text style={styles.body}>{`MediVoz ${APP_VERSION}`}</Text>
           <Text style={styles.helper}>Asistente para la gestión de medicamentos en el hogar. Proyecto de grado, Universidad Industrial de Santander.</Text>
           <ConfirmButton accessibilityLabel="Restablecer ajustes" confirmTitle="Confirmar restablecer" icon="refresh-circle-outline" onConfirm={restoreDefaults} title="Restablecer ajustes" />
-        </Surface>
-      </Section>
+        </Disclosure>
+      </View>
     </Screen>
   );
 }
 
 const useStyles = makeStyles((theme) => ({
-  card: { gap: theme.spacing.mdl, padding: theme.spacing.mdl },
+  list: { gap: theme.spacing.smd },
   group: { gap: theme.spacing.smd },
   label: theme.type.label,
   helper: theme.type.subhead,

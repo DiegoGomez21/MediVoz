@@ -8,12 +8,12 @@ export const fonts = {
 };
 
 export const type = {
-  display: { color: colors.ink, fontFamily: fonts.display, fontSize: 38, lineHeight: 42, letterSpacing: -0.8 },
-  title: { color: colors.ink, fontFamily: fonts.display, fontSize: 26, lineHeight: 30, letterSpacing: -0.4 },
-  headline: { color: colors.ink, fontFamily: fonts.displayBold, fontSize: 20, lineHeight: 25 },
-  body: { color: colors.ink, fontSize: 18, lineHeight: 26 },
-  bodyStrong: { color: colors.ink, fontSize: 18, fontWeight: "700", lineHeight: 26 },
-  subhead: { color: colors.inkMuted, fontSize: 16, lineHeight: 23 },
-  label: { color: colors.ink, fontSize: 16, fontWeight: "700", lineHeight: 22 },
-  caption: { color: colors.inkMuted, fontSize: 13, fontWeight: "600", lineHeight: 17 }
+  display: { color: colors.ink, fontFamily: fonts.display, fontSize: 30, lineHeight: 34, letterSpacing: -0.6 },
+  title: { color: colors.ink, fontFamily: fonts.display, fontSize: 22, lineHeight: 27, letterSpacing: -0.3 },
+  headline: { color: colors.ink, fontFamily: fonts.displayBold, fontSize: 17, lineHeight: 22 },
+  body: { color: colors.ink, fontSize: 16, lineHeight: 23 },
+  bodyStrong: { color: colors.ink, fontSize: 16, fontWeight: "700", lineHeight: 23 },
+  subhead: { color: colors.inkMuted, fontSize: 14, lineHeight: 20 },
+  label: { color: colors.ink, fontSize: 15, fontWeight: "700", lineHeight: 20 },
+  caption: { color: colors.inkMuted, fontSize: 12, fontWeight: "600", lineHeight: 16 }
 };

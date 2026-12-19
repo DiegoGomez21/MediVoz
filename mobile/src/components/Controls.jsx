@@ -152,7 +152,7 @@ const useStyles = makeStyles((theme) => ({
     borderRadius: theme.radius.sm,
     borderWidth: 2,
     justifyContent: "center",
-    minHeight: 52,
+    minHeight: 46,
     paddingHorizontal: theme.spacing.smd,
     paddingVertical: theme.spacing.sm
   },
@@ -171,7 +171,7 @@ const useStyles = makeStyles((theme) => ({
     alignItems: "center",
     flexDirection: "row",
     gap: theme.spacing.md,
-    minHeight: 48
+    minHeight: 44
   },
   switchText: {
     flex: 1,

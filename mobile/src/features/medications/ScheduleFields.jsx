@@ -197,7 +197,7 @@ const useStyles = makeStyles((theme) => {
     label: theme.type.label,
     helper: theme.type.subhead,
     wrap: { flexDirection: "row", flexWrap: "wrap", gap: theme.spacing.sm },
-    option: { ...option, borderRadius: theme.radius.sm, justifyContent: "center", minHeight: 52, paddingHorizontal: theme.spacing.md, paddingVertical: theme.spacing.smd },
+    option: { ...option, borderRadius: theme.radius.sm, justifyContent: "center", minHeight: 46, paddingHorizontal: theme.spacing.md, paddingVertical: theme.spacing.smd },
     optionText: theme.type.label,
     chip: { ...option, borderRadius: theme.radius.full, justifyContent: "center", minHeight: 48, paddingHorizontal: theme.spacing.md },
     day: { ...option, alignItems: "center", borderRadius: theme.radius.full, height: 48, justifyContent: "center", width: 48 },

@@ -89,3 +89,15 @@ User quotes are verbatim (Spanish). Everything else is the parent's design decis
   - Live check: a silent m4a got 503 with the guidance; a spoken m4a got 200.
   - Backend 184 passed, mobile 185 passed.
   - Not confirmed on the phone yet.
+- L21 (2026-12-19, user, verbatim): "y como hago que funcione el emulador del microfon, esto si se me hace importante, ademas rediseña la aplicacion porque me parece qe el texto es muy grande los menus de opcoines y configuracion muy extensas, rediseñalo un poco para que sea mas fácil de usar y las herramientas estén mas a la mano y no tan gigane, maneja buena relación de elementos"
+- L22 Emulator microphone:
+  - Boot with `-allow-host-audio -gpu swiftshader_indirect -feature -Vulkan`. Vulkan crashes this AVD.
+  - Expo Go had to be updated to 58.0.7; `npx expo start --android` did that.
+  - Live check: Ajustes → "Probar el micrófono" asked the permission, measured good volume and got `/voice/transcribe` 200 from the PC microphone.
+  - Noise-only audio was transcribed as «Acetaminofén.», probably the medication hint biasing the model. Watch this on the phone.
+- L23 Compact redesign:
+  - Type scale: body 18→16, display 38→30, title 26→22.
+  - Spacing: mdl 20→16, lg 24→20, xl 32→24, xxl 48→36.
+  - Controls are 44–50 px tall, still above the 44 px touch minimum.
+  - Settings is now five collapsible groups (new `Disclosure`): Voz y micrófono opens by default, and the others show a one-line summary.
+  - Jest 185 passed, lint clean. Seen in the emulator.

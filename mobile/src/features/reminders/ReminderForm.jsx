@@ -180,7 +180,7 @@ const useStyles = makeStyles((theme) => {
     choices: { flexDirection: "row", flexWrap: "wrap", gap: theme.spacing.sm },
     // Un nombre largo ocupa como máximo el ancho del formulario y baja de línea.
     choiceItem: { maxWidth: "100%" },
-    choice: { ...option, borderRadius: theme.radius.sm, gap: 2, minHeight: 56, paddingHorizontal: theme.spacing.md, paddingVertical: theme.spacing.smd },
+    choice: { ...option, borderRadius: theme.radius.sm, gap: 2, minHeight: 50, paddingHorizontal: theme.spacing.md, paddingVertical: theme.spacing.smd },
     choiceName: theme.type.bodyStrong,
     choiceDose: theme.type.subhead,
     preset: { ...option, borderRadius: theme.radius.full, justifyContent: "center", minHeight: 48, paddingHorizontal: theme.spacing.md },
