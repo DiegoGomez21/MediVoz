@@ -28,7 +28,7 @@ jest.mock("./src/features/inventory/InventoryScreen", () => ({
   InventoryScreen: () => "Inventario activo"
 }));
 jest.mock("./src/features/voice/VoiceAssistantScreen", () => ({
-  VoiceAssistantScreen: () => "Asistente activo"
+  VoiceAssistantScreen: ({ startRequest }) => (startRequest ? "Asistente activo con llamada" : "Asistente activo")
 }));
 jest.mock("./src/features/settings/SettingsScreen", () => ({
   SettingsScreen: ({ onBack }) => {
@@ -91,7 +91,7 @@ describe("App", () => {
 
     await press(app, "Abrir asistente de voz");
 
-    expect(content(app)).toContain("Asistente activo");
+    expect(content(app)).toContain("Asistente activo con llamada");
   });
 
   it("opens the settings from a screen and returns to where the user was", async () => {

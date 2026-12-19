@@ -49,6 +49,8 @@ function useKeyboardVisible() {
 function AppContent() {
   const [activeSection, setActiveSection] = useState(HOME);
   const sectionBeforeSettings = useRef(HOME);
+  // El botón central "Hablar" abre la pantalla de voz y pide iniciar la llamada una sola vez.
+  const [voiceStartRequested, setVoiceStartRequested] = useState(false);
   const insets = useSafeAreaInsets();
   const theme = useTheme();
   const isKeyboardVisible = useKeyboardVisible();
@@ -61,6 +63,12 @@ function AppContent() {
       return SETTINGS;
     });
   }, []);
+
+  const selectSection = useCallback((key) => {
+    setVoiceStartRequested(key === "voice");
+    setActiveSection(key);
+  }, []);
+  const clearVoiceStart = useCallback(() => setVoiceStartRequested(false), []);
 
   const closeSettings = useCallback(() => setActiveSection(sectionBeforeSettings.current), []);
 
@@ -89,10 +97,10 @@ function AppContent() {
         {activeSection === "medications" ? <MedicationsScreen /> : null}
         {activeSection === "reminders" ? <RemindersScreen /> : null}
         {activeSection === "inventory" ? <InventoryScreen /> : null}
-        {activeSection === "voice" ? <VoiceAssistantScreen /> : null}
+        {activeSection === "voice" ? <VoiceAssistantScreen onStartHandled={clearVoiceStart} startRequest={voiceStartRequested} /> : null}
         {activeSection === SETTINGS ? <SettingsScreen onBack={closeSettings} /> : null}
         <ToastHost bottomOffset={showTabBar ? TAB_BAR_CLEARANCE - 24 : 16} />
-        {showTabBar ? <TabBar activeKey={activeSection} onSelect={setActiveSection} tabs={TABS} voiceTab={VOICE_TAB} /> : null}
+        {showTabBar ? <TabBar activeKey={activeSection} onSelect={selectSection} tabs={TABS} voiceTab={VOICE_TAB} /> : null}
         <StatusBar style="dark" />
       </View>
     </ScreenActionsProvider>

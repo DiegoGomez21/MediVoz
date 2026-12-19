@@ -34,28 +34,39 @@ function Pulse({ children, style }) {
   return <Animated.View style={[style, theme.motionLevel === "full" ? PULSE_STYLE : null]}>{children}</Animated.View>;
 }
 
-// Muestra que el micrófono capta sonido: el círculo crece y las barras suben con el volumen de la voz.
-function ListeningPanel({ level, seconds, onSend, onCancel }) {
+// Texto, icono y aviso de cada etapa de la llamada.
+const CALL_STATES = {
+  listening: { label: "Te escucho...", icon: "mic" },
+  transcribing: { label: "Transcribiendo...", icon: "ellipsis-horizontal" },
+  thinking: { label: "Pensando...", icon: "ellipsis-horizontal" },
+  speaking: { label: "Hablando...", icon: "volume-high" }
+};
+
+// Llamada en vivo: con el micrófono abierto el círculo crece y las barras suben con la voz.
+function CallPanel({ state, level, seconds, onSend, onEnd }) {
   const theme = useTheme();
   const styles = useStyles();
+  const { label, icon } = CALL_STATES[state];
+  const isListening = state === "listening";
+  const isAnimated = theme.motionLevel !== "none";
 
   return (
     <Surface style={styles.listening}>
-      <View accessibilityLabel="MediVoz te está escuchando" accessibilityLiveRegion="polite" accessibilityRole="image" style={styles.listeningVisual}>
-        <View style={[styles.halo, { transform: [{ scale: 1 + level * 0.45 }] }]} />
-        <View style={styles.micCircle}>
-          <Ionicons color={theme.colors.onInk} name="mic" size={theme.font(40)} />
-        </View>
+      <View accessibilityLabel={`MediVoz: ${label}`} accessibilityLiveRegion="polite" accessibilityRole="image" style={styles.listeningVisual}>
+        <View style={[styles.halo, isAnimated ? { transform: [{ scale: 1 + level * 0.45 }] } : null]} />
+        <Pulse style={styles.micCircle}>
+          <Ionicons color={theme.colors.onInk} name={icon} size={theme.font(40)} />
+        </Pulse>
       </View>
       <View style={styles.bars}>
         {BAR_SHAPE.map((shape, index) => (
-          <View key={index} style={[styles.bar, { height: 8 + Math.round(level * 44 * shape) }]} />
+          <View key={index} style={[styles.bar, { height: 8 + (isAnimated ? Math.round(level * 44 * shape) : 0) }]} />
         ))}
       </View>
-      <Text style={styles.listeningTitle}>Te escucho...</Text>
-      <Text style={styles.listeningHint}>{level > 0.05 ? "Sigue hablando. Toca Enviar cuando termines." : "Habla cerca del teléfono."} {formatSeconds(seconds)}</Text>
-      <Button accessibilityLabel="Terminar de hablar y enviar" icon="send" onPress={onSend} size="lg" title="Enviar" />
-      <Button accessibilityLabel="Cancelar la grabación" icon="close" onPress={onCancel} title="Cancelar" variant="secondary" />
+      <Text accessibilityLiveRegion="polite" style={styles.listeningTitle}>{label}</Text>
+      {isListening ? <Text style={styles.listeningHint}>{level > 0.05 ? "Cuando termines de hablar, te respondo." : "Habla cerca del teléfono."} {formatSeconds(seconds)}</Text> : null}
+      <Button accessibilityLabel="Terminar la conversación" icon="call" onPress={onEnd} size="lg" title="Terminar" />
+      {isListening ? <Button accessibilityLabel="Enviar ya" icon="send" onPress={onSend} title="Enviar ya" variant="secondary" /> : null}
     </Surface>
   );
 }
@@ -97,7 +108,8 @@ function Bubble({ message, children }) {
   );
 }
 
-export function VoiceAssistantScreen() {
+// `startRequest` lo pide el botón central "Hablar": se atiende una sola vez y se avisa con `onStartHandled`.
+export function VoiceAssistantScreen({ startRequest = false, onStartHandled }) {
   const viewModel = useVoiceAssistantViewModel();
   const theme = useTheme();
   const styles = useStyles();
@@ -105,11 +117,19 @@ export function VoiceAssistantScreen() {
   const lastQuestionId = viewModel.pendingQuestion ? [...viewModel.messages].reverse().find((message) => message.isQuestion)?.id : null;
   const isBusy = viewModel.isProcessing || viewModel.isTranscribing;
 
+  const { startConversation } = viewModel;
+  useEffect(() => {
+    if (startRequest) {
+      onStartHandled?.();
+      startConversation();
+    }
+  }, [onStartHandled, startConversation, startRequest]);
+
   // Como en un chat, lo último siempre queda a la vista.
   useEffect(() => {
     const timer = setTimeout(() => scrollRef.current?.scrollToEnd?.({ animated: true }), 80);
     return () => clearTimeout(timer);
-  }, [viewModel.messages.length, viewModel.isListening, viewModel.isProcessing, viewModel.errorMessage]);
+  }, [viewModel.messages.length, viewModel.inCall, viewModel.callState, viewModel.isProcessing, viewModel.errorMessage]);
 
   return (
     <Screen description="Toca el micrófono y dime qué necesitas. Te respondo aquí y en voz alta." scrollRef={scrollRef} title="Habla con MediVoz">
@@ -148,7 +168,7 @@ export function VoiceAssistantScreen() {
           </Bubble>
         ))}
 
-        {viewModel.isProcessing ? (
+        {viewModel.isProcessing && !viewModel.inCall ? (
           <Pulse style={[styles.message, styles.assistantMessage, styles.thinking, theme.surfaceBorder]}>
             <Ionicons color={theme.colors.teal} name="ellipsis-horizontal" size={theme.font(22)} />
             <Text style={styles.thinkingText}>MediVoz está pensando...</Text>
@@ -166,17 +186,17 @@ export function VoiceAssistantScreen() {
         ) : null}
       </View>
 
-      {viewModel.isListening ? (
-        <ListeningPanel level={viewModel.audioLevel} onCancel={viewModel.cancelListening} onSend={viewModel.stopListening} seconds={viewModel.listeningSeconds} />
+      {viewModel.inCall ? (
+        <CallPanel level={viewModel.audioLevel} onEnd={viewModel.endConversation} onSend={viewModel.sendNow} seconds={viewModel.listeningSeconds} state={viewModel.callState} />
       ) : (
         <Surface style={styles.composer}>
           <Button
             accessibilityLabel="Hablar con MediVoz"
             disabled={isBusy}
             icon="mic"
-            onPress={viewModel.startListening}
+            onPress={viewModel.startConversation}
             size="lg"
-            title={viewModel.isTranscribing ? "Transcribiendo..." : "Toca para hablar"}
+            title="Hablar"
           />
           <View style={styles.typeRow}>
             <TextField

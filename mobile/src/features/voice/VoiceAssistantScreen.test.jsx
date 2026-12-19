@@ -1,17 +1,18 @@
 import React from "react";
 import { TextInput } from "react-native";
-import { act, create } from "react-test-renderer";
+import { act, create as createRenderer } from "react-test-renderer";
 
-import { getSettings } from "../../settings/settingsStore";
+import { getSettings, updateSetting } from "../../settings/settingsStore";
 import { isPressable } from "../../testUtils";
 
 import { requestRecordingPermissionsAsync } from "expo-audio";
 
-import { runVoiceCommand, speak, transcribeRecording } from "./voiceService";
+import { runVoiceChat, runVoiceCommand, speak, stopSpeaking, transcribeRecording } from "./voiceService";
 import { VoiceAssistantScreen } from "./VoiceAssistantScreen";
 import { audioLevelOf } from "./useVoiceAssistantViewModel";
 
 jest.mock("./voiceService", () => ({
+  runVoiceChat: jest.fn(),
   runVoiceCommand: jest.fn(),
   speak: jest.fn(),
   stopSpeaking: jest.fn(),
@@ -20,6 +21,7 @@ jest.mock("./voiceService", () => ({
 
 const mockRecorder = { prepareToRecordAsync: jest.fn(), record: jest.fn(), stop: jest.fn(), uri: "file:///cache/recording-1.m4a" };
 const mockRecorderState = { metering: -20, durationMillis: 4000 };
+const DEFAULT_METERING = -20;
 jest.mock("expo-audio", () => ({
   RecordingPresets: { HIGH_QUALITY: {} },
   requestRecordingPermissionsAsync: jest.fn(),
@@ -27,6 +29,14 @@ jest.mock("expo-audio", () => ({
   useAudioRecorder: () => mockRecorder,
   useAudioRecorderState: () => mockRecorderState
 }));
+
+// Every screen is unmounted after its test so a live call never leaks timers into the next one.
+const mounted = [];
+function create(element) {
+  const renderer = createRenderer(element);
+  mounted.push(renderer);
+  return renderer;
+}
 
 function findButton(screen, label) {
   return screen.root.findAll(isPressable).find((button) => button.props.accessibilityLabel === label);
@@ -39,6 +49,17 @@ function visibleText(screen) {
 describe("VoiceAssistantScreen", () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockRecorderState.metering = DEFAULT_METERING;
+    // The typed-command tests below cover the rules flow; the call tests turn the agent on.
+    updateSetting("aiEnabled", false);
+    updateSetting("speechEnabled", true);
+  });
+
+  afterEach(async () => {
+    await act(async () => {
+      mounted.splice(0).forEach((renderer) => renderer.unmount());
+    });
+    jest.useRealTimers();
   });
 
   it("sends a typed command, shows the answer and speaks it", async () => {
@@ -193,14 +214,14 @@ describe("VoiceAssistantScreen", () => {
     });
     expect(mockRecorder.record).toHaveBeenCalled();
     await act(async () => {
-      await findButton(screen, "Terminar de hablar y enviar").props.onPress();
+      await findButton(screen, "Enviar ya").props.onPress();
     });
 
     expect(mockRecorder.stop).toHaveBeenCalled();
     expect(transcribeRecording).toHaveBeenCalledWith("file:///cache/recording-1.m4a");
     expect(runVoiceCommand).toHaveBeenCalledWith("ya me tomé el losartán");
     expect(visibleText(screen)).toEqual(expect.arrayContaining(["ya me tomé el losartán", "Listo, registré la toma de Losartán."]));
-    expect(speak).toHaveBeenCalledWith("Listo, registré la toma de Losartán.");
+    expect(speak).toHaveBeenCalledWith("Listo, registré la toma de Losartán.", expect.any(Object));
   });
 
   it("turns the microphone level into a 0 to 1 value for the listening icon", () => {
@@ -222,12 +243,12 @@ describe("VoiceAssistantScreen", () => {
       await findButton(screen, "Hablar con MediVoz").props.onPress();
     });
 
-    expect(screen.root.findAll((node) => node.props.accessibilityLabel === "MediVoz te está escuchando").length).toBeGreaterThan(0);
+    expect(screen.root.findAll((node) => node.props.accessibilityLabel === "MediVoz: Te escucho...").length).toBeGreaterThan(0);
     expect(visibleText(screen)).toContain("Te escucho...");
     expect(findButton(screen, "Hablar con MediVoz")).toBeUndefined();
   });
 
-  it("drops the recording when the person cancels it", async () => {
+  it("drops the recording when the person ends the call", async () => {
     requestRecordingPermissionsAsync.mockResolvedValue({ granted: true });
     let screen;
 
@@ -238,7 +259,7 @@ describe("VoiceAssistantScreen", () => {
       await findButton(screen, "Hablar con MediVoz").props.onPress();
     });
     await act(async () => {
-      await findButton(screen, "Cancelar la grabación").props.onPress();
+      await findButton(screen, "Terminar la conversación").props.onPress();
     });
 
     expect(mockRecorder.stop).toHaveBeenCalled();
@@ -273,11 +294,230 @@ describe("VoiceAssistantScreen", () => {
       await findButton(screen, "Hablar con MediVoz").props.onPress();
     });
     await act(async () => {
-      await findButton(screen, "Terminar de hablar y enviar").props.onPress();
+      await findButton(screen, "Enviar ya").props.onPress();
     });
 
     expect(runVoiceCommand).not.toHaveBeenCalled();
     expect(visibleText(screen)).toContain("No te entendí. Inténtalo de nuevo, hablando cerca del teléfono.");
     expect(findButton(screen, "Hablar con MediVoz")).toBeTruthy();
+  });
+  describe("live call", () => {
+    beforeEach(() => {
+      jest.useFakeTimers();
+      updateSetting("aiEnabled", true);
+      requestRecordingPermissionsAsync.mockResolvedValue({ granted: true });
+      transcribeRecording.mockResolvedValue("ya me tomé el losartán");
+      runVoiceChat.mockResolvedValue({ response_text: "Listo, registré la toma.", success: true, end_conversation: false, resolved_by: "ai", actions: [] });
+    });
+
+    const tick = (ms) => act(async () => {
+      jest.advanceTimersByTime(ms);
+    });
+
+    async function openCall() {
+      let screen;
+      await act(async () => {
+        screen = create(<VoiceAssistantScreen />);
+      });
+      await act(async () => {
+        await findButton(screen, "Hablar con MediVoz").props.onPress();
+      });
+      return screen;
+    }
+
+    // Quiet room, a phrase, then silence long enough to count as the end.
+    async function sayAPhrase() {
+      mockRecorderState.metering = -60;
+      await tick(600);
+      mockRecorderState.metering = -20;
+      await tick(600);
+      mockRecorderState.metering = -60;
+      await tick(1800);
+    }
+
+    it("opens the microphone with one tap and shows the call controls", async () => {
+      const screen = await openCall();
+
+      expect(mockRecorder.record).toHaveBeenCalledTimes(1);
+      expect(visibleText(screen)).toContain("Te escucho...");
+      expect(findButton(screen, "Terminar la conversación")).toBeTruthy();
+      expect(findButton(screen, "Enviar ya")).toBeTruthy();
+      expect(screen.root.findAllByType(TextInput)).toHaveLength(0);
+    });
+
+    it("stops, transcribes and sends when the person falls silent, then speaks and listens again", async () => {
+      const screen = await openCall();
+
+      await sayAPhrase();
+
+      expect(mockRecorder.stop).toHaveBeenCalledTimes(1);
+      expect(transcribeRecording).toHaveBeenCalledWith("file:///cache/recording-1.m4a");
+      expect(runVoiceChat).toHaveBeenCalledWith([{ role: "user", text: "ya me tomé el losartán" }]);
+      expect(runVoiceCommand).not.toHaveBeenCalled();
+      expect(visibleText(screen)).toEqual(expect.arrayContaining(["ya me tomé el losartán", "Listo, registré la toma."]));
+      expect(visibleText(screen)).toContain("Hablando...");
+      expect(speak).toHaveBeenCalledWith("Listo, registré la toma.", { onDone: expect.any(Function) });
+      // Never records while the answer is being spoken.
+      expect(mockRecorder.record).toHaveBeenCalledTimes(1);
+
+      await act(async () => {
+        speak.mock.calls[0][1].onDone();
+      });
+
+      expect(mockRecorder.record).toHaveBeenCalledTimes(2);
+      expect(visibleText(screen)).toContain("Te escucho...");
+    });
+
+    it("sends the last turns of the conversation as history", async () => {
+      await openCall();
+      await sayAPhrase();
+      await act(async () => {
+        speak.mock.calls[0][1].onDone();
+      });
+      transcribeRecording.mockResolvedValue("¿y cuántas me quedan?");
+
+      await sayAPhrase();
+
+      expect(runVoiceChat).toHaveBeenLastCalledWith([
+        { role: "user", text: "ya me tomé el losartán" },
+        { role: "assistant", text: "Listo, registré la toma." },
+        { role: "user", text: "¿y cuántas me quedan?" }
+      ]);
+    });
+
+    it("ends the call after the farewell when the agent says so", async () => {
+      runVoiceChat.mockResolvedValue({ response_text: "Hasta luego.", success: true, end_conversation: true, resolved_by: "ai", actions: [] });
+      const screen = await openCall();
+
+      await sayAPhrase();
+      await act(async () => {
+        speak.mock.calls[0][1].onDone();
+      });
+
+      expect(mockRecorder.record).toHaveBeenCalledTimes(1);
+      expect(findButton(screen, "Hablar con MediVoz")).toBeTruthy();
+    });
+
+    it("stops everything at once when the person taps Terminar", async () => {
+      const screen = await openCall();
+
+      await act(async () => {
+        findButton(screen, "Terminar la conversación").props.onPress();
+      });
+      await tick(5000);
+
+      expect(mockRecorder.stop).toHaveBeenCalledTimes(1);
+      expect(stopSpeaking).toHaveBeenCalled();
+      expect(transcribeRecording).not.toHaveBeenCalled();
+      expect(findButton(screen, "Hablar con MediVoz")).toBeTruthy();
+    });
+
+    it("does not listen again after Terminar even if the answer was still coming", async () => {
+      let answer;
+      runVoiceChat.mockReturnValue(new Promise((resolve) => { answer = resolve; }));
+      const screen = await openCall();
+      await sayAPhrase();
+
+      await act(async () => {
+        findButton(screen, "Terminar la conversación").props.onPress();
+      });
+      await act(async () => {
+        answer({ response_text: "Tarde.", success: true, end_conversation: false, actions: [] });
+      });
+
+      expect(speak).not.toHaveBeenCalled();
+      expect(mockRecorder.record).toHaveBeenCalledTimes(1);
+    });
+
+    it("ends quietly when nobody speaks", async () => {
+      mockRecorderState.metering = -70;
+      const screen = await openCall();
+
+      await tick(7600);
+
+      expect(transcribeRecording).not.toHaveBeenCalled();
+      expect(visibleText(screen)).toContain("Cuando quieras hablar, toca el micrófono.");
+      expect(findButton(screen, "Hablar con MediVoz")).toBeTruthy();
+      expect(screen.root.findAll((node) => node.props.accessibilityRole === "alert")).toHaveLength(0);
+    });
+
+    it("sends after a fixed window when the device gives no microphone level", async () => {
+      mockRecorderState.metering = undefined;
+      await openCall();
+
+      await tick(8400);
+
+      expect(transcribeRecording).toHaveBeenCalledTimes(1);
+      expect(runVoiceChat).toHaveBeenCalledTimes(1);
+    });
+
+    it("lets the person send without waiting for the silence", async () => {
+      const screen = await openCall();
+
+      await act(async () => {
+        await findButton(screen, "Enviar ya").props.onPress();
+      });
+
+      expect(transcribeRecording).toHaveBeenCalledTimes(1);
+      expect(runVoiceChat).toHaveBeenCalledTimes(1);
+    });
+
+    it("listens again right after the answer when the voice is muted", async () => {
+      updateSetting("speechEnabled", false);
+      await openCall();
+
+      await sayAPhrase();
+
+      expect(speak).not.toHaveBeenCalled();
+      expect(mockRecorder.record).toHaveBeenCalledTimes(2);
+    });
+
+    it("uses the rules endpoint and its pending question when the agent is off", async () => {
+      updateSetting("aiEnabled", false);
+      runVoiceCommand.mockResolvedValue({ intent: "registrar_toma", success: true, response_text: "Listo." });
+      await openCall();
+
+      await sayAPhrase();
+
+      expect(runVoiceCommand).toHaveBeenCalledWith("ya me tomé el losartán");
+      expect(runVoiceChat).not.toHaveBeenCalled();
+    });
+
+    it("shows the error and ends the call instead of looping when transcribing fails", async () => {
+      transcribeRecording.mockRejectedValue(new Error("No te entendí."));
+      const screen = await openCall();
+
+      await sayAPhrase();
+
+      expect(visibleText(screen)).toContain("No te entendí.");
+      expect(mockRecorder.record).toHaveBeenCalledTimes(1);
+      expect(findButton(screen, "Hablar con MediVoz")).toBeTruthy();
+    });
+
+    it("shows the error and ends the call when the agent request fails", async () => {
+      runVoiceChat.mockRejectedValue(new Error("No hay conexión con MediVoz."));
+      const screen = await openCall();
+
+      await sayAPhrase();
+
+      expect(visibleText(screen)).toContain("No hay conexión con MediVoz.");
+      expect(mockRecorder.record).toHaveBeenCalledTimes(1);
+      expect(findButton(screen, "Hablar con MediVoz")).toBeTruthy();
+    });
+
+    it("starts the call by itself when the centre tab asked for it, and only once", async () => {
+      const onStartHandled = jest.fn();
+      let screen;
+      await act(async () => {
+        screen = create(<VoiceAssistantScreen onStartHandled={onStartHandled} startRequest />);
+      });
+      await act(async () => {
+        screen.update(<VoiceAssistantScreen onStartHandled={onStartHandled} startRequest />);
+      });
+
+      expect(onStartHandled).toHaveBeenCalled();
+      expect(mockRecorder.record).toHaveBeenCalledTimes(1);
+      expect(findButton(screen, "Terminar la conversación")).toBeTruthy();
+    });
   });
 });

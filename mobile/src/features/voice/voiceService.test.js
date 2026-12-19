@@ -2,9 +2,9 @@
 import * as Speech from "expo-speech";
 
 import { updateSetting } from "../../settings/settingsStore";
-import { encodeWav, runVoiceCommand, speak, stopSpeaking, transcribeRecording } from "./voiceService";
+import { encodeWav, runVoiceChat, runVoiceCommand, speak, stopSpeaking, transcribeRecording } from "./voiceService";
 
-jest.mock("expo-speech", () => ({ speak: jest.fn(), stop: jest.fn() }));
+jest.mock("expo-speech", () => ({ speak: jest.fn(), stop: jest.fn(), getAvailableVoicesAsync: jest.fn() }));
 
 const mockFiles = {};
 jest.mock("expo-file-system", () => ({
@@ -25,6 +25,17 @@ describe("voiceService", () => {
   afterEach(() => {
     jest.resetAllMocks();
   });
+
+  // The chosen voice is cached per module, so each voice scenario loads a fresh copy.
+  async function speakWithVoices(voices, options) {
+    Speech.getAvailableVoicesAsync.mockImplementation(voices instanceof Error ? () => Promise.reject(voices) : async () => voices);
+    let freshSpeak;
+    jest.isolateModules(() => {
+      freshSpeak = require("./voiceService").speak;
+    });
+    await freshSpeak("Hola", options);
+    return Speech.speak.mock.calls[0][1];
+  }
 
   it("sends the transcribed text to the voice command endpoint", async () => {
     const result = { intent: "proxima_toma", success: true, response_text: "Lo siguiente es Metformina" };
@@ -57,19 +68,86 @@ describe("voiceService", () => {
     updateSetting("aiEnabled", false);
   });
 
-  it("speaks in Spanish and interrupts any previous speech", () => {
-    speak("Hola");
+  it("speaks and interrupts any previous speech", async () => {
+    Speech.getAvailableVoicesAsync.mockResolvedValue([]);
+
+    await speak("Hola");
 
     expect(Speech.stop).toHaveBeenCalled();
-    expect(Speech.speak).toHaveBeenCalledWith("Hola", { language: "es-ES", rate: 0.9 });
+    expect(Speech.speak).toHaveBeenCalledWith("Hola", expect.objectContaining({ rate: 0.9 }));
   });
 
-  it("speaks at the speed chosen in the settings", () => {
+  it("speaks at the speed chosen in the settings", async () => {
+    Speech.getAvailableVoicesAsync.mockResolvedValue([]);
     updateSetting("speechRate", "lenta");
 
-    speak("Hola");
+    await speak("Hola");
 
-    expect(Speech.speak).toHaveBeenCalledWith("Hola", { language: "es-ES", rate: 0.75 });
+    expect(Speech.speak).toHaveBeenCalledWith("Hola", expect.objectContaining({ rate: 0.75 }));
+  });
+
+  it("picks the Colombian voice first, then 419, US and Mexican, in any spelling", async () => {
+    const voices = [
+      { identifier: "mx", language: "es-MX", quality: "Enhanced" },
+      { identifier: "us", language: "es-US", quality: "Enhanced" },
+      { identifier: "419", language: "es_419", quality: "Default" },
+      { identifier: "co", language: "es_CO", quality: "Default" }
+    ];
+
+    expect(await speakWithVoices(voices)).toMatchObject({ voice: "co", language: "es_CO" });
+    Speech.speak.mockClear();
+    expect(await speakWithVoices(voices.slice(0, 3))).toMatchObject({ voice: "419", language: "es_419" });
+  });
+
+  it("prefers an enhanced voice inside the same language", async () => {
+    const voices = [
+      { identifier: "plain", language: "es-US", quality: "Default" },
+      { identifier: "better", language: "es-US", quality: "Enhanced" }
+    ];
+
+    expect(await speakWithVoices(voices)).toMatchObject({ voice: "better" });
+  });
+
+  it("falls back to es-US when no Latin American voice is installed or voices fail to load", async () => {
+    const spain = await speakWithVoices([{ identifier: "es", language: "es-ES", quality: "Enhanced" }]);
+    expect(spain).toMatchObject({ language: "es-US", rate: 0.9 });
+    expect(spain.voice).toBeUndefined();
+    Speech.speak.mockClear();
+    expect(await speakWithVoices(new Error("no voices"))).toMatchObject({ language: "es-US", rate: 0.9 });
+  });
+
+  it("tells when the speech is over, stopped or failed", async () => {
+    const onDone = jest.fn();
+    const options = await speakWithVoices([], { onDone });
+
+    options.onDone();
+    options.onStopped();
+    options.onError();
+
+    expect(onDone).toHaveBeenCalledTimes(3);
+  });
+
+  it("does not call back for an utterance that a newer one replaced", async () => {
+    Speech.getAvailableVoicesAsync.mockResolvedValue([]);
+    const first = jest.fn();
+
+    await speak("Uno", { onDone: first });
+    const firstOptions = Speech.speak.mock.calls[0][1];
+    await speak("Dos");
+    firstOptions.onStopped();
+
+    expect(first).not.toHaveBeenCalled();
+  });
+
+  it("sends the conversation to the voice chat endpoint with the AI permission", async () => {
+    const result = { response_text: "Listo.", success: true, end_conversation: false, resolved_by: "ai", actions: [] };
+    global.fetch.mockResolvedValue({ ok: true, json: async () => result });
+    const messages = [{ role: "user", text: "compré 30 pastillas de losartán" }];
+
+    await expect(runVoiceChat(messages)).resolves.toEqual(result);
+
+    expect(global.fetch.mock.calls[0][0]).toBe("http://10.0.2.2:8000/voice/chat");
+    expect(JSON.parse(global.fetch.mock.calls[0][1].body)).toEqual({ messages, allow_ai: true });
   });
 
   it("stops speaking on request", () => {

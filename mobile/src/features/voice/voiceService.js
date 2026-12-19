@@ -4,7 +4,9 @@ import * as Speech from "expo-speech";
 import { postJson } from "../../api/client";
 import { getSettings, speechRateOf } from "../../settings/settingsStore";
 
-export const SPEECH_LANGUAGE = "es-ES";
+const FALLBACK_LANGUAGE = "es-US";
+// Español latinoamericano, de más a menos cercano a Colombia.
+const LANGUAGE_ORDER = ["es-co", "es-419", "es-us", "es-mx"];
 
 // `pending` es la pregunta que dejó abierta el asistente; el backend no guarda estado (RNF-02).
 // `allow_ai` es el permiso de Ajustes para que el servidor consulte a Claude si las reglas no entienden.
@@ -13,13 +15,56 @@ export function runVoiceCommand(text, pending) {
   return postJson("/voice/command", getSettings().aiEnabled ? { ...body, allow_ai: true } : body);
 }
 
-// Lee el texto con la velocidad elegida en Ajustes.
-export function speak(text) {
+// Conversación con el agente: el historial viaja en cada turno porque el servidor no lo guarda (RNF-02).
+export function runVoiceChat(messages) {
+  return postJson("/voice/chat", { messages, allow_ai: true });
+}
+
+function chooseVoice(voices) {
+  for (const language of LANGUAGE_ORDER) {
+    const matches = voices.filter((voice) => String(voice.language).toLowerCase().replace("_", "-") === language);
+    if (matches.length > 0) {
+      return matches.find((voice) => voice.quality === "Enhanced") ?? matches[0];
+    }
+  }
+  return null;
+}
+
+// La voz instalada no cambia mientras corre la app: se elige una sola vez.
+let voiceOptions;
+function loadVoiceOptions() {
+  voiceOptions ??= Speech.getAvailableVoicesAsync()
+    .then((voices) => {
+      const voice = chooseVoice(voices);
+      return voice ? { voice: voice.identifier, language: voice.language } : { language: FALLBACK_LANGUAGE };
+    })
+    .catch(() => ({ language: FALLBACK_LANGUAGE }));
+  return voiceOptions;
+}
+
+let latestUtterance = 0;
+let stoppedUpTo = 0;
+
+// Lee el texto con la velocidad elegida en Ajustes. `onDone` avisa cuando termina, se corta o falla.
+export async function speak(text, { onDone } = {}) {
+  latestUtterance += 1;
+  const mine = latestUtterance;
   Speech.stop();
-  Speech.speak(text, { language: SPEECH_LANGUAGE, rate: speechRateOf(getSettings()) });
+  const voice = await loadVoiceOptions();
+  if (mine !== latestUtterance || mine <= stoppedUpTo) {
+    return;
+  }
+  // Solo avisa la frase vigente: cortar la anterior no debe disparar su aviso.
+  const done = () => {
+    if (mine === latestUtterance) {
+      onDone?.();
+    }
+  };
+  Speech.speak(text, { ...voice, rate: speechRateOf(getSettings()), onDone: done, onStopped: done, onError: done });
 }
 
 export function stopSpeaking() {
+  stoppedUpTo = latestUtterance;
   Speech.stop();
 }
 
