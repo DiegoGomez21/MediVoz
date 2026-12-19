@@ -1,4 +1,5 @@
 import React from "react";
+import { Linking } from "react-native";
 import { act, create } from "react-test-renderer";
 
 import { getSettings, updateSetting } from "../../settings/settingsStore";
@@ -6,12 +7,24 @@ import { findButton, press, visibleText } from "../../testUtils";
 
 import { getCatalogStatus, updateCatalog } from "../catalog/catalogService";
 import { getHealthStatus } from "../health/healthService";
-import { speak } from "../voice/voiceService";
+import { requestRecordingPermissionsAsync } from "expo-audio";
+import { speak, transcribeRecording } from "../voice/voiceService";
+import { MIC_TEST_MS } from "../voice/useMicrophoneTestViewModel";
 import { SettingsScreen } from "./SettingsScreen";
 
 jest.mock("../catalog/catalogService", () => ({ getCatalogStatus: jest.fn(), updateCatalog: jest.fn() }));
 jest.mock("../health/healthService", () => ({ getHealthStatus: jest.fn() }));
-jest.mock("../voice/voiceService", () => ({ speak: jest.fn() }));
+jest.mock("../voice/voiceService", () => ({ speak: jest.fn(), stopSpeaking: jest.fn(), transcribeRecording: jest.fn() }));
+
+const mockRecorder = { prepareToRecordAsync: jest.fn(), record: jest.fn(), stop: jest.fn(), uri: "file:///cache/mic-test.m4a" };
+const mockRecorderState = { metering: -20 };
+jest.mock("expo-audio", () => ({
+  RecordingPresets: { HIGH_QUALITY: {} },
+  requestRecordingPermissionsAsync: jest.fn(),
+  setAudioModeAsync: jest.fn(),
+  useAudioRecorder: () => mockRecorder,
+  useAudioRecorderState: () => mockRecorderState
+}));
 
 let mounted = [];
 
@@ -73,6 +86,93 @@ describe("SettingsScreen", () => {
     });
 
     expect(getSettings().aiEnabled).toBe(false);
+  });
+
+  describe("microphone test", () => {
+    beforeEach(() => {
+      jest.useFakeTimers();
+      mockRecorderState.metering = -20;
+      requestRecordingPermissionsAsync.mockResolvedValue({ granted: true });
+      transcribeRecording.mockResolvedValue("Ya me tomé el losartán");
+    });
+
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    async function runTest(screen) {
+      await press(screen, "Probar el micrófono");
+      await act(async () => {
+        jest.advanceTimersByTime(MIC_TEST_MS + 100);
+      });
+    }
+
+    it("asks for the microphone, records, transcribes and says everything works", async () => {
+      const screen = await render();
+
+      await press(screen, "Probar el micrófono");
+
+      expect(requestRecordingPermissionsAsync).toHaveBeenCalledTimes(1);
+      expect(mockRecorder.record).toHaveBeenCalledTimes(1);
+      expect(visibleText(screen)).toContain("Di en voz alta: «Ya me tomé el losartán».");
+
+      await act(async () => {
+        jest.advanceTimersByTime(MIC_TEST_MS + 100);
+      });
+
+      expect(mockRecorder.stop).toHaveBeenCalled();
+      expect(transcribeRecording).toHaveBeenCalledWith("file:///cache/mic-test.m4a");
+      const text = visibleText(screen);
+      expect(text).toContain("Permiso del micrófono concedido.");
+      expect(text).toContain("Se oyó tu voz con buen volumen.");
+      expect(text).toContain("Entendí: «Ya me tomé el losartán»");
+      expect(text).toContain("Todo funciona. Ya puedes hablar con MediVoz.");
+    });
+
+    it("lets the person stop the test early", async () => {
+      const screen = await render();
+
+      await press(screen, "Probar el micrófono");
+      await press(screen, "Terminar la prueba");
+
+      expect(mockRecorder.stop).toHaveBeenCalled();
+      expect(transcribeRecording).toHaveBeenCalledTimes(1);
+    });
+
+    it("explains how to grant the permission when it is denied", async () => {
+      requestRecordingPermissionsAsync.mockResolvedValue({ granted: false });
+      const screen = await render();
+
+      await press(screen, "Probar el micrófono");
+
+      expect(mockRecorder.record).not.toHaveBeenCalled();
+      expect(visibleText(screen)).toContain("MediVoz no tiene permiso para usar el micrófono. Actívalo en los ajustes del teléfono: Aplicaciones, Expo Go, Permisos, Micrófono.");
+      const openSettings = jest.spyOn(Linking, "openSettings").mockResolvedValue();
+      await press(screen, "Abrir los ajustes del teléfono");
+      expect(openSettings).toHaveBeenCalledTimes(1);
+    });
+
+    it("warns when the voice is too low and when the server cannot transcribe", async () => {
+      mockRecorderState.metering = -55;
+      transcribeRecording.mockRejectedValue(new Error("No te entendí. Inténtalo de nuevo, hablando cerca del teléfono."));
+      const screen = await render();
+
+      await runTest(screen);
+
+      const text = visibleText(screen);
+      expect(text).toContain("Se oyó muy bajo. Habla más cerca del teléfono.");
+      expect(text).toContain("No te entendí. Inténtalo de nuevo, hablando cerca del teléfono.");
+      expect(text).not.toContain("Todo funciona. Ya puedes hablar con MediVoz.");
+    });
+
+    it("says when the phone does not report the voice level", async () => {
+      mockRecorderState.metering = undefined;
+      const screen = await render();
+
+      await runTest(screen);
+
+      expect(visibleText(screen)).toContain("Este teléfono no informa el volumen. La llamada escuchará unos segundos y tendrás el botón «Enviar ya».");
+    });
   });
 
   it("explains the selected performance profile", async () => {

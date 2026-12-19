@@ -12,6 +12,7 @@ import { formatCount, formatLongDate } from "../../utils/format";
 import { useCatalogStatusViewModel } from "../catalog/useCatalogStatusViewModel";
 import { useHealthViewModel } from "../health/useHealthViewModel";
 import { speak } from "../voice/voiceService";
+import { MicrophoneTest } from "./MicrophoneTest";
 
 const APP_VERSION = "0.1.0";
 const VOICE_SAMPLE = "Hola, soy MediVoz. Así sonarán mis respuestas.";
@@ -104,6 +105,7 @@ export function SettingsScreen({ onBack }) {
             onValueChange={(value) => updateSetting("aiEnabled", value)}
             value={settings.aiEnabled}
           />
+          <MicrophoneTest />
         </Surface>
       </Section>
 

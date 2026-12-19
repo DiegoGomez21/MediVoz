@@ -1,0 +1,92 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { requestRecordingPermissionsAsync, setAudioModeAsync, useAudioRecorder, useAudioRecorderState } from "expo-audio";
+
+import { audioLevelOf, SPEECH_RECORDING } from "./useVoiceAssistantViewModel";
+import { stopSpeaking, transcribeRecording } from "./voiceService";
+
+// Prueba de punta a punta: permiso, grabación, volumen y transcripción en el servidor, igual que la llamada.
+export const MIC_TEST_MS = 6000;
+// Una voz a un brazo del teléfono ronda -30 a -10 dB; por debajo de -45 dB el servidor suele no entender.
+const VOICE_DB = -45;
+// Un cuarto real nunca baja de -100 dB: más abajo es un medidor que no funciona.
+const DEAD_METER_DB = -100;
+
+function levelOf(peak) {
+  if (peak <= DEAD_METER_DB) {
+    return "unmeasured";
+  }
+  return peak >= VOICE_DB ? "ok" : "low";
+}
+
+export function useMicrophoneTestViewModel() {
+  const recorder = useAudioRecorder(SPEECH_RECORDING);
+  const recorderState = useAudioRecorderState(recorder, 120);
+  // idle → listening → transcribing → done
+  const [phase, setPhase] = useState("idle");
+  const [result, setResult] = useState(null);
+  const peak = useRef(-Infinity);
+  const timer = useRef(null);
+  const listening = useRef(false);
+
+  useEffect(() => {
+    if (phase === "listening" && typeof recorderState.metering === "number") {
+      peak.current = Math.max(peak.current, recorderState.metering);
+    }
+  }, [phase, recorderState.metering]);
+
+  const finish = useCallback(async () => {
+    if (!listening.current) {
+      return;
+    }
+    listening.current = false;
+    clearTimeout(timer.current);
+    setPhase("transcribing");
+    const level = levelOf(peak.current);
+    try {
+      await recorder.stop();
+      await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true });
+      const text = await transcribeRecording(recorder.uri);
+      setResult({ permission: true, level, text, error: null });
+    } catch (error) {
+      setResult({ permission: true, level, text: null, error: error instanceof Error && error.message ? error.message : "No fue posible transcribir la grabación." });
+    }
+    setPhase("done");
+  }, [recorder]);
+
+  const start = useCallback(async () => {
+    stopSpeaking();
+    setResult(null);
+    try {
+      const permission = await requestRecordingPermissionsAsync();
+      if (!permission.granted) {
+        setResult({ permission: false, level: null, text: null, error: null });
+        setPhase("done");
+        return;
+      }
+      await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
+      await recorder.prepareToRecordAsync();
+      recorder.record();
+    } catch (error) {
+      console.warn("MediVoz: microphone test could not start recording", error);
+      setResult({ permission: true, level: null, text: null, error: "No fue posible abrir el micrófono. Cierra otras apps que lo usen e inténtalo de nuevo." });
+      setPhase("done");
+      return;
+    }
+    peak.current = -Infinity;
+    listening.current = true;
+    setPhase("listening");
+    timer.current = setTimeout(() => finish(), MIC_TEST_MS);
+  }, [finish, recorder]);
+
+  // Salir de Ajustes a mitad de la prueba no deja el micrófono abierto.
+  useEffect(() => () => {
+    clearTimeout(timer.current);
+    if (listening.current) {
+      listening.current = false;
+      recorder.stop().catch(() => {});
+    }
+  }, [recorder]);
+
+  const ok = Boolean(result && result.permission && result.text && result.level !== "low");
+  return { phase, result, ok, audioLevel: phase === "listening" ? audioLevelOf(recorderState.metering) : 0, start, finish };
+}
