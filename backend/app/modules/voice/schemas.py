@@ -28,6 +28,42 @@ class VoiceCommandRequest(BaseModel):
         return cleaned
 
 
+class VoiceChatMessage(BaseModel):
+    role: Literal["user", "assistant"]
+    text: str = Field(min_length=1, max_length=500)
+
+    @field_validator("text")
+    @classmethod
+    def reject_blank_text(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("text must not be blank")
+        return cleaned
+
+
+class VoiceChatRequest(BaseModel):
+    """The whole conversation, held by the app: the server keeps no history (RNF-02)."""
+
+    messages: list[VoiceChatMessage] = Field(min_length=1, max_length=12)
+    allow_ai: bool = False
+
+    @field_validator("messages")
+    @classmethod
+    def last_message_is_from_the_user(cls, value: list[VoiceChatMessage]) -> list[VoiceChatMessage]:
+        if value[-1].role != "user":
+            raise ValueError("the last message must come from the user")
+        return value
+
+
+class VoiceChatResponse(BaseModel):
+    response_text: str
+    success: bool
+    end_conversation: bool = False
+    resolved_by: Literal["rules", "ai"] = "rules"
+    # Names of the tools that changed data, so the app refreshes its screens.
+    actions: list[str] = Field(default_factory=list)
+
+
 class TranscribeRequest(BaseModel):
     audio_base64: str
     format: str

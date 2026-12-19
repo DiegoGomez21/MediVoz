@@ -123,6 +123,20 @@ El intérprete de voz con IA (IA-1) se elige por variables, sin tocar código:
 
 Sirve cualquier servidor con el formato de chat de OpenAI (Ollama, vLLM, llama.cpp). `MEDIVOZ_AI_MODEL` también cambia el modelo de Claude.
 
+### Agente de voz (`POST /voice/chat`)
+
+Conversación con herramientas que usan los mismos servicios de la app (tomas, inventario, medicamentos, recordatorios, adherencia). El servidor no guarda texto ni historial (RNF-02): la app envía la conversación completa (máximo 12 mensajes de 500 caracteres, el último del usuario). Sin consentimiento (`allow_ai=false`), sin clave, con el tope diario agotado, con un error, una demora de más de 12 s o una negativa del modelo, responde el motor de reglas (`resolved_by="rules"`).
+
+| Variable | Significado |
+|---|---|
+| `MEDIVOZ_AGENT_PROVIDER` | `anthropic` (por defecto, usa `ANTHROPIC_API_KEY`) u `openai` (OpenCode Go u otro servidor con formato OpenAI) |
+| `MEDIVOZ_AGENT_MODEL` | Por defecto `claude-sonnet-5-5`; con `openai` es obligatorio |
+| `MEDIVOZ_AGENT_EFFORT` | Esfuerzo de razonamiento, `low` por defecto |
+| `MEDIVOZ_AGENT_DAILY_LIMIT` | Turnos por día, 300 por defecto |
+| `MEDIVOZ_AGENT_BASE_URL`, `MEDIVOZ_AGENT_API_KEY` | Solo con `openai` |
+
+Para elegir el modelo con datos: `python scripts/agent_bench.py anthropic:claude-sonnet-5-5 anthropic:claude-haiku-5-5 openai:deepseek-v4.1-flash` corre 11 conversaciones sobre una base temporal (nunca la real) y muestra, por modelo, escenarios superados, latencia mediana y p95 y costo por turno. Lee las claves de `backend/.env`; `--only compra,despedida` corre solo algunos escenarios.
+
 ### Modelo por tarea
 
 | Tarea | Dónde corre | Variables | Modelo probado |

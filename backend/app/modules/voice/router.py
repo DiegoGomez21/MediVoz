@@ -3,8 +3,16 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.modules.medications import repository as medications_repository
-from app.modules.voice import service, stt
-from app.modules.voice.schemas import TranscribeRequest, TranscribeResponse, VoiceCommandRequest, VoiceCommandResponse, VoiceMetrics
+from app.modules.voice import agent, service, stt
+from app.modules.voice.schemas import (
+    TranscribeRequest,
+    TranscribeResponse,
+    VoiceChatRequest,
+    VoiceChatResponse,
+    VoiceCommandRequest,
+    VoiceCommandResponse,
+    VoiceMetrics,
+)
 
 
 router = APIRouter(prefix="/voice", tags=["voice"])
@@ -13,6 +21,11 @@ router = APIRouter(prefix="/voice", tags=["voice"])
 @router.post("/command", response_model=VoiceCommandResponse)
 def run_voice_command(command_in: VoiceCommandRequest, db: Session = Depends(get_db)):
     return service.execute_command(db, command_in.text, pending=command_in.pending, allow_ai=command_in.allow_ai)
+
+
+@router.post("/chat", response_model=VoiceChatResponse)
+def run_voice_chat(chat_in: VoiceChatRequest, db: Session = Depends(get_db)):
+    return agent.run_chat(db, chat_in.messages, chat_in.allow_ai)
 
 
 @router.get("/metrics", response_model=VoiceMetrics)
