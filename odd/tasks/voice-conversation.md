@@ -63,4 +63,10 @@ User quotes are verbatim (Spanish). Everything else is the parent's design decis
   - deepseek-v4.1-flash left out the 123 a second time.
   - Default chosen: gpt-6-luna. The app does not call IA-1 any more (it uses /voice/chat with AI on and /voice/command without AI), and IA-1 is set to muse-ember-1.1.
   - Voice research: Deepgram Aura-2 `aura-2-celeste-es` is Colombian, at 0.030 USD per 1k chars with 200 USD of free credit and no card; Aura-2 is now Deepgram's previous generation, and its newer Flux TTS has English voices only. Azure F0 includes 0.5M neural chars per month.
-- Next: T5 when the user sends a TTS key; deploy and the Coolify env when the user asks.
+- L11 (2026-12-18, user, verbatim): "por ahora la del celular, pero idme acorde al requerimiento si funciona mejor? si interpreta mejor y responde como asistente". The voice stays on the phone (T5 parked).
+- L12 Comparison of the rules engine with the gpt-6-luna agent on a temp DB, run by the scratch script compare_rules_agent.py:
+  - On the 11 bench scenarios, the rules answered 5 correctly. The agent passed all 11 in both runs.
+  - On 12 colloquial phrases ("ya me eché la pastica de la presión", "la del azúcar", "acuérdame...", "¿para qué sirve el losartán?", "dolor en el pecho"), the rules got 0 and one half-answer. The agent passed 11 of 12 in both runs. The one miss was "dos cajas de losartán de 30", where it asked how many pills each box holds.
+  - The first run showed two spec violations, both in S3: the model hung up after creating a reminder without a goodbye, and it set the stock to 0 without asking. Two server-side guards now handle these: END only after a farewell phrase, and a stock drop below half needs `confirmado=true`. They have tests (RED -> GREEN, 34 chat tests). A prompt line now covers medications named by their use.
+  - The health check in the bench accepted "medicamento" as "médico". It now accepts only "medico", "atencion medica", "farmaceut" and "doctor".
+- Next: T5 when the user wants a server voice; deploy and the Coolify env when the user asks.

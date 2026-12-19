@@ -126,7 +126,7 @@ Sirve cualquier servidor con el formato de chat de OpenAI (Ollama, vLLM, llama.c
 
 ### Agente de voz (`POST /voice/chat`)
 
-Conversación con herramientas que usan los mismos servicios de la app (tomas, inventario, medicamentos, recordatorios, adherencia). El servidor no guarda texto ni historial (RNF-02): la app envía la conversación completa (máximo 12 mensajes de 500 caracteres, el último del usuario). Sin consentimiento (`allow_ai=false`), sin clave, con el tope diario agotado, con un error, una demora de más de 12 s o una negativa del modelo, responde el motor de reglas (`resolved_by="rules"`).
+Conversación con herramientas que usan los mismos servicios de la app (tomas, inventario, medicamentos, recordatorios, adherencia). El servidor no guarda texto ni historial (RNF-02): la app envía la conversación completa (máximo 12 mensajes de 500 caracteres, el último del usuario). Sin consentimiento (`allow_ai=false`), sin clave, con el tope diario agotado, con un error, una demora de más de 12 s o una negativa del modelo, responde el motor de reglas (`resolved_by="rules"`). El servidor solo cuelga si la persona se despidió (`FAREWELLS` en `agent.py`), y `actualizar_inventario` no baja un inventario a menos de la mitad sin `confirmado=true`.
 
 | Variable | Significado |
 |---|---|

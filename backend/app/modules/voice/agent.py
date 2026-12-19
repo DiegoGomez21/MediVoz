@@ -20,7 +20,7 @@ from datetime import date, datetime
 
 from sqlalchemy.orm import Session
 
-from app.modules.voice import agent_tools, repository, service
+from app.modules.voice import agent_tools, nlp, repository, service
 from app.modules.voice.llm_fallback import _post_json, openai_headers, take_daily_quota
 from app.modules.voice.schemas import VoiceChatMessage, VoiceChatResponse
 
@@ -30,6 +30,11 @@ logger = logging.getLogger(__name__)
 OPENCODE_GO_URL = "https://opencode.ai/inference/go/openai/v1"
 DEFAULT_MODEL = "gpt-6-luna"
 CLAUDE_MODEL = "claude-sonnet-5-5"
+# Normalized phrases that close a call ("adiós", "eso es todo", "ya terminé"...).
+FAREWELLS = (
+    "adios", "hasta luego", "hasta manana", "hasta pronto", "hasta la proxima", "chao", "chau", "nos vemos",
+    "eso es todo", "eso era todo", "nada mas", "ya termine", "terminar", "colgar", "cuelga",
+)
 SERVER_SIDE_FALLBACK_BETA = "server-side-fallback-2026-07-01"
 MAX_TOOL_ROUNDS = 4
 MAX_TOKENS = 1024
@@ -50,7 +55,8 @@ Cómo respondes:
 - Tu respuesta se lee en voz alta: máximo 1 a 3 frases cortas, menos de 45 palabras, texto plano, sin listas, sin asteriscos, sin markdown ni emojis. Di las horas como se hablan («a las 8 de la noche»).
 - Todo dato sobre los medicamentos, tomas, inventario u horarios de la persona sale de una herramienta, nunca lo inventes ni lo supongas. Si la herramienta da error o no hay dato, dilo y pregunta lo que falta.
 - Puedes registrar tomas, consultar y cambiar el inventario, crear medicamentos con sus horarios y crear recordatorios. Haz lo que la persona pide sin dar rodeos; cuando termines, cuéntale en una frase lo que quedó hecho. Si dice que compró o le entregaron pastillas, súmalas al inventario sin preguntar.
-- Si el medicamento es ambiguo, falta una hora o una cantidad, o el cambio es grande (por ejemplo dejar el inventario en cero), confirma con una pregunta antes de usar la herramienta.
+- La gente nombra sus pastillas por su uso («la de la presión», «la del azúcar») o con diminutivos («la pastica»). Si con su lista de medicamentos es claro cuál es, úsalo y nómbralo en la respuesta.
+- Si el medicamento sigue siendo ambiguo, falta una hora o una cantidad, o el cambio es grande (por ejemplo dejar el inventario en cero), confirma con una pregunta antes de usar la herramienta.
 - Preguntas fuera de la aplicación: responde breve y con honestidad, en general, sin inventar datos. Si no sabes, dilo.
 - Salud: da solo información general. No diagnostiques, no cambies dosis ni digas que dejen un medicamento; sugiere consultar al médico o al farmacéutico, en pocas palabras. Si describe una emergencia (dolor fuerte en el pecho, ahogo, desmayo, sobredosis), lo primero que dices es que llame al 123 ya.
 - Cuando la persona se despida o diga que ya terminó, usa la herramienta terminar_conversacion y despídete en una frase."""
@@ -113,8 +119,10 @@ def system_prompt(now: datetime) -> str:
 class _Run:
     """One conversation turn: runs the tools the model asks for and keeps what they changed."""
 
-    def __init__(self, db: Session, now: datetime):
+    def __init__(self, db: Session, now: datetime, last_text: str = ""):
         self.db, self.now, self.turn = db, now, Turn(text="")
+        # The model sometimes hung up after a task; the call only ends when the person said goodbye.
+        self.goodbye = any(word in nlp.normalize(last_text) for word in FAREWELLS)
         self.deadline = time.monotonic() + TIMEOUT_SECONDS
 
     def remaining(self) -> float:
@@ -128,6 +136,8 @@ class _Run:
             args = json.loads(raw_args or "{}") if isinstance(raw_args, str) else dict(raw_args or {})
         except ValueError:
             return agent_tools.ToolResult("Los argumentos no son un JSON válido.", True)
+        if name == agent_tools.END_TOOL and not self.goodbye:
+            return agent_tools.ToolResult("La persona no se ha despedido: no termines la llamada y sigue atendiéndola.", True)
         result = agent_tools.run_tool(self.db, name, args, self.now)
         if name == agent_tools.END_TOOL:
             self.turn.end = True
@@ -235,7 +245,7 @@ def _run_openai(run: _Run, messages: list[VoiceChatMessage], config: AgentConfig
 
 def converse(db: Session, messages: list[VoiceChatMessage], config: AgentConfig, now: datetime | None = None) -> Turn:
     """One agent turn. Raises on any provider failure; the caller decides the fallback."""
-    run = _Run(db, now or datetime.now())
+    run = _Run(db, now or datetime.now(), messages[-1].text)
     return (_run_openai if config.provider == "openai" else _run_anthropic)(run, messages, config)
 
 

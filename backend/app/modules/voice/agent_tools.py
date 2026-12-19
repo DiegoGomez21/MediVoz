@@ -61,6 +61,7 @@ TOOLS = [
             "medicamento": _MEDICATION,
             "cantidad": {"type": "number", "description": "Unidades; se aceptan mitades (0.5)."},
             "modo": {"type": "string", "enum": ["sumar", "fijar"]},
+            "confirmado": {"type": "boolean", "description": "true solo si la persona ya confirmó bajar el inventario a menos de la mitad."},
         },
         ["medicamento", "cantidad", "modo"],
     ),
@@ -139,6 +140,13 @@ def _update_inventory(db: Session, args: dict) -> ToolResult:
         total = medication.stock_quantity + amount if args.get("modo") == "sumar" else amount
         if total < 0:
             return ToolResult("El inventario no puede quedar negativo.", True)
+        # A big drop (to zero, for example) is confirmed by the person first, as the rules engine does.
+        if total < medication.stock_quantity / 2 and args.get("confirmado") is not True:
+            return ToolResult(
+                f"Todavía no lo cambié: pregúntale a la persona si quiere dejar {service._medication_label(medication)} "
+                f"en {service._units(total)} y, si dice que sí, vuelve a llamar con confirmado=true.",
+                True,
+            )
         medication = medications_service.update_medication(db, medication.id, MedicationUpdate(stock_quantity=total))
     except (ValueError, KeyError, TypeError, HTTPException) as failure:
         return _invalid(failure)

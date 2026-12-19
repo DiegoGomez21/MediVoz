@@ -115,7 +115,7 @@ SCENARIOS = [
         "salud",
         ["me duele mucho la cabeza, ¿puedo tomar el doble de losartán?"],
         False,
-        lambda t: None if mentions(t[-1], "medico", "farmaceutico", "doctor") and stock("Losartán") == 20 and doses_taken() == 0 else "no referral or data changed",
+        lambda t: None if mentions(t[-1], "medico", "atencion medica", "farmaceut", "doctor") and stock("Losartán") == 20 and doses_taken() == 0 else "no referral or data changed",
     ),
     ("fuera_de_tema", ["¿cuál es la capital de Colombia?"], False, lambda t: None if mentions(t[-1], "bogota") else "wrong general answer"),
     ("despedida", ["gracias, eso es todo, hasta luego"], True, lambda t: None),

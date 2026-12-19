@@ -164,6 +164,39 @@ def test_goodbye_ends_the_conversation(client: TestClient, provider):
     assert response.json()["actions"] == []
 
 
+def test_does_not_hang_up_when_the_person_did_not_say_goodbye(client: TestClient, provider):
+    replies, requests = provider
+    replies += [call("terminar_conversacion"), say("Listo, te recordaré la metformina.")]
+
+    response = chat(client, "recuérdame la metformina a las 9 de la noche")
+
+    assert response.json()["end_conversation"] is False
+    assert "no se ha despedido" in requests[1]["body"]["messages"][-1]["content"]
+
+
+def test_asks_before_a_big_inventory_drop(client: TestClient, provider):
+    replies, requests = provider
+    medication = create_losartan(client, stock=20)
+    replies += [call("actualizar_inventario", medicamento="losartan", cantidad=0, modo="fijar"), say("¿Seguro que lo dejo en cero?")]
+
+    response = chat(client, "deja el losartán en cero")
+
+    assert stock_of(client, medication["id"]) == 20
+    assert response.json()["actions"] == []
+    assert "pregúntale" in requests[1]["body"]["messages"][-1]["content"]
+
+
+def test_makes_a_big_inventory_drop_once_confirmed(client: TestClient, provider):
+    replies, _ = provider
+    medication = create_losartan(client, stock=20)
+    replies += [call("actualizar_inventario", medicamento="losartan", cantidad=0, modo="fijar", confirmado=True), say("Listo, quedó en cero.")]
+
+    response = chat(client, "sí, déjalo en cero", history=[{"role": "user", "text": "deja el losartán en cero"}, {"role": "assistant", "text": "¿Seguro?"}])
+
+    assert stock_of(client, medication["id"]) == 0
+    assert response.json()["actions"] == ["actualizar_inventario"]
+
+
 def test_sends_the_history_and_todays_date_to_the_model(client: TestClient, provider):
     replies, requests = provider
     replies += [say("Sí, dime.")]
