@@ -10,6 +10,7 @@ import { requestRecordingPermissionsAsync } from "expo-audio";
 import { runVoiceChat, runVoiceCommand, speak, stopSpeaking, transcribeRecording } from "./voiceService";
 import { VoiceAssistantScreen } from "./VoiceAssistantScreen";
 import { audioLevelOf } from "./useVoiceAssistantViewModel";
+import { SILENCE_END_MS } from "./speechDetector";
 
 jest.mock("./voiceService", () => ({
   runVoiceChat: jest.fn(),
@@ -332,7 +333,7 @@ describe("VoiceAssistantScreen", () => {
       mockRecorderState.metering = -20;
       await tick(600);
       mockRecorderState.metering = -60;
-      await tick(1800);
+      await tick(SILENCE_END_MS + 400);
     }
 
     it("opens the microphone with one tap and shows the call controls", async () => {

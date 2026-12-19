@@ -132,5 +132,6 @@ Cada decisión registra el contexto, las alternativas consideradas, lo elegido y
 **Consecuencias:**
 - El servidor sigue sin guardar texto ni historial (RNF-02). La conversación viaja a OpenCode Go solo con el permiso de IA activo, y Ajustes lo dice.
 - Cualquier fallo, negativa, demora de más de 12 s o el tope diario devuelve la respuesta de las reglas.
-- Los umbrales de silencio no se han probado en un cuarto ruidoso. "Enviar ya" y el tope de 30 s son la salida.
+- Los umbrales de silencio no se han probado en un cuarto ruidoso. "Enviar ya" y el tope de 60 s son la salida.
+- Los adultos mayores con poco aliento hacen pausas para respirar a mitad de frase. Con 1,4 s de silencio la app cortaba la instrucción, así que la frase ahora termina tras 2,5 s de silencio. El servidor acepta hasta un minuto de audio, que en wav ocupa unos 2,6 MB en base64.
 

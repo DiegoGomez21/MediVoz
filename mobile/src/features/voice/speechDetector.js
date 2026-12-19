@@ -4,11 +4,17 @@ export const SPEECH_MARGIN_DB = 12;
 export const MIN_THRESHOLD_DB = -50;
 // Si la calibración cae dentro de la propia voz, el umbral no puede quedar por encima de una voz normal.
 export const MAX_THRESHOLD_DB = -30;
-export const SILENCE_END_MS = 1400;
+// Un adulto mayor con poco aliento hace pausas de 1,5 a 2 s para respirar; no son el fin de la frase.
+export const SILENCE_END_MS = 2500;
 export const NO_SPEECH_MS = 7000;
-export const MAX_UTTERANCE_MS = 30000;
+// Una instrucción larga y pausada puede durar un minuto.
+export const MAX_UTTERANCE_MS = 60000;
 // Sin medición (web, algunos teléfonos) se escucha una ventana fija y queda el botón "Enviar ya".
 export const NO_METERING_MS = 8000;
+
+// Un cuarto real nunca llega a -100 dB; si tras 2 s no pasó de ahí, el medidor no funciona.
+export const DEAD_METER_MS = 2000;
+export const DEAD_METER_DB = -100;
 
 function median(values) {
   const sorted = [...values].sort((a, b) => a - b);
@@ -21,6 +27,7 @@ export function createSpeechDetector() {
   let threshold = null;
   let lastSpeechAt = null;
   let hasMetering = false;
+  let loudest = -Infinity;
 
   return {
     update(metering, elapsedMs) {
@@ -32,6 +39,11 @@ export function createSpeechDetector() {
           return elapsedMs >= NO_METERING_MS ? "ended" : "waiting";
         }
         return this.state(elapsedMs);
+      }
+      loudest = Math.max(loudest, metering);
+      // Medidor pegado en silencio total: el teléfono graba pero no mide; se trata como sin medición.
+      if (elapsedMs >= DEAD_METER_MS && loudest <= DEAD_METER_DB) {
+        return elapsedMs >= NO_METERING_MS ? "ended" : "waiting";
       }
       hasMetering = true;
       if (threshold === null) {

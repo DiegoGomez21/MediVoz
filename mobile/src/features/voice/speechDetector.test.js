@@ -23,6 +23,20 @@ describe("createSpeechDetector", () => {
     expect(feed(detector, 1500 + SILENCE_END_MS - 100, 1500 + SILENCE_END_MS + 200, -60)).toBe("ended");
   });
 
+  it("keeps listening through a two-second pause to breathe", () => {
+    // Older adults short of breath stop mid-sentence; that pause must not send half the instruction.
+    const detector = createSpeechDetector();
+    feed(detector, 0, 500, -60);
+    feed(detector, 500, 1500, -25);
+    expect(feed(detector, 1500, 3500, -60)).toBe("speaking");
+  });
+
+  it("listens to a long instruction for up to a minute", () => {
+    const detector = createSpeechDetector();
+    feed(detector, 0, 500, -60);
+    expect(feed(detector, 500, 55000, -25)).toBe("speaking");
+  });
+
   it("adapts the threshold to a noisy room", () => {
     const detector = createSpeechDetector();
     feed(detector, 0, 500, -40);
@@ -41,6 +55,13 @@ describe("createSpeechDetector", () => {
     const detector = createSpeechDetector();
     feed(detector, 0, 500, -60);
     expect(feed(detector, 500, MAX_UTTERANCE_MS + 200, -20)).toBe("max_reached");
+  });
+
+  it("treats a meter stuck at silence as no metering and still sends the recording", () => {
+    // Some Android phones report -160 dB forever even while recording: it must not read as "nobody spoke".
+    const detector = createSpeechDetector();
+    expect(feed(detector, 0, NO_SPEECH_MS + 200, -160)).toBe("waiting");
+    expect(feed(detector, NO_SPEECH_MS + 200, NO_METERING_MS + 200, -160)).toBe("ended");
   });
 
   it("does not hang when the device gives no metering", () => {

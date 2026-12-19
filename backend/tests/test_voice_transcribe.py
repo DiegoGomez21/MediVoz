@@ -120,7 +120,8 @@ def test_logs_why_the_provider_rejected_the_audio(client: TestClient, fake_stt, 
     response = client.post("/voice/transcribe", json={"audio_base64": AUDIO, "format": "m4a"})
 
     assert response.status_code == 503
-    assert "STT rejected (400, format m4a)" in caplog.text
+    assert "STT rejected (400, format m4a, " in caplog.text
+    assert f"header {AUDIO[:16]!r}" in caplog.text
     assert "invalid audio format" in caplog.text
 
 
@@ -131,6 +132,15 @@ def test_rejects_unknown_formats_and_long_recordings(client: TestClient, fake_st
     too_long = "A" * (stt.MAX_AUDIO_BASE64 + 4)
     assert client.post("/voice/transcribe", json={"audio_base64": too_long, "format": "m4a"}).status_code == 400
     assert calls == []
+
+
+def test_accepts_a_minute_of_web_audio(client: TestClient, fake_stt):
+    # The web app sends 16 kHz mono wav (32 kB per second); a slow, long instruction can last a minute.
+    calls, _ = fake_stt
+    minute_of_wav = "A" * 2_560_060
+
+    assert client.post("/voice/transcribe", json={"audio_base64": minute_of_wav, "format": "wav"}).status_code == 200
+    assert len(calls) == 1
 
 
 def test_daily_limit_stops_transcriptions(client: TestClient, fake_stt, monkeypatch: pytest.MonkeyPatch):
