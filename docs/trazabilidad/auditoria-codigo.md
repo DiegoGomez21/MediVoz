@@ -4,15 +4,15 @@ Revisión de solo lectura del backend (`backend/app`) y de la app (`mobile/src`)
 
 ## 1. Módulos que conviene dividir
 
-Ningún archivo pasa de unas 330 líneas; el problema es de mezcla de responsabilidades.
+Ningún archivo pasa de unas 330 líneas; el problema es de mezcla de responsabilidades. La columna Estado dice qué se hizo.
 
-| Archivo | Qué mezcla | División propuesta |
-|---|---|---|
-| `backend/app/modules/voice/service.py` (`execute_command`) | Interpretar, llenar datos faltantes, ejecutar y medir | `slots.py`, `handlers.py` y `service.py` solo como orquestador |
-| `backend/app/modules/voice/agent_tools.py` | Usa funciones privadas de `service.py` (`_units`, `_medication_label`) | Mover las frases en español a `speech.py` |
-| `mobile/src/features/voice/useVoiceAssistantViewModel.js` | Mensajes, grabación, llamada y voz en un solo hook | `useVoiceMessages`, `useVoiceRecorder`, `useVoiceCall` |
-| `mobile/src/features/voice/VoiceAssistantScreen.jsx` | Pantalla y piezas visuales | `VoiceParts.jsx` con `CallPanel`, `Bubble`, `Pulse` |
-| `mobile/src/features/home/HomeScreen.jsx` | Pantalla y cinco componentes | `home/components/` |
+| Archivo | Qué mezcla | División propuesta | Estado |
+|---|---|---|---|
+| `backend/app/modules/voice/service.py` (`execute_command`) | Interpretar, llenar datos faltantes, ejecutar y medir | `slots.py`, `handlers.py` y `service.py` solo como orquestador | Hecho: `actions.py` (acciones y frases) y `service.py` (diálogo y métricas) |
+| `backend/app/modules/voice/agent_tools.py` | Usa funciones privadas de `service.py` (`_units`, `_medication_label`) | Mover las frases en español a `speech.py` | Hecho: usa `actions.py` |
+| `mobile/src/features/voice/useVoiceAssistantViewModel.js` | Mensajes, grabación, llamada y voz en un solo hook | `useVoiceMessages`, `useVoiceRecorder`, `useVoiceCall` | Pendiente: los tres comparten estado de la llamada |
+| `mobile/src/features/voice/VoiceAssistantScreen.jsx` | Pantalla y piezas visuales | `VoiceParts.jsx` con `CallPanel`, `Bubble`, `Pulse` | No se hizo: la pantalla y las piezas comparten los mismos estilos |
+| `mobile/src/features/home/HomeScreen.jsx` | Pantalla y cinco componentes | `home/components/` | Hecho: `HomeParts.jsx` |
 
 ## 2. Trazabilidad de la información
 
