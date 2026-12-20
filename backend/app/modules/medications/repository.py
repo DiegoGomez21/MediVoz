@@ -2,16 +2,19 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.modules.medications.models import Medication
+from app.modules.profiles.repository import current_profile_id
 from app.modules.medications.schemas import MedicationCreate, MedicationSchedule, MedicationUpdate
 from app.modules.reminders.models import Reminder
 
 
 def list_medications(db: Session) -> list[Medication]:
-    return list(db.scalars(select(Medication).order_by(Medication.id)).all())
+    return list(db.scalars(select(Medication).where(Medication.profile_id == current_profile_id(db)).order_by(Medication.id)).all())
 
 
 def get_medication(db: Session, medication_id: int) -> Medication | None:
-    return db.get(Medication, medication_id)
+    medication = db.get(Medication, medication_id)
+    # Another person's medication is treated as missing.
+    return medication if medication is not None and medication.profile_id == current_profile_id(db) else None
 
 
 def _schedule_json(schedule: MedicationSchedule | None) -> dict | None:
@@ -54,7 +57,7 @@ def sync_schedule_reminders(medication: Medication, schedule: MedicationSchedule
 
 
 def create_medication(db: Session, medication_in: MedicationCreate) -> Medication:
-    medication = Medication(**medication_in.model_dump(exclude={"schedule"}), schedule=_schedule_json(medication_in.schedule))
+    medication = Medication(**medication_in.model_dump(exclude={"schedule"}), profile_id=current_profile_id(db), schedule=_schedule_json(medication_in.schedule))
     db.add(medication)
     if medication_in.schedule is not None:
         sync_schedule_reminders(medication, medication_in.schedule)

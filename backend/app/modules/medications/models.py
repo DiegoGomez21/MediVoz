@@ -1,6 +1,6 @@
 from datetime import date, datetime, timezone
 
-from sqlalchemy import JSON, DateTime, Float, Integer, String
+from sqlalchemy import JSON, DateTime, Float, ForeignKey, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
@@ -14,6 +14,8 @@ class Medication(Base):
     __tablename__ = "medications"
 
     id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    # Person who takes it. Nullable only so old databases can receive the column; start-up fills it in.
+    profile_id = mapped_column(ForeignKey("profiles.id"), nullable=True, index=True)
     name: Mapped[str] = mapped_column(String(120), nullable=False, index=True)
     dose_label: Mapped[str] = mapped_column(String(120), nullable=False)
     # Float so half tablets can be discounted; SQLite keeps whole values as integers.

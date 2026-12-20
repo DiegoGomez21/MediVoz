@@ -14,6 +14,7 @@ from app.modules.catalog import service as catalog_service
 from app.modules.catalog.router import router as catalog_router
 from app.modules.health.router import router as health_router
 from app.modules.medications.router import router as medications_router
+from app.modules.profiles.router import ensure_first_profile, router as profiles_router
 from app.modules.reminders.router import router as reminders_router
 from app.modules.voice.router import router as voice_router
 
@@ -24,6 +25,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     database.ensure_schema_columns()
     with database.SessionLocal() as db:
         catalog_service.seed_if_empty(db)
+        ensure_first_profile(db)
     yield
 
 
@@ -63,6 +65,7 @@ def create_app() -> FastAPI:
 
     app.include_router(health_router)
     app.include_router(catalog_router)
+    app.include_router(profiles_router)
     app.include_router(medications_router)
     app.include_router(reminders_router)
     app.include_router(voice_router)

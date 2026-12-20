@@ -1,6 +1,7 @@
 import os
 from collections.abc import Generator
 
+from fastapi import Header
 from sqlalchemy import create_engine, event
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
@@ -45,6 +46,7 @@ def configure_database(database_url: str) -> None:
 # so existing databases receive them here when the API starts.
 ADDED_COLUMNS = {
     "medications": {
+        "profile_id": "INTEGER REFERENCES profiles(id)",
         "stock_quantity": "INTEGER NOT NULL DEFAULT 0",
         "critical_stock_quantity": "INTEGER NOT NULL DEFAULT 0",
         "catalog_cum": "VARCHAR(40)",
@@ -88,8 +90,10 @@ def ensure_schema_columns() -> None:
         connection.exec_driver_sql("UPDATE dose_logs SET scheduled_date = date(taken_at, 'localtime') WHERE scheduled_date IS NULL")
 
 
-def get_db() -> Generator[Session, None, None]:
+def get_db(x_profile_id: int | None = Header(default=None)) -> Generator[Session, None, None]:
     db = SessionLocal()
+    # The repositories read it through profiles.repository.current_profile_id.
+    db.info["profile_id"] = x_profile_id
     try:
         yield db
     finally:
