@@ -48,6 +48,8 @@ SILENT_MESSAGE = (
 )
 # Peak of a 16-bit sample. A real room never records below this; a blocked microphone records pure zeros.
 SILENT_PEAK = 30
+# A 32 kbps mp3 shorter than a quarter of a second holds no word.
+MIN_PHRASE_BYTES = 1000
 
 
 class TranscriptionUnavailable(Exception):
@@ -68,12 +70,25 @@ def is_enabled() -> bool:
     return bool(os.getenv("MEDIVOZ_STT_BASE_URL") and os.getenv("MEDIVOZ_STT_MODEL"))
 
 
-def _as_wav(audio_base64: str, audio_format: str) -> tuple[str, str]:
-    """16 kHz mono wav with an evened-out volume, which the provider always reads and a soft voice gains from.
+# Cuts the quiet before and after the phrase: the detector waits 2.5 s of silence before sending.
+TRIM = (
+    "silenceremove=start_periods=1:start_threshold=-50dB:start_silence=0.3,areverse,"
+    "silenceremove=start_periods=1:start_threshold=-50dB:start_silence=0.3,areverse"
+)
 
-    The provider refused the Android phone's m4a recordings. Without ffmpeg, or if the conversion fails, the
-    recording goes as it came. The audio passes through a temporary folder that is deleted right away (RNF-02):
-    an m4a with its index at the end cannot be read from a pipe.
+
+def _ffmpeg(ffmpeg: str, source: list[str], output: list[str], data: bytes | None = None) -> bytes:
+    command = [ffmpeg, "-loglevel", "error", *source, "-ac", "1", "-ar", "16000", *output, "pipe:1"]
+    return subprocess.run(command, input=data, capture_output=True, timeout=15, check=True).stdout
+
+
+def _prepare(audio_base64: str, audio_format: str) -> tuple[str, str] | None:
+    """A small mp3 of just the phrase, with an evened-out volume. None when nothing rises above the room noise.
+
+    The provider refused the Android phone's m4a recordings, and a trimmed 32 kbps mp3 came back in about
+    1.8 s against 3.1 s for the whole wav, with the same words (measured 2026-12-20). Without ffmpeg, or if
+    the conversion fails, the recording goes as it came. The audio passes through a temporary folder that is
+    deleted right away (RNF-02): an m4a with its index at the end cannot be read from a pipe.
     """
     ffmpeg = shutil.which("ffmpeg")
     if ffmpeg is None:
@@ -83,23 +98,24 @@ def _as_wav(audio_base64: str, audio_format: str) -> tuple[str, str]:
             source = os.path.join(folder, f"input.{audio_format}")
             with open(source, "wb") as file:
                 file.write(base64.b64decode(audio_base64, validate=True))
-            wav = subprocess.run(
-                [ffmpeg, "-loglevel", "error", "-i", source, "-ac", "1", "-ar", "16000", "-af", "dynaudnorm", "-f", "wav", "pipe:1"],
-                capture_output=True, timeout=15, check=True,
-            ).stdout
+            wav = _ffmpeg(ffmpeg, ["-i", source], ["-f", "wav"])
+        if _is_silent(wav):
+            raise SilentRecording()
+        mp3 = _ffmpeg(ffmpeg, ["-f", "wav", "-i", "pipe:0"], ["-af", f"{TRIM},dynaudnorm", "-b:a", "32k", "-f", "mp3"], wav)
     except (OSError, subprocess.SubprocessError, binascii.Error) as error:
         logger.warning("Audio conversion failed (format %s): %s", audio_format, type(error).__name__)
         return audio_base64, audio_format
-    if _is_silent(wav):
-        raise SilentRecording()
-    return base64.b64encode(wav).decode(), "wav"
+    return (base64.b64encode(mp3).decode(), "mp3") if len(mp3) > MIN_PHRASE_BYTES else None
 
 
 def transcribe(audio_base64: str, audio_format: str, medication_names: list[str] = (), today: date | None = None) -> str | None:
     """Returns the phrase, or None when the model heard nothing or failed. Raises if transcription is off."""
     if not is_enabled():
         raise TranscriptionUnavailable()
-    audio_base64, audio_format = _as_wav(audio_base64, audio_format)
+    prepared = _prepare(audio_base64, audio_format)
+    if prepared is None:
+        return None
+    audio_base64, audio_format = prepared
     if not take_daily_quota(_usage, int(os.getenv("MEDIVOZ_STT_DAILY_LIMIT", DEFAULT_DAILY_LIMIT)), today or date.today()):
         logger.warning("STT daily limit reached")
         return None

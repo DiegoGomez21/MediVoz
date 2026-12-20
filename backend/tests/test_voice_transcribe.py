@@ -51,23 +51,43 @@ def test_transcribes_the_recorded_phrase(client: TestClient, fake_stt):
 
 
 @pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="needs ffmpeg, as the Docker image has")
-def test_turns_a_phone_recording_into_wav_before_transcribing(client: TestClient, fake_stt, tmp_path):
-    # The provider refused every m4a the Android phone recorded; a 16 kHz wav it always reads.
-    calls, _ = fake_stt
-    recording = tmp_path / "phone.m4a"
-    subprocess.run(
-        ["ffmpeg", "-loglevel", "error", "-f", "lavfi", "-i", "sine=frequency=300:duration=1", "-c:a", "aac", "-b:a", "32k", "-ar", "16000", str(recording)],
-        check=True,
-    )
+def _recording(tmp_path, source: str) -> str:
+    path = tmp_path / "phone.m4a"
+    subprocess.run(["ffmpeg", "-loglevel", "error", "-f", "lavfi", "-i", source, "-c:a", "aac", "-b:a", "32k", "-ar", "16000", str(path)], check=True)
+    return base64.b64encode(path.read_bytes()).decode()
 
-    response = client.post("/voice/transcribe", json={"audio_base64": base64.b64encode(recording.read_bytes()).decode(), "format": "m4a"})
+
+def _seconds(mp3: bytes, tmp_path) -> float:
+    path = tmp_path / "sent.mp3"
+    path.write_bytes(mp3)
+    probe = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(path)], capture_output=True, text=True, check=True)
+    return float(probe.stdout)
+
+
+def test_sends_only_the_phrase_as_a_small_mp3(client: TestClient, fake_stt, tmp_path):
+    # The provider refused every m4a the Android phone recorded, and the quiet around the phrase only slows it.
+    calls, _ = fake_stt
+    quiet = "anoisesrc=c=pink:a=0.0005:r=16000"
+    audio = _recording(tmp_path, f"{quiet}:d=1[a];sine=frequency=300:duration=1[b];{quiet}:d=3[c];[a][b][c]concat=n=3:v=0:a=1")
+
+    response = client.post("/voice/transcribe", json={"audio_base64": audio, "format": "m4a"})
 
     assert response.status_code == 200
     sent = calls[0][1]["messages"][0]["content"][1]["input_audio"]
-    assert sent["format"] == "wav"
-    wav = base64.b64decode(sent["data"])
-    assert wav[:4] == b"RIFF"
-    assert int.from_bytes(wav[24:28], "little") == 16000
+    assert sent["format"] == "mp3"
+    assert 0.9 < _seconds(base64.b64decode(sent["data"]), tmp_path) < 2.2
+
+
+@pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="needs ffmpeg, as the Docker image has")
+def test_a_quiet_room_asks_to_repeat_without_calling_the_model(client: TestClient, fake_stt, tmp_path):
+    calls, _ = fake_stt
+    audio = _recording(tmp_path, "anoisesrc=c=pink:a=0.0015:r=16000:d=3")
+
+    response = client.post("/voice/transcribe", json={"audio_base64": audio, "format": "m4a"})
+
+    assert response.status_code == 503
+    assert response.json()["detail"] == "No te entendí. Inténtalo de nuevo, hablando cerca del teléfono."
+    assert calls == []
 
 
 @pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="needs ffmpeg, as the Docker image has")
