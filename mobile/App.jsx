@@ -8,6 +8,7 @@ import { ToastHost } from "./src/components/Toast";
 import { HomeScreen } from "./src/features/home/HomeScreen";
 import { InventoryScreen } from "./src/features/inventory/InventoryScreen";
 import { MedicationsScreen } from "./src/features/medications/MedicationsScreen";
+import { onAlarmCall } from "./src/features/notifications/alarmCall";
 import { startDoseNotifications } from "./src/features/notifications/doseNotifications";
 import { RemindersScreen } from "./src/features/reminders/RemindersScreen";
 import { SettingsScreen } from "./src/features/settings/SettingsScreen";
@@ -85,6 +86,11 @@ function AppContent() {
   }, [activeSection]);
 
   useEffect(() => startDoseNotifications(), []);
+  // La alarma de una toma abre la pantalla de voz y arranca la llamada con el anuncio.
+  useEffect(() => onAlarmCall((alarm) => {
+    setVoiceStartRequested(alarm);
+    setActiveSection("voice");
+  }), []);
 
   const screenActions = useMemo(() => ({ openSettings }), [openSettings]);
   // Con el teclado abierto la barra se oculta: en Android quedaría flotando sobre el teclado y tapando el formulario.

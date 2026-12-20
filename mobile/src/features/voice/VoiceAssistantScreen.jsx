@@ -108,7 +108,7 @@ function Bubble({ message, children }) {
   );
 }
 
-// `startRequest` lo pide el botón central "Hablar": se atiende una sola vez y se avisa con `onStartHandled`.
+// `startRequest` lo pide el botón central "Hablar" (true) o una alarma ({ text }): se atiende una sola vez y se avisa con `onStartHandled`.
 export function VoiceAssistantScreen({ startRequest = false, onStartHandled }) {
   const viewModel = useVoiceAssistantViewModel();
   const theme = useTheme();
@@ -121,7 +121,7 @@ export function VoiceAssistantScreen({ startRequest = false, onStartHandled }) {
   useEffect(() => {
     if (startRequest) {
       onStartHandled?.();
-      startConversation();
+      startConversation(startRequest === true ? undefined : startRequest);
     }
   }, [onStartHandled, startConversation, startRequest]);
 

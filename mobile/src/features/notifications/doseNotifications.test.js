@@ -3,11 +3,13 @@ import * as Notifications from "expo-notifications";
 import { postJson } from "../../api/client";
 import { updateSetting } from "../../settings/settingsStore";
 import { speak } from "../voice/voiceService";
+import { onAlarmCall } from "./alarmCall";
 import {
   ACTION_SNOOZE,
   ACTION_TAKE,
   announceDose,
   handleDoseResponse,
+  openDose,
   planDoseNotifications,
   syncDoseNotifications
 } from "./doseNotifications";
@@ -190,10 +192,35 @@ describe("spoken dose alerts", () => {
     expect(speak).not.toHaveBeenCalled();
   });
 
-  it("reads the alert when the person opens it by tapping", async () => {
+  it("opens the call with the dose when the alarm arrives or the person taps it", async () => {
+    const calls = [];
+    const stop = onAlarmCall((alarm) => calls.push(alarm));
     speak.mockClear();
 
+    openDose(content);
     await handleDoseResponse({ actionIdentifier: Notifications.DEFAULT_ACTION_IDENTIFIER, notification: { request: { content } } }, NOW);
+    stop();
+
+    const alarm = { reminderId: 4, text: "Hora de tu Losartán. Toma 1 tableta. ¿Ya la tomaste?" };
+    expect(calls).toEqual([alarm, alarm]);
+    expect(speak).not.toHaveBeenCalled();
+  });
+
+  it("keeps an alarm that arrives before the screen is ready", () => {
+    openDose(content);
+    const calls = [];
+    onAlarmCall((alarm) => calls.push(alarm))();
+
+    expect(calls).toHaveLength(1);
+  });
+
+  it("only reads the alert when talking after the alarm is turned off", async () => {
+    speak.mockClear();
+    updateSetting("alarmCallEnabled", false);
+
+    await handleDoseResponse({ actionIdentifier: Notifications.DEFAULT_ACTION_IDENTIFIER, notification: { request: { content } } }, NOW);
+
+    updateSetting("alarmCallEnabled", true);
 
     expect(speak).toHaveBeenCalledWith("Hora de tu Losartán. Toma 1 tableta.");
     expect(postJson).not.toHaveBeenCalledWith("/reminders/4/taken");

@@ -7,12 +7,13 @@ import { isPressable } from "../../testUtils";
 
 import { requestRecordingPermissionsAsync } from "expo-audio";
 
-import { runVoiceChat, runVoiceCommand, speak, stopSpeaking, transcribeRecording } from "./voiceService";
+import { playAlarm, runVoiceChat, runVoiceCommand, speak, stopSpeaking, transcribeRecording } from "./voiceService";
 import { VoiceAssistantScreen } from "./VoiceAssistantScreen";
 import { audioLevelOf } from "./useVoiceAssistantViewModel";
 import { SILENCE_END_MS } from "./speechDetector";
 
 jest.mock("./voiceService", () => ({
+  playAlarm: jest.fn(() => Promise.resolve()),
   runVoiceChat: jest.fn(),
   runVoiceCommand: jest.fn(),
   speak: jest.fn(),
@@ -519,6 +520,25 @@ describe("VoiceAssistantScreen", () => {
       expect(onStartHandled).toHaveBeenCalled();
       expect(mockRecorder.record).toHaveBeenCalledTimes(1);
       expect(findButton(screen, "Terminar la conversación")).toBeTruthy();
+    });
+
+    it("after an alarm it sounds, says the dose and only then opens the microphone", async () => {
+      const alarm = { reminderId: 4, text: "Hora de tu Losartán. Toma 1 tableta. ¿Ya la tomaste?" };
+      let screen;
+      await act(async () => {
+        screen = create(<VoiceAssistantScreen startRequest={alarm} />);
+      });
+
+      expect(playAlarm).toHaveBeenCalledTimes(1);
+      expect(speak).toHaveBeenCalledWith(alarm.text, expect.objectContaining({ onDone: expect.any(Function) }));
+      expect(visibleText(screen)).toContain(alarm.text);
+      expect(mockRecorder.record).not.toHaveBeenCalled();
+
+      await act(async () => {
+        speak.mock.calls[speak.mock.calls.length - 1][1].onDone();
+      });
+
+      expect(mockRecorder.record).toHaveBeenCalledTimes(1);
     });
   });
 });

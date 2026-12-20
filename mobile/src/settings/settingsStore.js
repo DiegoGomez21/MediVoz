@@ -22,6 +22,13 @@ export const SPEECH_RATES = [
   { value: "rapida", label: "Rápida", rate: 1.05 }
 ];
 
+// Cuánto espera el micrófono abierto después de una alarma antes de colgar.
+export const ALARM_WAITS = [
+  { value: 15, label: "15 s" },
+  { value: 30, label: "30 s" },
+  { value: 60, label: "1 min" }
+];
+
 export const DEFAULT_SETTINGS = Object.freeze({
   textSize: "normal",
   highContrast: false,
@@ -31,7 +38,9 @@ export const DEFAULT_SETTINGS = Object.freeze({
   speechRate: "normal",
   // Off by default: the conversation only goes to the AI provider with explicit consent.
   // On by default so voice works when the app opens; Ajustes explains it and turns it off.
-  aiEnabled: true
+  aiEnabled: true,
+  alarmCallEnabled: true,
+  alarmWaitSeconds: 30
 });
 
 const ALLOWED_VALUES = {
@@ -41,7 +50,9 @@ const ALLOWED_VALUES = {
   hapticsEnabled: [true, false],
   speechEnabled: [true, false],
   speechRate: SPEECH_RATES.map((option) => option.value),
-  aiEnabled: [true, false]
+  aiEnabled: [true, false],
+  alarmCallEnabled: [true, false],
+  alarmWaitSeconds: ALARM_WAITS.map((option) => option.value)
 };
 
 let settings = DEFAULT_SETTINGS;

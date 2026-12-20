@@ -6,16 +6,18 @@ import { SegmentedControl, SwitchRow } from "../../components/Controls";
 import { Disclosure, Notice, Screen } from "../../components/Screen";
 import { notifySuccess } from "../../feedback/haptics";
 import { showToast } from "../../feedback/toastStore";
-import { PERFORMANCE_PROFILES, resetSettings, SPEECH_RATES, TEXT_SIZES, updateSetting, useSettings } from "../../settings/settingsStore";
+import { ALARM_WAITS, PERFORMANCE_PROFILES, resetSettings, SPEECH_RATES, TEXT_SIZES, updateSetting, useSettings } from "../../settings/settingsStore";
 import { makeStyles, useTheme } from "../../theme";
 import { formatCount, formatLongDate } from "../../utils/format";
 import { useCatalogStatusViewModel } from "../catalog/useCatalogStatusViewModel";
 import { useHealthViewModel } from "../health/useHealthViewModel";
+import { requestAlarmCall } from "../notifications/alarmCall";
 import { speak } from "../voice/voiceService";
 import { MicrophoneTest } from "./MicrophoneTest";
 
 const APP_VERSION = "0.1.0";
 const VOICE_SAMPLE = "Hola, soy MediVoz. Así sonarán mis respuestas.";
+const ALARM_SAMPLE = { text: "Esta es una prueba de la alarma. Hora de tu medicamento. ¿Ya lo tomaste?" };
 
 function catalogSummary(status) {
   if (!status || status.total === 0) {
@@ -35,6 +37,7 @@ export function SettingsScreen({ onBack }) {
   const catalog = useCatalogStatusViewModel();
   const health = useHealthViewModel();
   const profile = PERFORMANCE_PROFILES.find((option) => option.value === settings.performance);
+  const alarmWait = ALARM_WAITS.find((option) => option.value === settings.alarmWaitSeconds);
   const textSize = TEXT_SIZES.find((option) => option.value === settings.textSize);
   const connectionText = health.isChecking ? "Verificando la conexión..." : health.isConnected ? "Conectado al servidor de MediVoz" : "Sin conexión con el servidor";
 
@@ -73,6 +76,21 @@ export function SettingsScreen({ onBack }) {
             onValueChange={(value) => updateSetting("aiEnabled", value)}
             value={settings.aiEnabled}
           />
+        </Disclosure>
+
+        <Disclosure icon="alarm-outline" summary={settings.alarmCallEnabled ? `Abre el micrófono · espera ${alarmWait?.label}` : "Solo avisa"} title="Alarmas">
+          <SwitchRow
+            description="Suena la alarma, MediVoz dice la toma y abre el micrófono para que respondas «ya me la tomé»."
+            label="Hablar después de la alarma"
+            onValueChange={(value) => updateSetting("alarmCallEnabled", value)}
+            value={settings.alarmCallEnabled}
+          />
+          <View style={styles.group}>
+            <Text style={styles.label}>Tiempo de espera del micrófono</Text>
+            <SegmentedControl accessibilityLabel="Tiempo de espera del micrófono" onChange={(value) => updateSetting("alarmWaitSeconds", value)} options={ALARM_WAITS} value={settings.alarmWaitSeconds} />
+            <Text style={styles.helper}>Si nadie responde en ese tiempo, la llamada se cierra sola.</Text>
+          </View>
+          <Button accessibilityLabel="Probar la alarma" icon="notifications-outline" onPress={() => requestAlarmCall(ALARM_SAMPLE)} title="Probar la alarma" variant="secondary" />
         </Disclosure>
 
         <Disclosure icon="text-outline" summary={`Texto ${textSize?.label.toLowerCase()} · ${profile?.label}`} title="Pantalla">

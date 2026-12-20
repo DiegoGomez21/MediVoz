@@ -1,3 +1,4 @@
+import { createAudioPlayer } from "expo-audio";
 import { File } from "expo-file-system";
 import * as Speech from "expo-speech";
 
@@ -61,6 +62,23 @@ export async function speak(text, { onDone } = {}) {
     }
   };
   Speech.speak(text, { ...voice, rate: speechRateOf(getSettings()), onDone: done, onStopped: done, onError: done });
+}
+
+// Tres pares de pitidos (2,4 s) y un silencio antes de que MediVoz hable.
+export const ALARM_MS = 2400;
+export const ALARM_PAUSE_MS = 700;
+
+/** Suena la alarma de una toma; termina después del silencio. Si el sonido falla, la llamada sigue. */
+export async function playAlarm() {
+  let player = null;
+  try {
+    player = createAudioPlayer(require("../../../assets/alarm.mp3"));
+    player.play();
+  } catch (error) {
+    console.warn("MediVoz: could not play the alarm sound", error);
+  }
+  await new Promise((resolve) => setTimeout(resolve, ALARM_MS + ALARM_PAUSE_MS));
+  player?.remove();
 }
 
 export function stopSpeaking() {

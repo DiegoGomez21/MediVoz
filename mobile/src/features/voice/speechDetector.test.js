@@ -51,6 +51,12 @@ describe("createSpeechDetector", () => {
     expect(feed(detector, NO_SPEECH_MS - 100, NO_SPEECH_MS + 200, -70)).toBe("no_speech");
   });
 
+  it("waits longer for the first word after an alarm", () => {
+    const detector = createSpeechDetector({ noSpeechMs: 30000 });
+    expect(feed(detector, 0, NO_SPEECH_MS + 200, -70)).toBe("waiting");
+    expect(feed(detector, NO_SPEECH_MS + 200, 30200, -70)).toBe("no_speech");
+  });
+
   it("caps an utterance at the maximum length", () => {
     const detector = createSpeechDetector();
     feed(detector, 0, 500, -60);

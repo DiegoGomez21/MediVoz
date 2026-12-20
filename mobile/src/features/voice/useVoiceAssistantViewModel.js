@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioRecorder, useAudioRecorderState } from "expo-audio";
 
-import { updateSetting, useSettings } from "../../settings/settingsStore";
-import { createSpeechDetector } from "./speechDetector";
-import { runVoiceChat, runVoiceCommand, speak, stopSpeaking, transcribeRecording } from "./voiceService";
+import { getSettings, updateSetting, useSettings } from "../../settings/settingsStore";
+import { createSpeechDetector, NO_SPEECH_MS } from "./speechDetector";
+import { playAlarm, runVoiceChat, runVoiceCommand, speak, stopSpeaking, transcribeRecording } from "./voiceService";
 
 export const SUGGESTED_COMMANDS = [
   "¿Qué medicamento sigue?",
@@ -68,6 +68,8 @@ export function useVoiceAssistantViewModel() {
   const detector = useRef(null);
   const startedAt = useRef(0);
   const watchdog = useRef(null);
+  // Tras una alarma, la primera escucha espera más a que la persona llegue al teléfono.
+  const noSpeechMs = useRef(NO_SPEECH_MS);
   const recorderStateRef = useRef(recorderState);
   recorderStateRef.current = recorderState;
 
@@ -141,7 +143,8 @@ export function useVoiceAssistantViewModel() {
       await recorder.stop();
       return;
     }
-    detector.current = createSpeechDetector();
+    detector.current = createSpeechDetector({ noSpeechMs: noSpeechMs.current });
+    noSpeechMs.current = NO_SPEECH_MS;
     startedAt.current = Date.now();
     listeningRef.current = true;
     setIsListening(true);
@@ -219,15 +222,27 @@ export function useVoiceAssistantViewModel() {
     }
   }, [addMessage, aiEnabled, continueCall, endConversation, isSpeechEnabled, pending, updateMessage]);
 
-  const startConversation = useCallback(async () => {
+  // Con `alarm` (una toma pendiente) suena la alarma, hay un silencio, MediVoz dice la toma y abre el micrófono.
+  const startConversation = useCallback(async (alarm) => {
     if (callActive.current) {
       return;
     }
     callActive.current = true;
     callId.current += 1;
+    const id = callId.current;
     setInCall(true);
-    await listen(callId.current);
-  }, [listen]);
+    if (!alarm?.text) {
+      await listen(id);
+      return;
+    }
+    noSpeechMs.current = getSettings().alarmWaitSeconds * 1000;
+    addMessage({ role: "assistant", text: alarm.text, success: true });
+    setIsSpeaking(true);
+    await playAlarm();
+    if (id === callId.current) {
+      continueCall(alarm.text, false, id);
+    }
+  }, [addMessage, continueCall, listen]);
 
   // Cierra la grabación, la transcribe y la manda; también es el botón "Enviar ya".
   const stopListening = useCallback(async () => {

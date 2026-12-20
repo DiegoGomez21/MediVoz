@@ -21,8 +21,9 @@ function median(values) {
   return sorted[Math.floor(sorted.length / 2)];
 }
 
+// `noSpeechMs`: tras una alarma la persona tarda en llegar al teléfono y se espera más.
 // `update(metering, elapsedMs)` devuelve: waiting | speaking | ended | no_speech | max_reached.
-export function createSpeechDetector() {
+export function createSpeechDetector({ noSpeechMs = NO_SPEECH_MS } = {}) {
   const calibration = [];
   let threshold = null;
   let lastSpeechAt = null;
@@ -60,7 +61,7 @@ export function createSpeechDetector() {
     },
     state(elapsedMs) {
       if (lastSpeechAt === null) {
-        return elapsedMs >= NO_SPEECH_MS ? "no_speech" : "waiting";
+        return elapsedMs >= noSpeechMs ? "no_speech" : "waiting";
       }
       return elapsedMs - lastSpeechAt >= SILENCE_END_MS ? "ended" : "speaking";
     }

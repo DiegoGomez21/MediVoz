@@ -5,6 +5,7 @@ import { onDataChanged } from "../../api/client";
 import { getSettings } from "../../settings/settingsStore";
 import { formatUnits } from "../../utils/format";
 import { speak } from "../voice/voiceService";
+import { requestAlarmCall } from "./alarmCall";
 import { getReminders, getTodayReminders, markReminderSnoozed, markReminderTaken } from "../reminders/remindersService";
 
 export const CHANNEL_ID = "doses";
@@ -136,13 +137,26 @@ export function announceDose(content) {
   }
 }
 
+/**
+ * A dose alert opens the call: the alarm sounds, MediVoz says the dose and the microphone opens
+ * so the person can answer "ya me la tomé". With that setting off it only reads the alert aloud.
+ */
+export function openDose(content) {
+  if (!content.data?.reminderId) return;
+  if (getSettings().alarmCallEnabled) {
+    requestAlarmCall({ reminderId: content.data.reminderId, text: `${content.title}. ${content.body} ¿Ya la tomaste?` });
+  } else {
+    announceDose(content);
+  }
+}
+
 /** Handles a tap on a dose alert and its "Ya la tomé" and "Posponer" buttons. */
 export async function handleDoseResponse(response, now = new Date()) {
   const { content } = response.notification.request;
   const reminderId = content.data?.reminderId;
   if (!reminderId) return;
   if (response.actionIdentifier === Notifications.DEFAULT_ACTION_IDENTIFIER) {
-    announceDose(content);
+    openDose(content);
   } else if (response.actionIdentifier === ACTION_TAKE) {
     await markReminderTaken(reminderId);
   } else if (response.actionIdentifier === ACTION_SNOOZE) {
@@ -160,10 +174,11 @@ export async function handleDoseResponse(response, now = new Date()) {
 export function startDoseNotifications() {
   if (!isSupported()) return () => {};
   Notifications.setNotificationHandler({
-    handleNotification: async () => ({
+    handleNotification: async (notification) => ({
       shouldShowBanner: true,
       shouldShowList: true,
-      shouldPlaySound: true,
+      // With the app open the call plays its own alarm; two sounds at once would cover the voice.
+      shouldPlaySound: !(getSettings().alarmCallEnabled && notification.request.content.data?.reminderId),
       shouldSetBadge: false
     })
   });
@@ -178,7 +193,7 @@ export function startDoseNotifications() {
   const responses = Notifications.addNotificationResponseReceivedListener((response) => {
     handleDoseResponse(response).catch(() => {});
   });
-  const arrivals = Notifications.addNotificationReceivedListener((notification) => announceDose(notification.request.content));
+  const arrivals = Notifications.addNotificationReceivedListener((notification) => openDose(notification.request.content));
   const stopListeningData = onDataChanged(resync);
   // Coming back to the app refills the week ahead.
   const appState = AppState.addEventListener("change", (state) => state === "active" && resync());

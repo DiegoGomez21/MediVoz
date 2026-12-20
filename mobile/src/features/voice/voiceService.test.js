@@ -2,7 +2,12 @@
 import * as Speech from "expo-speech";
 
 import { updateSetting } from "../../settings/settingsStore";
-import { encodeWav, runVoiceChat, runVoiceCommand, speak, stopSpeaking, transcribeRecording } from "./voiceService";
+import { ALARM_MS, ALARM_PAUSE_MS, encodeWav, playAlarm, runVoiceChat, runVoiceCommand, speak, stopSpeaking, transcribeRecording } from "./voiceService";
+
+jest.mock("expo-audio", () => {
+  const player = { play: jest.fn(), remove: jest.fn() };
+  return { createAudioPlayer: () => player };
+});
 
 jest.mock("expo-speech", () => ({ speak: jest.fn(), stop: jest.fn(), getAvailableVoicesAsync: jest.fn() }));
 
@@ -203,6 +208,25 @@ describe("voiceService", () => {
     expect(Buffer.from(body.audio_base64, "base64").length).toBe(44 + 8000);
     delete global.AudioContext;
     delete global.OfflineAudioContext;
+  });
+
+  it("plays the alarm and comes back only after the silence that follows it", async () => {
+    jest.useFakeTimers();
+    const mockPlayer = require("expo-audio").createAudioPlayer();
+    let finished = false;
+    const playing = playAlarm().then(() => {
+      finished = true;
+    });
+
+    await jest.advanceTimersByTimeAsync(ALARM_MS + ALARM_PAUSE_MS - 50);
+    expect(mockPlayer.play).toHaveBeenCalledTimes(1);
+    expect(finished).toBe(false);
+
+    await jest.advanceTimersByTimeAsync(100);
+    await playing;
+    expect(finished).toBe(true);
+    expect(mockPlayer.remove).toHaveBeenCalledTimes(1);
+    jest.useRealTimers();
   });
 
   it("writes a valid 16-bit mono wav header and clamps the samples", () => {
