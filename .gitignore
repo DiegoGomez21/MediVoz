@@ -32,3 +32,6 @@ ios/
 
 # One-line settings export (holds keys)
 medivoz-config.json
+
+# Built installer
+instalador/
