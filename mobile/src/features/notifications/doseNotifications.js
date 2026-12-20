@@ -2,6 +2,7 @@ import { AppState, Platform } from "react-native";
 import * as Notifications from "expo-notifications";
 
 import { onDataChanged } from "../../api/client";
+import { getProfile, otherPersonOf, subscribeProfile } from "../../profile/profileStore";
 import { getSettings } from "../../settings/settingsStore";
 import { formatUnits } from "../../utils/format";
 import { speak } from "../voice/voiceService";
@@ -40,9 +41,15 @@ export function isScheduledOn(reminder, day) {
   return reminder.days_of_week.includes(isoWeekday);
 }
 
-function doseBody(reminder) {
+function doseBody(reminder, other) {
   const amount = formatUnits(reminder.dose_quantity);
-  return reminder.instructions ? `Toma ${amount}. ${reminder.instructions}` : `Toma ${amount}.`;
+  const dose = other ? `Le toca ${amount}.` : `Toma ${amount}.`;
+  return reminder.instructions ? `${dose} ${reminder.instructions}` : dose;
+}
+
+// La llamada pregunta "¿ya la tomaste?": solo tiene sentido en el celular de quien toma el medicamento.
+function callsOnAlarm() {
+  return getSettings().alarmCallEnabled && !otherPersonOf(getProfile());
 }
 
 /**
@@ -51,6 +58,7 @@ function doseBody(reminder) {
  */
 export function planDoseNotifications(reminders, handledToday, now = new Date(), days = DAYS_AHEAD) {
   const today = startOfDay(now);
+  const other = otherPersonOf(getProfile());
   const plan = [];
   for (let offset = 0; offset < days; offset += 1) {
     const day = new Date(today.getFullYear(), today.getMonth(), today.getDate() + offset);
@@ -63,8 +71,8 @@ export function planDoseNotifications(reminders, handledToday, now = new Date(),
       plan.push({
         date,
         reminderId: reminder.id,
-        title: `Hora de tu ${reminder.medication.name}`,
-        body: doseBody(reminder)
+        title: other ? `Hora del ${reminder.medication.name} de ${other}` : `Hora de tu ${reminder.medication.name}`,
+        body: doseBody(reminder, other)
       });
     });
   }
@@ -116,7 +124,13 @@ function schedule(item, date, snoozed = false) {
  * their dose is recorded. Returns how many were scheduled.
  */
 export async function syncDoseNotifications(now = new Date()) {
-  if (!isSupported() || !(await ensureSetup())) return 0;
+  if (!isSupported()) return 0;
+  // El familiar solo consulta: su celular no suena con las tomas de otra persona.
+  if (getProfile().role === "family") {
+    await Notifications.cancelAllScheduledNotificationsAsync();
+    return 0;
+  }
+  if (!(await ensureSetup())) return 0;
   const [reminders, today] = await Promise.all([getReminders(), getTodayReminders()]);
   const handledToday = new Set(today.filter((item) => item.today_status !== "pending").map((item) => item.id));
   const plan = planDoseNotifications(reminders, handledToday, now);
@@ -143,7 +157,7 @@ export function announceDose(content) {
  */
 export function openDose(content) {
   if (!content.data?.reminderId) return;
-  if (getSettings().alarmCallEnabled) {
+  if (callsOnAlarm()) {
     requestAlarmCall({ reminderId: content.data.reminderId, text: `${content.title}. ${content.body} ¿Ya la tomaste?` });
   } else {
     announceDose(content);
@@ -178,7 +192,7 @@ export function startDoseNotifications() {
       shouldShowBanner: true,
       shouldShowList: true,
       // With the app open the call plays its own alarm; two sounds at once would cover the voice.
-      shouldPlaySound: !(getSettings().alarmCallEnabled && notification.request.content.data?.reminderId),
+      shouldPlaySound: !(callsOnAlarm() && notification.request.content.data?.reminderId),
       shouldSetBadge: false
     })
   });
@@ -195,6 +209,8 @@ export function startDoseNotifications() {
   });
   const arrivals = Notifications.addNotificationReceivedListener((notification) => openDose(notification.request.content));
   const stopListeningData = onDataChanged(resync);
+  // Otra persona elegida: sus alarmas reemplazan a las anteriores.
+  const stopListeningProfile = subscribeProfile(resync);
   // Coming back to the app refills the week ahead.
   const appState = AppState.addEventListener("change", (state) => state === "active" && resync());
   syncDoseNotifications().catch(() => {});
@@ -204,6 +220,7 @@ export function startDoseNotifications() {
     responses.remove();
     arrivals.remove();
     stopListeningData();
+    stopListeningProfile();
     appState.remove();
   };
 }

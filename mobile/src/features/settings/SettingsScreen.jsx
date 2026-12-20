@@ -6,6 +6,7 @@ import { SegmentedControl, SwitchRow } from "../../components/Controls";
 import { Disclosure, Notice, Screen } from "../../components/Screen";
 import { notifySuccess } from "../../feedback/haptics";
 import { showToast } from "../../feedback/toastStore";
+import { ROLES, useProfile } from "../../profile/profileStore";
 import { ALARM_WAITS, PERFORMANCE_PROFILES, resetSettings, SPEECH_RATES, TEXT_SIZES, updateSetting, useSettings } from "../../settings/settingsStore";
 import { makeStyles, useTheme } from "../../theme";
 import { formatCount, formatLongDate } from "../../utils/format";
@@ -30,8 +31,10 @@ function catalogSummary(status) {
   return `${count} Actualizado desde la fuente oficial${status.updated_at ? ` el ${formatLongDate(status.updated_at)}` : ""}.`;
 }
 
-export function SettingsScreen({ onBack }) {
+export function SettingsScreen({ onBack, onChangeProfile }) {
   const settings = useSettings();
+  const person = useProfile();
+  const role = ROLES.find((option) => option.value === person.role);
   const theme = useTheme();
   const styles = useStyles();
   const catalog = useCatalogStatusViewModel();
@@ -57,6 +60,12 @@ export function SettingsScreen({ onBack }) {
   return (
     <Screen description="Adapta MediVoz a tu vista, tu oído y tu celular." hideSettings onBack={onBack} title="Ajustes">
       <View style={styles.list}>
+        {role ? (
+          <View style={styles.group}>
+            <Text style={styles.label}>{person.role === "patient" ? `${role.label}: ${person.name}` : `${role.label} de ${person.name}`}</Text>
+            <Button accessibilityLabel="Cambiar quién usa MediVoz" icon="people-outline" onPress={onChangeProfile} title="Cambiar quién usa MediVoz" variant="secondary" />
+          </View>
+        ) : null}
         <Disclosure defaultOpen icon="mic-outline" title="Voz y micrófono">
           <MicrophoneTest />
           <SwitchRow

@@ -1,3 +1,5 @@
+import { forgetProfile, getProfile } from "../profile/profileStore";
+
 const DEFAULT_API_URL = "http://10.0.2.2:8000";
 
 export const API_URL = process.env.EXPO_PUBLIC_API_URL ?? DEFAULT_API_URL;
@@ -25,6 +27,12 @@ async function errorFromResponse(response) {
     }
   }
   if (response.status === 404) {
+    // La persona elegida ya no existe en este servidor: se vuelve a preguntar quién usa MediVoz.
+    const body = await response.json().catch(() => null);
+    if (body?.detail === "Profile not found") {
+      forgetProfile();
+      return new ApiError("Elige de nuevo quién usa MediVoz.", 404);
+    }
     return new ApiError("Ese registro ya no existe. Actualiza la pantalla.", 404);
   }
   if (response.status === 400) {
@@ -41,17 +49,24 @@ export function onDataChanged(listener) {
   return () => dataListeners.delete(listener);
 }
 
-/** A public server (MEDIVOZ_API_TOKEN) needs the token baked into the build as EXPO_PUBLIC_API_TOKEN. */
-function withToken(options) {
+/**
+ * A public server (MEDIVOZ_API_TOKEN) needs the token baked into the build as EXPO_PUBLIC_API_TOKEN.
+ * X-Profile-Id names the person whose medication the request reads or changes.
+ */
+function withHeaders(options) {
   const token = process.env.EXPO_PUBLIC_API_TOKEN;
-  if (!token) {
+  const { profileId } = getProfile();
+  if (!token && !profileId) {
     return options;
   }
-  return { ...options, headers: { ...options?.headers, Authorization: `Bearer ${token}` } };
+  const headers = { ...options?.headers };
+  if (token) headers.Authorization = `Bearer ${token}`;
+  if (profileId) headers["X-Profile-Id"] = String(profileId);
+  return { ...options, headers };
 }
 
 async function request(path, plainOptions) {
-  const options = withToken(plainOptions);
+  const options = withHeaders(plainOptions);
   let response;
   try {
     response = options ? await fetch(`${API_URL}${path}`, options) : await fetch(`${API_URL}${path}`);

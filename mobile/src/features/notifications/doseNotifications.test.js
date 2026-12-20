@@ -1,6 +1,7 @@
 import * as Notifications from "expo-notifications";
 
 import { postJson } from "../../api/client";
+import { forgetProfile, setProfile } from "../../profile/profileStore";
 import { updateSetting } from "../../settings/settingsStore";
 import { speak } from "../voice/voiceService";
 import { onAlarmCall } from "./alarmCall";
@@ -28,6 +29,7 @@ jest.mock("expo-notifications", () => ({
   requestPermissionsAsync: jest.fn(() => Promise.resolve({ granted: true })),
   getAllScheduledNotificationsAsync: jest.fn(() => Promise.resolve([])),
   cancelScheduledNotificationAsync: jest.fn(() => Promise.resolve()),
+  cancelAllScheduledNotificationsAsync: jest.fn(() => Promise.resolve()),
   scheduleNotificationAsync: jest.fn(() => Promise.resolve("id"))
 }));
 
@@ -58,7 +60,10 @@ function reminder(overrides) {
   };
 }
 
-beforeEach(() => jest.clearAllMocks());
+beforeEach(() => {
+  jest.clearAllMocks();
+  forgetProfile();
+});
 
 test("plans one alert per dose for the next days, skipping times already past", () => {
   const plan = planDoseNotifications([reminder({ time_of_day: "08:00" }), reminder({ id: 2, time_of_day: "20:00" })], new Set(), NOW, 2);
@@ -224,5 +229,32 @@ describe("spoken dose alerts", () => {
 
     expect(speak).toHaveBeenCalledWith("Hora de tu Losartán. Toma 1 tableta.");
     expect(postJson).not.toHaveBeenCalledWith("/reminders/4/taken");
+  });
+});
+
+describe("alerts for someone else's medication", () => {
+  const content = { title: "Hora del Losartán de María", body: "Le toca 1 tableta.", data: { reminderId: 4 } };
+
+  it("names the person in a caregiver's alerts and only reads them aloud", () => {
+    setProfile("caregiver", { id: 2, name: "María" });
+    const calls = [];
+    const stop = onAlarmCall((alarm) => calls.push(alarm));
+
+    const plan = planDoseNotifications([reminder({ time_of_day: "21:00" })], new Set(), NOW, 1);
+    openDose(content);
+    stop();
+
+    expect(plan[0]).toMatchObject({ title: "Hora del Losartán de María", body: "Le toca 1 unidad." });
+    expect(calls).toEqual([]);
+    expect(speak).toHaveBeenCalledWith("Hora del Losartán de María. Le toca 1 tableta.");
+  });
+
+  it("schedules nothing on a family member's phone", async () => {
+    setProfile("family", { id: 2, name: "María" });
+
+    expect(await syncDoseNotifications(NOW)).toBe(0);
+
+    expect(Notifications.cancelAllScheduledNotificationsAsync).toHaveBeenCalled();
+    expect(Notifications.scheduleNotificationAsync).not.toHaveBeenCalled();
   });
 });

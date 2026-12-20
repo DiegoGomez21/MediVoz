@@ -1,6 +1,7 @@
 import React from "react";
 import { act, create } from "react-test-renderer";
 
+import { forgetProfile, setProfile } from "../../profile/profileStore";
 import { findButton, press, visibleText } from "../../testUtils";
 
 import { getMedications } from "../medications/medicationsService";
@@ -33,6 +34,7 @@ async function render(onNavigate = jest.fn()) {
 describe("HomeScreen", () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    forgetProfile();
     getMedications.mockResolvedValue([medication]);
     getTodayReminders.mockResolvedValue([morning, night]);
     getReminders.mockResolvedValue([morning, night]);
@@ -96,7 +98,7 @@ describe("HomeScreen", () => {
     const onNavigate = jest.fn();
     const screen = await render(onNavigate);
 
-    await press(screen, "Revisar inventario: 1 con stock bajo");
+    await press(screen, "1 por agotarse. Ver lo que queda");
 
     expect(visibleText(screen)).toContain("1 medicamento por agotarse");
     expect(onNavigate).toHaveBeenCalledWith("inventory");
@@ -119,5 +121,27 @@ describe("HomeScreen", () => {
     const screen = await render();
 
     expect(findButton(screen, "Agregar un medicamento")).toBeUndefined();
+  });
+
+  it("lets a family member follow the day without changing anything", async () => {
+    setProfile("family", { id: 2, name: "María" });
+    const onNavigate = jest.fn();
+    const screen = await render(onNavigate);
+
+    expect(visibleText(screen)).toContain("A María le quedan 2 tomas hoy");
+    expect(findButton(screen, "Confirmar toma de Metformina a las 08:00")).toBeUndefined();
+    expect(screen.root.findAll((node) => node.props.accessibilityLabel?.endsWith("Abrir medicamentos"))).toHaveLength(0);
+    await press(screen, "Cambiar de persona");
+    expect(onNavigate).toHaveBeenCalledWith("people");
+  });
+
+  it("lets a caregiver confirm the dose of the person in their care", async () => {
+    setProfile("caregiver", { id: 2, name: "María" });
+    markReminderTaken.mockResolvedValue({});
+    const screen = await render();
+
+    await press(screen, "Confirmar toma de Metformina a las 08:00");
+
+    expect(markReminderTaken).toHaveBeenCalledWith(2);
   });
 });

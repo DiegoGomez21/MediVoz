@@ -34,7 +34,7 @@ export function NextDose({ reminder, isBusy, onTaken }) {
         </View>
       </View>
       {reminder.instructions ? <Text style={styles.nextDetails}>{reminder.instructions}</Text> : null}
-      <Button
+      {onTaken ? <Button
         accessibilityLabel={`Confirmar toma de ${medicationName} a las ${reminder.time_of_day}`}
         disabled={isBusy}
         icon="checkmark"
@@ -42,7 +42,7 @@ export function NextDose({ reminder, isBusy, onTaken }) {
         size="lg"
         title={isBusy ? "Confirmando..." : "Marcar tomada"}
         variant="inverse"
-      />
+      /> : null}
     </View>
   );
 }
@@ -56,7 +56,7 @@ export function DoseCircle({ reminder, onPress }) {
   const state = isTaken ? ", tomada" : isSkipped ? ", omitida" : "";
 
   return (
-    <PressableScale accessibilityLabel={`${medicationName} a las ${reminder.time_of_day}${state}. Abrir recordatorios`} accessibilityRole="button" contentStyle={styles.doseItem} onPress={onPress}>
+    <PressableScale accessibilityLabel={`${medicationName} a las ${reminder.time_of_day}${state}${onPress ? ". Abrir recordatorios" : ""}`} accessibilityRole={onPress ? "button" : "text"} contentStyle={styles.doseItem} onPress={onPress}>
       <View style={[styles.doseCircle, theme.surfaceBorder, isTaken ? styles.doseCircleTaken : null, isSkipped ? styles.doseCircleSkipped : null]}>
         {isTaken ? <Ionicons color={theme.colors.onInk} name="checkmark" size={28} /> : <Text style={styles.doseTime}>{reminder.time_of_day}</Text>}
       </View>
@@ -65,16 +65,16 @@ export function DoseCircle({ reminder, onPress }) {
   );
 }
 
-export function AdherenceWeek({ adherence }) {
+export function AdherenceWeek({ adherence, other }) {
   const theme = useTheme();
   const styles = useStyles();
   const percent = adherence.rate === null ? null : Math.round(adherence.rate * 100);
-  const snoozed = adherence.snoozed ? ` Pospusiste ${formatCount(adherence.snoozed, "alarma", "alarmas")}.` : "";
+  const snoozed = adherence.snoozed ? ` ${other ? "Pospuso" : "Pospusiste"} ${formatCount(adherence.snoozed, "alarma", "alarmas")}.` : "";
 
   return (
     <Surface style={styles.week}>
       <Text style={styles.weekSummary}>
-        {percent === null ? "Aún no hay tomas registradas esta semana." : `Cumpliste ${adherence.taken} de ${formatCount(adherence.scheduled, "toma", "tomas")} (${percent} %).${snoozed}`}
+        {percent === null ? "Aún no hay tomas registradas esta semana." : `${other ? "Cumplió" : "Cumpliste"} ${adherence.taken} de ${formatCount(adherence.scheduled, "toma", "tomas")} (${percent} %).${snoozed}`}
       </Text>
       <View style={styles.weekDays}>
         {adherence.days.map((day) => {
@@ -103,7 +103,7 @@ export function MedicationTile({ medication, onPress }) {
   const isLow = Boolean(medication.is_stock_low);
 
   return (
-    <PressableScale accessibilityLabel={`${medication.name}, ${medication.dose_label}. Abrir medicamentos`} accessibilityRole="button" contentStyle={[styles.tile, theme.surfaceBorder, isLow ? styles.tileLow : null]} onPress={onPress}>
+    <PressableScale accessibilityLabel={`${medication.name}, ${medication.dose_label}${onPress ? ". Abrir medicamentos" : ""}`} accessibilityRole={onPress ? "button" : "text"} contentStyle={[styles.tile, theme.surfaceBorder, isLow ? styles.tileLow : null]} onPress={onPress}>
       <Text style={[styles.tileInitial, isLow ? styles.tileInitialLow : null]}>{medication.name.charAt(0).toUpperCase()}</Text>
       <View style={styles.tileText}>
         <Text numberOfLines={3} style={styles.tileName}>{medication.name}</Text>

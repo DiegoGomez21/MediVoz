@@ -10,11 +10,13 @@ import { InventoryScreen } from "./src/features/inventory/InventoryScreen";
 import { MedicationsScreen } from "./src/features/medications/MedicationsScreen";
 import { onAlarmCall } from "./src/features/notifications/alarmCall";
 import { startDoseNotifications } from "./src/features/notifications/doseNotifications";
+import { ProfileScreen } from "./src/features/profiles/ProfileScreen";
 import { RemindersScreen } from "./src/features/reminders/RemindersScreen";
 import { SettingsScreen } from "./src/features/settings/SettingsScreen";
 import { VoiceAssistantScreen } from "./src/features/voice/VoiceAssistantScreen";
 import { ScreenActionsProvider } from "./src/navigation/ScreenActions";
 import { TabBar } from "./src/navigation/TabBar";
+import { isReadOnly, loadProfile, useProfile } from "./src/profile/profileStore";
 import { loadSettings } from "./src/settings/settingsStore";
 import { colors, TAB_BAR_CLEARANCE, useTheme } from "./src/theme";
 
@@ -28,6 +30,9 @@ const TABS = [
 const VOICE_TAB = { key: "voice", label: "Hablar", accessibilityLabel: "Abrir asistente de voz" };
 const HOME = "home";
 const SETTINGS = "settings";
+// "profile" pregunta quién usa el celular; "people" solo cambia la persona atendida.
+const PROFILE = "profile";
+const PEOPLE = "people";
 
 // En pruebas no hay medición nativa del área segura; se parte de insets en cero.
 const FALLBACK_METRICS = { frame: { x: 0, y: 0, width: 0, height: 0 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } };
@@ -55,6 +60,8 @@ function AppContent() {
   const insets = useSafeAreaInsets();
   const theme = useTheme();
   const isKeyboardVisible = useKeyboardVisible();
+  const profile = useProfile();
+  const goHome = useCallback(() => setActiveSection(HOME), []);
 
   const openSettings = useCallback(() => {
     setActiveSection((current) => {
@@ -94,7 +101,17 @@ function AppContent() {
 
   const screenActions = useMemo(() => ({ openSettings }), [openSettings]);
   // Con el teclado abierto la barra se oculta: en Android quedaría flotando sobre el teclado y tapando el formulario.
-  const showTabBar = !isKeyboardVisible;
+  // El familiar solo consulta la pantalla de hoy: sin barra no llega a donde se cambian los datos.
+  const showTabBar = !isKeyboardVisible && !isReadOnly(profile) && activeSection !== PROFILE && activeSection !== PEOPLE;
+
+  if (!profile.role) {
+    return (
+      <View style={{ backgroundColor: theme.colors.canvas, flex: 1, paddingTop: insets.top }}>
+        <ProfileScreen onDone={goHome} />
+        <StatusBar style="dark" />
+      </View>
+    );
+  }
 
   return (
     <ScreenActionsProvider value={screenActions}>
@@ -104,7 +121,9 @@ function AppContent() {
         {activeSection === "reminders" ? <RemindersScreen /> : null}
         {activeSection === "inventory" ? <InventoryScreen /> : null}
         {activeSection === "voice" ? <VoiceAssistantScreen onStartHandled={clearVoiceStart} startRequest={voiceStartRequested} /> : null}
-        {activeSection === SETTINGS ? <SettingsScreen onBack={closeSettings} /> : null}
+        {activeSection === SETTINGS ? <SettingsScreen onBack={closeSettings} onChangeProfile={() => setActiveSection(PROFILE)} /> : null}
+        {activeSection === PROFILE ? <ProfileScreen onBack={goHome} onDone={goHome} /> : null}
+        {activeSection === PEOPLE ? <ProfileScreen onBack={goHome} onDone={goHome} startAtPeople /> : null}
         <ToastHost bottomOffset={showTabBar ? TAB_BAR_CLEARANCE - 24 : 16} />
         {showTabBar ? <TabBar activeKey={activeSection} onSelect={selectSection} tabs={TABS} voiceTab={VOICE_TAB} /> : null}
         <StatusBar style="dark" />
@@ -119,7 +138,7 @@ export default function App() {
 
   useEffect(() => {
     // Los ajustes guardados (tamaño de texto, contraste) se aplican antes del primer dibujo.
-    loadSettings().finally(() => setSettingsReady(true));
+    Promise.all([loadSettings(), loadProfile()]).finally(() => setSettingsReady(true));
   }, []);
 
   if (!settingsReady || (!fontsLoaded && !fontError)) {

@@ -2,6 +2,7 @@ import React from "react";
 import { BackHandler } from "react-native";
 import { act, create } from "react-test-renderer";
 
+import { forgetProfile, setProfile } from "./src/profile/profileStore";
 import { press } from "./src/testUtils";
 
 import App from "./App";
@@ -18,6 +19,7 @@ jest.mock("./src/features/home/HomeScreen", () => ({
     );
   }
 }));
+jest.mock("./src/features/profiles/ProfileScreen", () => ({ ProfileScreen: () => "Elige quién usa MediVoz" }));
 jest.mock("./src/features/medications/MedicationsScreen", () => ({
   MedicationsScreen: () => "Medicamentos activos"
 }));
@@ -64,6 +66,7 @@ describe("App", () => {
   }
 
   beforeEach(() => {
+    setProfile("patient", { id: 1, name: "Diego" });
     backHandlers = [];
     jest.spyOn(BackHandler, "addEventListener").mockImplementation((_event, handler) => {
       backHandlers.push(handler);
@@ -117,5 +120,21 @@ describe("App", () => {
     expect(content(app)).toContain("Inicio activo");
     // En el inicio, "atrás" sale de la app como espera el sistema.
     expect(await pressHardwareBack()).toBe(false);
+  });
+
+  it("asks who uses the phone before anything else", async () => {
+    forgetProfile();
+    await open();
+
+    expect(content(app)).toContain("Elige quién usa MediVoz");
+    expect(content(app)).not.toContain("Inicio activo");
+  });
+
+  it("shows a family member only the day, without the bar that leads to the editing screens", async () => {
+    setProfile("family", { id: 2, name: "María" });
+    await open();
+
+    expect(content(app)).toContain("Inicio activo");
+    expect(app.root.findAll((node) => node.props.accessibilityRole === "tablist")).toHaveLength(0);
   });
 });

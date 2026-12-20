@@ -1,0 +1,117 @@
+import { useEffect, useState } from "react";
+import { Text, View } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
+
+import { Button } from "../../components/Button";
+import { PressableScale } from "../../components/PressableScale";
+import { Notice, Screen } from "../../components/Screen";
+import { TextField } from "../../components/TextField";
+import { getProfile, ROLES, setProfile } from "../../profile/profileStore";
+import { makeStyles, useTheme } from "../../theme";
+import { createProfile, getProfiles, renameProfile } from "./profilesService";
+
+// Nombre que el servidor da al primer perfil mientras nadie le pone el suyo.
+const UNNAMED = "Mi perfil";
+
+function Choice({ icon, title, description, accessibilityLabel, onPress }) {
+  const theme = useTheme();
+  const styles = useStyles();
+
+  return (
+    <PressableScale accessibilityLabel={accessibilityLabel} accessibilityRole="button" contentStyle={[styles.choice, theme.surfaceBorder]} onPress={onPress}>
+      <Ionicons color={theme.colors.teal} name={icon} size={28} />
+      <View style={styles.choiceText}>
+        <Text style={styles.choiceTitle}>{title}</Text>
+        {description ? <Text style={styles.choiceDescription}>{description}</Text> : null}
+      </View>
+      <Ionicons color={theme.colors.inkMuted} name="chevron-forward" size={22} />
+    </PressableScale>
+  );
+}
+
+/** Pregunta quién usa el celular y, después, de quién son los medicamentos. */
+export function ProfileScreen({ onDone, onBack, startAtPeople = false }) {
+  const styles = useStyles();
+  const [role, setRole] = useState(startAtPeople ? getProfile().role : null);
+  const [people, setPeople] = useState(null);
+  const [name, setName] = useState("");
+  const [isSaving, setIsSaving] = useState(false);
+  const [errorMessage, setErrorMessage] = useState("");
+
+  const loadPeople = () => {
+    setErrorMessage("");
+    getProfiles().then(setPeople).catch((error) => setErrorMessage(error.message));
+  };
+  useEffect(loadPeople, []);
+
+  const choose = (person) => {
+    setProfile(role, person);
+    onDone();
+  };
+
+  // El primer perfil guarda lo que ya estaba en MediVoz: el primer nombre que se escribe es para él.
+  const placeholder = people?.length === 1 && people[0].name === UNNAMED ? people[0] : null;
+
+  const add = async () => {
+    const cleanName = name.trim();
+    if (!cleanName) {
+      setErrorMessage("Escribe un nombre.");
+      return;
+    }
+    setIsSaving(true);
+    try {
+      choose(placeholder ? await renameProfile(placeholder.id, cleanName) : await createProfile(cleanName));
+    } catch (error) {
+      setErrorMessage(error.message);
+      setIsSaving(false);
+    }
+  };
+
+  if (!role) {
+    return (
+      <Screen description="Así MediVoz te muestra lo que necesitas." hideSettings onBack={onBack} title="¿Quién usa este celular?">
+        <View style={styles.list}>
+          {ROLES.map((option) => (
+            <Choice accessibilityLabel={option.label} description={option.description} icon={option.icon} key={option.value} onPress={() => setRole(option.value)} title={option.label} />
+          ))}
+        </View>
+      </Screen>
+    );
+  }
+
+  const listed = placeholder ? [] : people ?? [];
+
+  return (
+    <Screen hideSettings onBack={startAtPeople ? onBack : () => setRole(null)} title={ROLES.find((option) => option.value === role).question}>
+      {errorMessage ? <Notice onRetry={people ? null : loadPeople}>{errorMessage}</Notice> : null}
+      <View style={styles.list}>
+        {listed.map((person) => (
+          <Choice accessibilityLabel={`Elegir a ${person.name}`} icon="person-circle-outline" key={person.id} onPress={() => choose(person)} title={person.name} />
+        ))}
+      </View>
+      {people ? (
+        <View style={styles.list}>
+          <TextField autoCapitalize="words" label={listed.length > 0 ? "Otra persona" : "Nombre"} accessibilityLabel="Nombre" maxLength={80} onChangeText={setName} placeholder="Por ejemplo, María" value={name} />
+          <Button accessibilityLabel="Agregar" disabled={isSaving} icon="add" onPress={add} title={isSaving ? "Guardando..." : "Agregar"} />
+        </View>
+      ) : null}
+    </Screen>
+  );
+}
+
+const useStyles = makeStyles((theme) => ({
+  list: { gap: theme.spacing.smd },
+  choice: {
+    alignItems: "center",
+    backgroundColor: theme.colors.surface,
+    borderCurve: "continuous",
+    borderRadius: theme.radius.md,
+    flexDirection: "row",
+    gap: theme.spacing.smd,
+    minHeight: 64,
+    padding: theme.spacing.md
+  },
+  choiceText: { flex: 1, gap: theme.spacing.xs },
+  choiceTitle: theme.type.bodyStrong,
+  choiceDescription: theme.type.subhead
+}));

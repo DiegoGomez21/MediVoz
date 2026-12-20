@@ -1,3 +1,4 @@
+import { forgetProfile, getProfile, setProfile } from "../profile/profileStore";
 import { ApiError, deleteRequest, getJson, onDataChanged, postJson } from "./client";
 
 describe("API client", () => {
@@ -7,6 +8,7 @@ describe("API client", () => {
 
   afterEach(() => {
     jest.resetAllMocks();
+    forgetProfile();
   });
 
   it("tells listeners when a change succeeds, but not on reads or failures", async () => {
@@ -81,5 +83,23 @@ describe("API client", () => {
     expect(global.fetch.mock.calls[0][1]).toEqual({ headers: { Authorization: "Bearer s3creto" } });
     expect(global.fetch.mock.calls[1][1].headers).toMatchObject({ Authorization: "Bearer s3creto", "Content-Type": "application/json" });
     delete process.env.EXPO_PUBLIC_API_TOKEN;
+  });
+
+  it("names the chosen person in every request", async () => {
+    setProfile("caregiver", { id: 7, name: "María" });
+    global.fetch.mockResolvedValue({ ok: true, json: async () => [] });
+
+    await getJson("/medications");
+
+    expect(global.fetch.mock.calls[0][1].headers["X-Profile-Id"]).toBe("7");
+  });
+
+  it("asks again who uses the app when the chosen person no longer exists", async () => {
+    setProfile("patient", { id: 7, name: "Diego" });
+    global.fetch.mockResolvedValue({ ok: false, status: 404, json: async () => ({ detail: "Profile not found" }) });
+
+    await expect(getJson("/medications")).rejects.toThrow("Elige de nuevo quién usa MediVoz.");
+
+    expect(getProfile().role).toBeNull();
   });
 });
