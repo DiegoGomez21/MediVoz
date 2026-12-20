@@ -56,7 +56,7 @@ describe("ProfileScreen", () => {
     await press(screen, "Yo tomo los medicamentos");
     expect(findButton(screen, "Elegir a Mi perfil")).toBeUndefined();
     await typeInto(screen, "Nombre", "Diego");
-    await press(screen, "Agregar");
+    await press(screen, "Continuar");
 
     expect(renameProfile).toHaveBeenCalledWith(1, "Diego");
     expect(createProfile).not.toHaveBeenCalled();

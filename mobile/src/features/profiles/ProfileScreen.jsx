@@ -80,6 +80,8 @@ export function ProfileScreen({ onDone, onBack, startAtPeople = false }) {
   }
 
   const listed = placeholder ? [] : people ?? [];
+  // Sin lista solo se pide un nombre: el botón sigue adelante en vez de "agregar" a alguien.
+  const addLabel = listed.length > 0 ? "Agregar" : "Continuar";
 
   return (
     <Screen hideSettings onBack={startAtPeople ? onBack : () => setRole(null)} title={ROLES.find((option) => option.value === role).question}>
@@ -92,7 +94,7 @@ export function ProfileScreen({ onDone, onBack, startAtPeople = false }) {
       {people ? (
         <View style={styles.list}>
           <TextField autoCapitalize="words" label={listed.length > 0 ? "Otra persona" : "Nombre"} accessibilityLabel="Nombre" maxLength={80} onChangeText={setName} placeholder="Por ejemplo, María" value={name} />
-          <Button accessibilityLabel="Agregar" disabled={isSaving} icon="add" onPress={add} title={isSaving ? "Guardando..." : "Agregar"} />
+          <Button accessibilityLabel={addLabel} disabled={isSaving} icon={listed.length > 0 ? "add" : "arrow-forward"} onPress={add} title={isSaving ? "Guardando..." : addLabel} />
         </View>
       ) : null}
     </Screen>

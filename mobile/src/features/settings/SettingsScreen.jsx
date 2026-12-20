@@ -62,7 +62,7 @@ export function SettingsScreen({ onBack, onChangeProfile }) {
       <View style={styles.list}>
         {role ? (
           <View style={styles.group}>
-            <Text style={styles.label}>{person.role === "patient" ? `${role.label}: ${person.name}` : `${role.label} de ${person.name}`}</Text>
+            <Text style={styles.label}>{`${role.summary} ${person.name}`}</Text>
             <Button accessibilityLabel="Cambiar quién usa MediVoz" icon="people-outline" onPress={onChangeProfile} title="Cambiar quién usa MediVoz" variant="secondary" />
           </View>
         ) : null}
