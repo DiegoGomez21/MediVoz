@@ -16,7 +16,7 @@ from app.modules.medications import service as medications_service
 from app.modules.medications.models import Medication
 from app.modules.medications.schemas import MedicationCreate, MedicationSchedule, MedicationUpdate
 from app.modules.reminders import service as reminders_service
-from app.modules.voice import nlp, service
+from app.modules.voice import actions, nlp
 
 
 @dataclass
@@ -125,7 +125,7 @@ def _list(db: Session) -> ToolResult:
         times = sorted({reminder.time_of_day for reminder in medication.reminders if reminder.is_active})
         schedule = f"tomas a las {', '.join(times)}" if times else "sin horario"
         lines.append(
-            f"{service._medication_label(medication)}: {service._units(medication.stock_quantity)} en inventario, {schedule}"
+            f"{actions.medication_label(medication)}: {actions.units(medication.stock_quantity)} en inventario, {schedule}"
             f"{', inventario bajo' if medication.is_stock_low else ''}"
         )
     return ToolResult("\n".join(lines))
@@ -143,14 +143,14 @@ def _update_inventory(db: Session, args: dict) -> ToolResult:
         # A big drop (to zero, for example) is confirmed by the person first, as the rules engine does.
         if total < medication.stock_quantity / 2 and args.get("confirmado") is not True:
             return ToolResult(
-                f"Todavía no lo cambié: pregúntale a la persona si quiere dejar {service._medication_label(medication)} "
-                f"en {service._units(total)} y, si dice que sí, vuelve a llamar con confirmado=true.",
+                f"Todavía no lo cambié: pregúntale a la persona si quiere dejar {actions.medication_label(medication)} "
+                f"en {actions.units(total)} y, si dice que sí, vuelve a llamar con confirmado=true.",
                 True,
             )
         medication = medications_service.update_medication(db, medication.id, MedicationUpdate(stock_quantity=total))
     except (ValueError, KeyError, TypeError, HTTPException) as failure:
         return _invalid(failure)
-    return ToolResult(f"Listo. Ahora hay {service._units(medication.stock_quantity)} de {service._medication_label(medication)}.")
+    return ToolResult(f"Listo. Ahora hay {actions.units(medication.stock_quantity)} de {actions.medication_label(medication)}.")
 
 
 def _create_medication(db: Session, args: dict) -> ToolResult:
@@ -183,7 +183,7 @@ def _create_medication(db: Session, args: dict) -> ToolResult:
     except (ValueError, TypeError, HTTPException) as failure:
         return _invalid(failure)
     when = f", con tomas a las {', '.join(schedule.times)}" if schedule else ", sin horario"
-    return ToolResult(f"Listo. Registré {service._medication_label(medication)} con {service._units(medication.stock_quantity)}{when}.")
+    return ToolResult(f"Listo. Registré {actions.medication_label(medication)} con {actions.units(medication.stock_quantity)}{when}.")
 
 
 def _create_reminder(db: Session, args: dict) -> ToolResult:
@@ -191,7 +191,7 @@ def _create_reminder(db: Session, args: dict) -> ToolResult:
     if medication is None:
         return ToolResult(error, True)
     try:
-        ok, text = service._create_reminder(db, medication, args.get("hora"))
+        ok, text = actions.create_reminder(db, medication, args.get("hora"))
     except (ValueError, HTTPException) as failure:
         return _invalid(failure)
     return ToolResult(text, not ok)
@@ -218,9 +218,9 @@ def run_tool(db: Session, name: str, args: dict, now: datetime) -> ToolResult:
     if name == "crear_recordatorio":
         return _create_reminder(db, args)
     if name == "recordatorios_hoy":
-        return ToolResult(service._today_reminders(db, now)[1])
+        return ToolResult(actions.today_reminders(db, now)[1])
     if name == "proxima_toma":
-        return ToolResult(service._next_dose(db, now)[1])
+        return ToolResult(actions.next_dose(db, now)[1])
     if name == "resumen_adherencia":
         return _adherence(db, args, now)
     if name == END_TOOL:
@@ -229,6 +229,6 @@ def run_tool(db: Session, name: str, args: dict, now: datetime) -> ToolResult:
         medication, error = _find(db, args.get("medicamento")) if args.get("medicamento") else (None, "")
         if medication is None and (error or name == "registrar_toma"):
             return ToolResult(error or "Falta el nombre del medicamento.", True)
-        ok, text = service._register_dose(db, medication, now) if name == "registrar_toma" else service._check_inventory(db, medication)
+        ok, text = actions.register_dose(db, medication, now) if name == "registrar_toma" else actions.check_inventory(db, medication)
         return ToolResult(text, not ok)
     return ToolResult(f"Herramienta desconocida: {name}.", True)
