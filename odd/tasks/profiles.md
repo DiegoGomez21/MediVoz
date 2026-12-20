@@ -6,9 +6,10 @@ Branch: `feat/voice-conversation`. Delivery: ask-on-risk. Runners: `backend/.ven
 ## Specs
 
 - S1 Profile types. User: "quiero adulto mayor cuidados familiar y que cada un o tenga su utilidad para gestionar los de otros".
-  - Server: `profiles` table (name, role `patient` | `caregiver` | `family`). Every medication belongs to a patient profile; reminders and dose logs follow their medication.
-  - Requests name the person whose data they read or change with the `X-Profile-Id` header; without it the first patient profile is used. Data of another profile answers 404.
-  - Existing medications move to a first patient profile created at start-up (additive column, no row deleted).
+  - Server: `profiles` table (name) = the people whose medication MediVoz keeps. Every medication belongs to one; reminders and dose logs follow their medication.
+  - Requests name the person whose data they read or change with the `X-Profile-Id` header; without it the first profile is used. Data of another profile answers 404 (400 when a reminder names another person's medication).
+  - Existing medications move to a first profile ("Mi perfil") created at start-up (additive column, no row deleted). The first name typed in the app renames it.
+  - The role (adulto mayor, cuidador, familiar) is a choice kept on each phone, not on the server.
   - App: on first use the person says who they are. Adulto mayor: the app as it is today. Cuidador: picks the person they care for and manages everything. Familiar: picks the person and only follows up (cannot change anything).
   - Assumption (mine): caregiver/family see every patient profile on the server; there is no login or link between people. `shortcut:` noted in code.
   - Assumption (mine): family read-only is enforced in the app only.
@@ -18,12 +19,16 @@ Branch: `feat/voice-conversation`. Delivery: ask-on-risk. Runners: `backend/.ven
 
 ## Tasks
 
-- [ ] T1 (S1) Server profiles — inline
-- [ ] T2 (S1) App profiles — inline
-- [ ] T3 (S2) Plain-language copy — inline
+- [x] T1 (S1) Server profiles — inline — a8f7efb (192 backend tests)
+- [x] T2 (S1) App profiles — inline — 0cee047, 402ae37 (202 app tests)
+- [x] T3 (S2) Plain-language copy — inline — fdd2623
 - [ ] T4 (S3) Deploy — inline, needs the user for secrets
 - [ ] T5 (S4) Installer — inline, needs the user's administrator command
 
 ## Log
 
 - L1 (2026-12-20) User request verbatim: "Compila en mi PC dame el comando yo lo ejecuto / Deberías dejarlo o desplegado y que funcione sin problema aunque si es instalador se comunica a mi servidor y eso? Para la base de datos o que? / Si, quiero adulto mayor cuidados familiar y que cada un o tenga su utilidad para gestionar los de otros / Aplica ux writing para aque no tengamos en la aplicación términos técnicos avanzados a / Adelante aplica todo"
+- L2 (2026-12-20) Decision: the role stays on the phone and the server only stores people, because without a login a role column on the server would protect nothing. Family read-only is app-only: Home without the tab bar and without "Marcar tomada". Caregiver alerts name the person and are read aloud instead of opening the "¿ya la tomaste?" call; a family phone schedules no alerts.
+- L3 (2026-12-20) Evidence: test backend on a copy of `backend/medivoz.db` moved the two existing medications to profile 1. In the web app: adulto mayor "Diego" renamed "Mi perfil" and kept the data; cuidador added "María" and saw an empty day; familiar saw Diego's day with no button and no tab bar. RED was not observed separately for T1/T2: tests and code were written in the same step.
+- L4 (2026-12-20) Copy pass: servidor, API, stock, CUM, catálogo, transcribir, IA and "perfil de rendimiento" replaced in the app and in three voice replies. `HealthScreen.jsx` was unused and removed. Risk: none (texts only).
+- Risk T1: item 1 (existing medications get `profile_id`; additive, checked on a copy of the real database). Risk T2: none.
