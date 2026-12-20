@@ -122,3 +122,8 @@ User quotes are verbatim (Spanish). Everything else is the parent's design decis
   - Limit: with the app closed Android only shows the notification with its own sound; the call starts when the person taps it. Opening the microphone by itself from a closed app needs a native build.
 - L29 Audit: `docs/trazabilidad/auditoria-codigo.md`. Not acted on yet: module splits, inventory movement log, profiles.
 - Pending decisions from the user: what "tipos de perfiles" means, and which server the installable APK should point to.
+- L30 Module splits and installer attempt:
+  - Backend: `voice/actions.py` now holds the actions and spoken phrases; `agent_tools.py` no longer calls private helpers of `service.py` (commit c3bb6c7, backend 186 passed).
+  - Mobile: `home/HomeParts.jsx` holds the home screen's components (commit afa1d6c, mobile 190 passed, lint clean). `VoiceAssistantScreen.jsx` was left whole: the screen and its parts share the same styles.
+  - Local APK (`expo prebuild` + `gradlew assembleRelease`): 4 attempts, all failed on the Windows 260-character path limit in the C++ step (ninja `mkdir ... No such file or directory`), even from `C:\mv`. A `subst` drive breaks Expo's module resolution. Needs Windows long paths enabled (administrator) plus a newer ninja, or a cloud build with the user's Expo account.
+  - Uncommitted on purpose: `expo-build-properties` in `mobile/app.json` and `package.json` (only needed if the installer talks to an http server).
