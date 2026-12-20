@@ -22,8 +22,8 @@ Branch: `feat/voice-conversation`. Delivery: ask-on-risk. Runners: `backend/.ven
 - [x] T1 (S1) Server profiles — inline — a8f7efb (192 backend tests)
 - [x] T2 (S1) App profiles — inline — 0cee047, 402ae37 (202 app tests)
 - [x] T3 (S2) Plain-language copy — inline — fdd2623
-- [ ] T4 (S3) Deploy — inline, needs the user for secrets
-- [ ] T5 (S4) Installer — inline, needs the user's administrator command
+- [~] T4 (S3) Deploy — code live at medivoz.dovela.tech (ee86fd4); voice keys still missing in Coolify (user pastes them)
+- [ ] T5 (S4) Installer — blocked on the user's administrator command (LongPathsEnabled)
 
 ## Log
 
@@ -32,3 +32,5 @@ Branch: `feat/voice-conversation`. Delivery: ask-on-risk. Runners: `backend/.ven
 - L3 (2026-12-20) Evidence: test backend on a copy of `backend/medivoz.db` moved the two existing medications to profile 1. In the web app: adulto mayor "Diego" renamed "Mi perfil" and kept the data; cuidador added "María" and saw an empty day; familiar saw Diego's day with no button and no tab bar. RED was not observed separately for T1/T2: tests and code were written in the same step.
 - L4 (2026-12-20) Copy pass: servidor, API, stock, CUM, catálogo, transcribir, IA and "perfil de rendimiento" replaced in the app and in three voice replies. `HealthScreen.jsx` was unused and removed. Risk: none (texts only).
 - Risk T1: item 1 (existing medications get `profile_id`; additive, checked on a copy of the real database). Risk T2: none.
+- L5 (2026-12-20) Deploy: fast-forward push to origin/main, then manual Redeploy in Coolify (no auto-deploy on push). Observed: `/profiles` 200 with "Mi perfil", 0 medications in production, `/voice/chat` answers with `resolved_by: rules`, so the AI keys are not set there. Next: user copies the MEDIVOZ_AI_*, MEDIVOZ_STT_*, MEDIVOZ_AGENT_* and OPENCODE_GO_API_KEY lines from `backend/.env` into Coolify and redeploys.
+- L6 (2026-12-20) Installer prep: SDK cmake 3.22.1 had ninja 1.10.2 (no long paths); replaced by 1.13.2, old one kept as `ninja-1.10.2.bak.exe`. `expo-build-properties` reverted: the APK will use https. Still needs `LongPathsEnabled=1` (administrator). Local database backup before profiles: `backend/medivoz.before-profiles.db`.
