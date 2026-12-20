@@ -171,7 +171,7 @@ export function useVoiceAssistantViewModel() {
     speak(text, { onDone: finish });
   }, [endConversation, isSpeechEnabled, listen]);
 
-  // `voiceMessageId` es la burbuja "Transcribiendo..." que ya muestra lo que dijo la persona.
+  // `voiceMessageId` es la burbuja "Entendiendo lo que dijiste..." que ya muestra lo que dijo la persona.
   const sendCommand = useCallback(async (text, voiceMessageId) => {
     const cleanedText = text.trim();
     if (!cleanedText) {
@@ -251,7 +251,7 @@ export function useVoiceAssistantViewModel() {
     }
     listeningRef.current = false;
     const id = callId.current;
-    const voiceMessageId = addMessage({ role: "user", text: "Transcribiendo tu voz...", isTranscribing: true });
+    const voiceMessageId = addMessage({ role: "user", text: "Entendiendo lo que dijiste...", isTranscribing: true });
     setIsTranscribing(true);
     let heard;
     try {

@@ -57,7 +57,7 @@ function MedicationRow({ medication, isFirst, onEdit, onRemove, disabled }) {
       <View style={styles.badges}>
         {medication.stock_quantity !== undefined ? (
           <Badge icon={medication.is_stock_low ? "alert-circle" : "cube-outline"} tone={medication.is_stock_low ? "danger" : "neutral"}>
-            {medication.is_stock_low ? `Stock bajo: ${formatUnits(medication.stock_quantity)}` : formatUnits(medication.stock_quantity)}
+            {medication.is_stock_low ? `Queda poco: ${formatUnits(medication.stock_quantity)}` : formatUnits(medication.stock_quantity)}
           </Badge>
         ) : null}
         {medication.catalog_cum ? <Badge icon="shield-checkmark" tone="success">Catálogo INVIMA</Badge> : null}
@@ -208,10 +208,10 @@ export function MedicationsScreen() {
             <TextField accessibilityLabel="Dosis o presentación del medicamento" label="Dosis o presentación" onChangeText={setDoseLabel} placeholder="Ej. 50 mg" value={doseLabel} />
             <View style={styles.quantities}>
               <View style={styles.quantity}>
-                <TextField accessibilityLabel="Existencias actuales" helper="Unidades que tienes hoy." keyboardType="decimal-pad" label="Existencias" onChangeText={setStockQuantity} value={stockQuantity} />
+                <TextField accessibilityLabel="Cuántas tienes" helper="Unidades que tienes hoy." keyboardType="decimal-pad" label="Cuántas tienes" onChangeText={setStockQuantity} value={stockQuantity} />
               </View>
               <View style={styles.quantity}>
-                <TextField accessibilityLabel="Nivel crítico" helper="Avisar cuando queden estas." keyboardType="number-pad" label="Nivel crítico" onChangeText={setCriticalStockQuantity} value={criticalStockQuantity} />
+                <TextField accessibilityLabel="Avisar cuando queden" helper="Te avisamos para comprar más." keyboardType="number-pad" label="Avisar cuando queden" onChangeText={setCriticalStockQuantity} value={criticalStockQuantity} />
               </View>
             </View>
             <Text accessibilityRole="header" style={styles.formHeading}>¿Cómo lo tomas?</Text>

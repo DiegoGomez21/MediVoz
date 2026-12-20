@@ -56,10 +56,10 @@ export function MedicationNameField({ value, onChangeText, catalogEntry, onSelec
         <View style={styles.linked}>
           <Ionicons color={theme.colors.teal} name="shield-checkmark" size={22} />
           <View style={styles.linkedText}>
-            <Text style={styles.linkedTitle}>Del catálogo INVIMA</Text>
-            <Text numberOfLines={3} style={styles.linkedDetails}>{[`CUM ${catalogEntry.cum}`, catalogEntry.active_ingredient, catalogEntry.laboratory].filter(Boolean).join(" · ")}</Text>
+            <Text style={styles.linkedTitle}>De la lista del INVIMA</Text>
+            <Text numberOfLines={3} style={styles.linkedDetails}>{[`Código ${catalogEntry.cum}`, catalogEntry.active_ingredient, catalogEntry.laboratory].filter(Boolean).join(" · ")}</Text>
           </View>
-          <PressableScale accessibilityLabel="Quitar el vínculo con el catálogo" accessibilityRole="button" contentStyle={styles.unlink} onPress={onClearCatalog}>
+          <PressableScale accessibilityLabel="Quitar los datos del INVIMA" accessibilityRole="button" contentStyle={styles.unlink} onPress={onClearCatalog}>
             <Text style={styles.unlinkText}>Quitar</Text>
           </PressableScale>
         </View>

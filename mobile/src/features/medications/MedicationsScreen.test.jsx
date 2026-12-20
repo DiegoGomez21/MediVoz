@@ -103,8 +103,8 @@ describe("MedicationsScreen", () => {
 
     await typeInto(screen, "Nombre del medicamento", "Losartan");
     await typeInto(screen, "Dosis o presentación del medicamento", "50 mg");
-    await typeInto(screen, "Existencias actuales", "20");
-    await typeInto(screen, "Nivel crítico", "5");
+    await typeInto(screen, "Cuántas tienes", "20");
+    await typeInto(screen, "Avisar cuando queden", "5");
     await press(screen, "Guardar medicamento");
 
     expect(createMedication).toHaveBeenCalledWith({ name: "Losartan", dose_label: "50 mg", stock_quantity: 20, critical_stock_quantity: 5, schedule: ONCE_A_DAY });
@@ -127,7 +127,7 @@ describe("MedicationsScreen", () => {
 
     await typeInto(screen, "Nombre del medicamento", "Losartan");
     await typeInto(screen, "Dosis o presentación del medicamento", "50 mg");
-    await typeInto(screen, "Existencias actuales", "muchas");
+    await typeInto(screen, "Cuántas tienes", "muchas");
     await press(screen, "Guardar medicamento");
 
     expect(createMedication).not.toHaveBeenCalled();
@@ -141,7 +141,7 @@ describe("MedicationsScreen", () => {
     screen = await render();
 
     await press(screen, "Editar Losartan");
-    expect(findInput(screen, "Existencias actuales").props.value).toBe("9,5");
+    expect(findInput(screen, "Cuántas tienes").props.value).toBe("9,5");
     await press(screen, "Guardar cambios del medicamento");
 
     expect(updateMedication).toHaveBeenCalledWith(8, expect.objectContaining({ stock_quantity: 9.5, critical_stock_quantity: 2 }));
@@ -161,7 +161,7 @@ describe("MedicationsScreen", () => {
 
     expect(findInput(screen, "Nombre del medicamento").props.value).toBe("Losartan");
     expect(findInput(screen, "Dosis o presentación del medicamento").props.value).toBe("50 mg · Tableta recubierta");
-    expect(visibleText(screen)).toContain("Del catálogo INVIMA");
+    expect(visibleText(screen)).toContain("De la lista del INVIMA");
 
     await press(screen, "Guardar medicamento");
 
@@ -229,7 +229,7 @@ describe("MedicationsScreen", () => {
     screen = await render();
 
     await press(screen, "Editar Losartan");
-    await press(screen, "Quitar el vínculo con el catálogo");
+    await press(screen, "Quitar los datos del INVIMA");
     await press(screen, "Guardar cambios del medicamento");
 
     expect(updateMedication).toHaveBeenCalledWith(4, {

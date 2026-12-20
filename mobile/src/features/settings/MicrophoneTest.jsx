@@ -50,18 +50,18 @@ export function MicrophoneTest() {
           icon="mic-outline"
           loading={test.phase === "transcribing"}
           onPress={test.start}
-          title={test.phase === "transcribing" ? "Transcribiendo..." : "Probar el micrófono"}
+          title={test.phase === "transcribing" ? "Escuchando la grabación..." : "Probar el micrófono"}
           variant="secondary"
         />
       )}
-      {test.phase === "idle" ? <Text style={styles.helper}>Pide el permiso del micrófono, graba unos segundos y comprueba que el servidor te entienda.</Text> : null}
+      {test.phase === "idle" ? <Text style={styles.helper}>Graba unos segundos y te muestra si MediVoz te escucha y te entiende.</Text> : null}
       {result && test.phase === "done" ? (
         <View style={styles.group}>
           {result.permission ? (
-            <Check passed>Permiso del micrófono concedido.</Check>
+            <Check passed>MediVoz puede usar el micrófono.</Check>
           ) : (
             <>
-              <Check>MediVoz no tiene permiso para usar el micrófono. Actívalo en los ajustes del teléfono: Aplicaciones, Expo Go, Permisos, Micrófono.</Check>
+              <Check>MediVoz no tiene permiso para usar el micrófono. Actívalo en los ajustes del teléfono: Aplicaciones, MediVoz (o Expo Go), Permisos, Micrófono.</Check>
               {Platform.OS === "web" ? null : (
                 <Button accessibilityLabel="Abrir los ajustes del teléfono" icon="settings-outline" onPress={() => Linking.openSettings()} title="Abrir los ajustes del teléfono" variant="secondary" />
               )}

@@ -19,7 +19,7 @@ export function useHealthViewModel() {
     } catch (error) {
       setServiceName(null);
       setConnectionState("error");
-      setErrorMessage(error instanceof Error ? error.message : "No fue posible conectar con la API.");
+      setErrorMessage(error instanceof Error ? error.message : "MediVoz no tiene conexión.");
     }
   }, []);
 

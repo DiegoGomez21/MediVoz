@@ -86,10 +86,10 @@ describe("SettingsScreen", () => {
     const screen = await render();
 
     expect(getSettings().aiEnabled).toBe(true);
-    expect(visibleText(screen)).toContain("Lo que dices pasa por un modelo de IA de OpenCode para entenderte y hacer lo que pides. Tu voz se transcribe en el servidor. Nada se guarda.");
+    expect(visibleText(screen)).toContain("Para entenderte mejor, MediVoz envía lo que dices a un servicio de inteligencia artificial (OpenCode). No se guarda tu voz ni lo que dices.");
 
     await act(async () => {
-      findSwitch(screen, "Usar IA para entender mejor").props.onValueChange(false);
+      findSwitch(screen, "Entender mejor con inteligencia artificial").props.onValueChange(false);
     });
 
     expect(getSettings().aiEnabled).toBe(false);
@@ -130,7 +130,7 @@ describe("SettingsScreen", () => {
       expect(mockRecorder.stop).toHaveBeenCalled();
       expect(transcribeRecording).toHaveBeenCalledWith("file:///cache/mic-test.m4a");
       const text = visibleText(screen);
-      expect(text).toContain("Permiso del micrófono concedido.");
+      expect(text).toContain("MediVoz puede usar el micrófono.");
       expect(text).toContain("Se oyó tu voz con buen volumen.");
       expect(text).toContain("Entendí: «Ya me tomé el losartán»");
       expect(text).toContain("Todo funciona. Ya puedes hablar con MediVoz.");
@@ -153,7 +153,7 @@ describe("SettingsScreen", () => {
       await press(screen, "Probar el micrófono");
 
       expect(mockRecorder.record).not.toHaveBeenCalled();
-      expect(visibleText(screen)).toContain("MediVoz no tiene permiso para usar el micrófono. Actívalo en los ajustes del teléfono: Aplicaciones, Expo Go, Permisos, Micrófono.");
+      expect(visibleText(screen)).toContain("MediVoz no tiene permiso para usar el micrófono. Actívalo en los ajustes del teléfono: Aplicaciones, MediVoz (o Expo Go), Permisos, Micrófono.");
       const openSettings = jest.spyOn(Linking, "openSettings").mockResolvedValue();
       await press(screen, "Abrir los ajustes del teléfono");
       expect(openSettings).toHaveBeenCalledTimes(1);
@@ -217,25 +217,25 @@ describe("SettingsScreen", () => {
   it("shows the catalog and updates it from the official source", async () => {
     updateCatalog.mockResolvedValue({ total: 1600, source: "official", updated_at: "2026-11-10T15:00:00Z" });
     const screen = await render();
-    await openSection(screen, "Catálogo de medicamentos");
+    await openSection(screen, "Lista de medicamentos");
 
-    expect(visibleText(screen).some((text) => typeof text === "string" && text.startsWith("1525 medicamentos del CUM. Versión incluida con la app"))).toBe(true);
+    expect(visibleText(screen).some((text) => typeof text === "string" && text.startsWith("1525 medicamentos del INVIMA. Es la lista que viene con MediVoz"))).toBe(true);
 
-    await press(screen, "Actualizar catálogo desde la fuente oficial");
+    await press(screen, "Actualizar la lista de medicamentos");
 
     expect(updateCatalog).toHaveBeenCalledTimes(1);
-    expect(visibleText(screen).some((text) => typeof text === "string" && text.startsWith("1600 medicamentos del CUM. Actualizado desde la fuente oficial"))).toBe(true);
+    expect(visibleText(screen).some((text) => typeof text === "string" && text.startsWith("1600 medicamentos del INVIMA. Lista actualizada"))).toBe(true);
   });
 
   it("keeps the catalog and explains when the official source fails", async () => {
     updateCatalog.mockRejectedValue(new Error("No fue posible consultar la fuente oficial del INVIMA. Se conserva el catálogo actual."));
     const screen = await render();
-    await openSection(screen, "Catálogo de medicamentos");
+    await openSection(screen, "Lista de medicamentos");
 
-    await press(screen, "Actualizar catálogo desde la fuente oficial");
+    await press(screen, "Actualizar la lista de medicamentos");
 
     expect(visibleText(screen)).toContain("No fue posible consultar la fuente oficial del INVIMA. Se conserva el catálogo actual.");
-    expect(visibleText(screen).some((text) => typeof text === "string" && text.startsWith("1525 medicamentos del CUM."))).toBe(true);
+    expect(visibleText(screen).some((text) => typeof text === "string" && text.startsWith("1525 medicamentos del INVIMA."))).toBe(true);
   });
 
   it("reports the connection with the server and lets the user retry", async () => {
@@ -243,13 +243,13 @@ describe("SettingsScreen", () => {
     const screen = await render();
     await openSection(screen, "Conexión");
 
-    expect(visibleText(screen)).toContain("Sin conexión con el servidor");
+    expect(visibleText(screen)).toContain("MediVoz no tiene conexión");
     expect(visibleText(screen)).toContain("No hay conexión con MediVoz.");
 
     getHealthStatus.mockResolvedValue({ status: "ok", service: "medivoz-api" });
-    await press(screen, "Probar la conexión con el servidor");
+    await press(screen, "Probar la conexión");
 
-    expect(visibleText(screen)).toContain("Conectado al servidor de MediVoz");
+    expect(visibleText(screen)).toContain("MediVoz está conectado");
   });
 
   it("restores the default settings after confirming", async () => {

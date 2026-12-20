@@ -37,7 +37,7 @@ function Pulse({ children, style }) {
 // Texto, icono y aviso de cada etapa de la llamada.
 const CALL_STATES = {
   listening: { label: "Te escucho...", icon: "mic" },
-  transcribing: { label: "Transcribiendo...", icon: "ellipsis-horizontal" },
+  transcribing: { label: "Entendiendo lo que dijiste...", icon: "ellipsis-horizontal" },
   thinking: { label: "Pensando...", icon: "ellipsis-horizontal" },
   speaking: { label: "Hablando...", icon: "volume-high" }
 };

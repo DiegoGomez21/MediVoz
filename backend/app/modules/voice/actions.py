@@ -72,7 +72,7 @@ def register_dose(db: Session, medication: Medication | None, now: datetime | No
 
     pending = [reminder for reminder in reminders if _is_pending(reminder)]
     if not pending:
-        return True, f"Ya tenías registradas las tomas de {medication.name} de hoy. No desconté nada del inventario."
+        return True, f"Ya tenías registradas las tomas de {medication.name} de hoy. No desconté nada."
 
     current = _minutes(_now_hhmm(now))
     nearest = min(pending, key=lambda reminder: abs(_minutes(reminder.time_of_day) - current))
@@ -97,12 +97,12 @@ def check_inventory(db: Session, medication: Medication | None) -> tuple[bool, s
 
     medications = medications_repository.list_medications(db)
     if not medications:
-        return True, "Todavía no tienes medicamentos registrados en el inventario."
+        return True, "Todavía no tienes medicamentos guardados."
 
     low_stock = [medication.name for medication in medications if medication.is_stock_low]
     message = f"Tienes {len(medications)} medicamentos registrados."
     if low_stock:
-        message += f" Con stock bajo: {', '.join(low_stock)}."
+        message += f" Se están acabando: {', '.join(low_stock)}."
     else:
         message += " Ninguno está en nivel crítico."
     return True, message

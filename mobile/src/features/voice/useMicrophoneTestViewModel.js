@@ -52,7 +52,7 @@ export function useMicrophoneTestViewModel() {
       const text = await transcribeRecording(recorder.uri);
       setResult({ permission: true, level, text, error: null });
     } catch (error) {
-      setResult({ permission: true, level, text: null, error: error instanceof Error && error.message ? error.message : "No fue posible transcribir la grabación." });
+      setResult({ permission: true, level, text: null, error: error instanceof Error && error.message ? error.message : "No pude entender la grabación. Inténtalo de nuevo." });
     }
     setPhase("done");
   }, [recorder]);

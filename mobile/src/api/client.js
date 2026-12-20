@@ -4,7 +4,7 @@ const DEFAULT_API_URL = "http://10.0.2.2:8000";
 
 export const API_URL = process.env.EXPO_PUBLIC_API_URL ?? DEFAULT_API_URL;
 
-const OFFLINE_MESSAGE = "No hay conexión con MediVoz. Revisa que el servidor esté encendido y que el Wi-Fi esté activo.";
+const OFFLINE_MESSAGE = "MediVoz no tiene conexión. Revisa el Wi-Fi o los datos del celular e inténtalo de nuevo.";
 
 export class ApiError extends Error {
   constructor(message, status) {
@@ -33,12 +33,12 @@ async function errorFromResponse(response) {
       forgetProfile();
       return new ApiError("Elige de nuevo quién usa MediVoz.", 404);
     }
-    return new ApiError("Ese registro ya no existe. Actualiza la pantalla.", 404);
+    return new ApiError("Eso ya no está guardado. Vuelve a abrir la pantalla.", 404);
   }
   if (response.status === 400) {
     return new ApiError("Algunos datos no son válidos. Revísalos e inténtalo de nuevo.", 400);
   }
-  return new ApiError(`El servidor de MediVoz respondió con un error (${response.status}).`, response.status);
+  return new ApiError("Algo falló en MediVoz. Inténtalo de nuevo en un momento.", response.status);
 }
 
 const dataListeners = new Set();

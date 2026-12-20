@@ -29,10 +29,10 @@ describe("InventoryScreen", () => {
     const screen = await render();
     const text = visibleText(screen);
 
-    expect(text).toContain("1 medicamento con stock bajo");
+    expect(text).toContain("1 medicamento por agotarse");
     expect(text).toContain("2 unidades disponibles");
     expect(text).toContain("12 unidades disponibles");
-    expect(text).toContain("Nivel crítico: 1 unidad");
+    expect(text).toContain("Avisa cuando queden 1 unidad");
   });
 
   it("lists first the medications that are running out", async () => {
@@ -60,7 +60,7 @@ describe("InventoryScreen", () => {
 
     expect(updateMedication).toHaveBeenCalledWith(1, { stock_quantity: 42 });
     expect(visibleText(screen)).toContain("42 unidades disponibles");
-    expect(visibleText(screen)).not.toContain("1 medicamento con stock bajo");
+    expect(visibleText(screen)).not.toContain("1 medicamento por agotarse");
   });
 
   it("invites to register a medication when the inventory is empty", async () => {
@@ -68,6 +68,6 @@ describe("InventoryScreen", () => {
 
     const screen = await render();
 
-    expect(visibleText(screen)).toContain("Registra un medicamento para llevar su inventario.");
+    expect(visibleText(screen)).toContain("Agrega un medicamento para saber cuánto te queda.");
   });
 });

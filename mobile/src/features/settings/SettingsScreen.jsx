@@ -22,13 +22,13 @@ const ALARM_SAMPLE = { text: "Esta es una prueba de la alarma. Hora de tu medica
 
 function catalogSummary(status) {
   if (!status || status.total === 0) {
-    return "El catálogo está vacío.";
+    return "La lista está vacía.";
   }
-  const count = `${formatCount(status.total, "medicamento", "medicamentos")} del CUM.`;
+  const count = `${formatCount(status.total, "medicamento", "medicamentos")} del INVIMA.`;
   if (status.source !== "official") {
-    return `${count} Versión incluida con la app.`;
+    return `${count} Es la lista que viene con MediVoz.`;
   }
-  return `${count} Actualizado desde la fuente oficial${status.updated_at ? ` el ${formatLongDate(status.updated_at)}` : ""}.`;
+  return `${count} Lista actualizada${status.updated_at ? ` el ${formatLongDate(status.updated_at)}` : ""}.`;
 }
 
 export function SettingsScreen({ onBack, onChangeProfile }) {
@@ -42,13 +42,13 @@ export function SettingsScreen({ onBack, onChangeProfile }) {
   const profile = PERFORMANCE_PROFILES.find((option) => option.value === settings.performance);
   const alarmWait = ALARM_WAITS.find((option) => option.value === settings.alarmWaitSeconds);
   const textSize = TEXT_SIZES.find((option) => option.value === settings.textSize);
-  const connectionText = health.isChecking ? "Verificando la conexión..." : health.isConnected ? "Conectado al servidor de MediVoz" : "Sin conexión con el servidor";
+  const connectionText = health.isChecking ? "Verificando la conexión..." : health.isConnected ? "MediVoz está conectado" : "MediVoz no tiene conexión";
 
   const updateCatalog = async () => {
     const status = await catalog.updateFromOfficialSource();
     if (status) {
       notifySuccess();
-      showToast({ message: `Catálogo actualizado: ${formatCount(status.total, "medicamento", "medicamentos")}`, tone: "success" });
+      showToast({ message: `Lista actualizada: ${formatCount(status.total, "medicamento", "medicamentos")}`, tone: "success" });
     }
   };
 
@@ -80,8 +80,8 @@ export function SettingsScreen({ onBack, onChangeProfile }) {
           </View>
           <Button accessibilityLabel="Probar la voz" icon="volume-high" onPress={() => speak(VOICE_SAMPLE)} title="Probar la voz" variant="secondary" />
           <SwitchRow
-            description="Lo que dices pasa por un modelo de IA de OpenCode para entenderte y hacer lo que pides. Tu voz se transcribe en el servidor. Nada se guarda."
-            label="Usar IA para entender mejor"
+            description="Para entenderte mejor, MediVoz envía lo que dices a un servicio de inteligencia artificial (OpenCode). No se guarda tu voz ni lo que dices."
+            label="Entender mejor con inteligencia artificial"
             onValueChange={(value) => updateSetting("aiEnabled", value)}
             value={settings.aiEnabled}
           />
@@ -115,8 +115,8 @@ export function SettingsScreen({ onBack, onChangeProfile }) {
             value={settings.highContrast}
           />
           <View style={styles.group}>
-            <Text style={styles.label}>Perfil de rendimiento</Text>
-            <SegmentedControl accessibilityLabel="Perfil de rendimiento" onChange={(value) => updateSetting("performance", value)} options={PERFORMANCE_PROFILES} value={settings.performance} />
+            <Text style={styles.label}>Animaciones</Text>
+            <SegmentedControl accessibilityLabel="Animaciones" onChange={(value) => updateSetting("performance", value)} options={PERFORMANCE_PROFILES} value={settings.performance} />
             <Text style={styles.helper}>{profile?.description}</Text>
             {settings.performance === "fluido" && theme.motionLevel === "reduced" ? (
               <Text style={styles.helper}>Tu celular pide reducir el movimiento, así que MediVoz solo usa transiciones suaves.</Text>
@@ -130,16 +130,16 @@ export function SettingsScreen({ onBack, onChangeProfile }) {
           />
         </Disclosure>
 
-        <Disclosure icon="library-outline" summary={catalog.isLoading ? "Consultando..." : catalogSummary(catalog.status)} title="Catálogo de medicamentos">
-          <Text style={styles.body}>{catalog.isLoading ? "Consultando el catálogo..." : catalogSummary(catalog.status)}</Text>
-          <Text style={styles.helper}>Los nombres provienen del Código Único de Medicamentos del INVIMA (Datos Abiertos Colombia). Sirven para identificar el medicamento; no reemplazan la fórmula médica.</Text>
+        <Disclosure icon="library-outline" summary={catalog.isLoading ? "Consultando..." : catalogSummary(catalog.status)} title="Lista de medicamentos">
+          <Text style={styles.body}>{catalog.isLoading ? "Consultando la lista..." : catalogSummary(catalog.status)}</Text>
+          <Text style={styles.helper}>Los nombres vienen de la lista oficial del INVIMA. Sirven para reconocer el medicamento; no reemplazan la fórmula médica.</Text>
           {catalog.errorMessage ? <Notice>{catalog.errorMessage}</Notice> : null}
           <Button
-            accessibilityLabel="Actualizar catálogo desde la fuente oficial"
+            accessibilityLabel="Actualizar la lista de medicamentos"
             icon="cloud-download-outline"
             loading={catalog.isUpdating}
             onPress={updateCatalog}
-            title={catalog.isUpdating ? "Actualizando..." : "Actualizar catálogo"}
+            title={catalog.isUpdating ? "Actualizando..." : "Actualizar la lista"}
             variant="secondary"
           />
           {catalog.isUpdating ? <Text style={styles.helper}>La descarga puede tardar cerca de un minuto. Necesita internet.</Text> : null}
@@ -154,14 +154,14 @@ export function SettingsScreen({ onBack, onChangeProfile }) {
             />
             <Text style={styles.statusText}>{connectionText}</Text>
           </View>
-          <Text selectable style={styles.helper}>{health.apiUrl}</Text>
+          <Text selectable style={styles.helper}>{`Dirección: ${health.apiUrl}`}</Text>
           {health.errorMessage ? <Notice>{health.errorMessage}</Notice> : null}
-          <Button accessibilityLabel="Probar la conexión con el servidor" disabled={health.isChecking} icon="refresh" onPress={health.checkConnection} title="Probar conexión" variant="secondary" />
+          <Button accessibilityLabel="Probar la conexión" disabled={health.isChecking} icon="refresh" onPress={health.checkConnection} title="Probar conexión" variant="secondary" />
         </Disclosure>
 
         <Disclosure icon="information-circle-outline" summary={`MediVoz ${APP_VERSION}`} title="Acerca de">
           <Text style={styles.body}>{`MediVoz ${APP_VERSION}`}</Text>
-          <Text style={styles.helper}>Asistente para la gestión de medicamentos en el hogar. Proyecto de grado, Universidad Industrial de Santander.</Text>
+          <Text style={styles.helper}>Te ayuda con tus medicamentos en casa. Proyecto de grado, Universidad Industrial de Santander.</Text>
           <ConfirmButton accessibilityLabel="Restablecer ajustes" confirmTitle="Confirmar restablecer" icon="refresh-circle-outline" onConfirm={restoreDefaults} title="Restablecer ajustes" />
         </Disclosure>
       </View>

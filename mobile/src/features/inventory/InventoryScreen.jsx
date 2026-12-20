@@ -52,11 +52,11 @@ function InventoryCard({ medication, isSaving, onRestock }) {
         </View>
         {isLow ? <Badge icon="alert-circle" tone="danger">Por agotarse</Badge> : null}
       </View>
-      <ProgressBar accessibilityLabel={`Existencias de ${medication.name}`} tone={isLow ? "danger" : "success"} value={stockRatio(medication)} />
+      <ProgressBar accessibilityLabel={`Cuánto queda de ${medication.name}`} tone={isLow ? "danger" : "success"} value={stockRatio(medication)} />
       <Text style={[styles.quantity, isLow ? styles.quantityLow : null]}>
         {medication.stock_quantity === 1 ? "1 unidad disponible" : `${medication.stock_quantity} unidades disponibles`}
       </Text>
-      <Text style={styles.details}>{`Nivel crítico: ${formatUnits(medication.critical_stock_quantity)}`}</Text>
+      <Text style={styles.details}>{`Avisa cuando queden ${formatUnits(medication.critical_stock_quantity)}`}</Text>
       {supply ? <Text style={styles.details}>{supply}</Text> : null}
 
       {isRestocking ? (
@@ -96,16 +96,16 @@ export function InventoryScreen() {
   };
 
   return (
-    <Screen description="Consulta las existencias e identifica los medicamentos próximos a agotarse." title="Inventario">
+    <Screen description="Mira cuánto queda de cada medicamento y cuáles se están acabando." title="Inventario">
       {lowStockCount > 0 ? (
         <View accessibilityRole="alert" style={styles.alert}>
           <Ionicons color={theme.colors.onInk} name="alert-circle" size={26} />
-          <Text style={styles.alertText}>{`${lowStockCount} ${lowStockCount === 1 ? "medicamento" : "medicamentos"} con stock bajo`}</Text>
+          <Text style={styles.alertText}>{`${lowStockCount} ${lowStockCount === 1 ? "medicamento" : "medicamentos"} por agotarse`}</Text>
         </View>
       ) : null}
       {isLoading ? <ActivityIndicator color={theme.colors.ink} /> : null}
       {errorMessage ? <Notice onRetry={viewModel.hasLoaded ? null : viewModel.loadMedications}>{errorMessage}</Notice> : null}
-      {viewModel.hasLoaded && medications.length === 0 ? <Text style={styles.details}>Registra un medicamento para llevar su inventario.</Text> : null}
+      {viewModel.hasLoaded && medications.length === 0 ? <Text style={styles.details}>Agrega un medicamento para saber cuánto te queda.</Text> : null}
       <View style={styles.list}>
         {sortedMedications.map((medication) => <InventoryCard isSaving={viewModel.isSaving} key={medication.id} medication={medication} onRestock={restock} />)}
       </View>

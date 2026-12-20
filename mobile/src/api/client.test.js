@@ -37,7 +37,7 @@ describe("API client", () => {
     const request = getJson("/medications");
 
     await expect(request).rejects.toBeInstanceOf(ApiError);
-    await expect(request).rejects.toThrow("No hay conexión con MediVoz. Revisa que el servidor esté encendido y que el Wi-Fi esté activo.");
+    await expect(request).rejects.toThrow("MediVoz no tiene conexión. Revisa el Wi-Fi o los datos del celular e inténtalo de nuevo.");
   });
 
   it("shows the explanation the API gives when an external service fails", async () => {
@@ -55,7 +55,7 @@ describe("API client", () => {
       }
     });
 
-    await expect(getJson("/medications")).rejects.toThrow("El servidor de MediVoz respondió con un error (500).");
+    await expect(getJson("/medications")).rejects.toThrow("Algo falló en MediVoz. Inténtalo de nuevo en un momento.");
   });
 
   it("does not show the technical detail of a validation error", async () => {
@@ -69,7 +69,7 @@ describe("API client", () => {
 
     const request = deleteRequest("/reminders/9");
 
-    await expect(request).rejects.toThrow("Ese registro ya no existe. Actualiza la pantalla.");
+    await expect(request).rejects.toThrow("Eso ya no está guardado. Vuelve a abrir la pantalla.");
     await expect(request).rejects.toMatchObject({ status: 404 });
   });
 
