@@ -29,3 +29,6 @@ ios/
 # OS / editors
 .DS_Store
 .vscode/
+
+# One-line settings export (holds keys)
+medivoz-config.json

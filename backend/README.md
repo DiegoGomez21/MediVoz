@@ -154,3 +154,26 @@ Cada tarea tiene su tope diario (`*_DAILY_LIMIT`) y cualquier servidor con forma
 ### La app como "ejecutable"
 
 La app móvil se instala como APK de Android. La URL de la API queda fija al compilar con `EXPO_PUBLIC_API_URL=http://<ip-tailscale-del-servidor>:8000`, y se genera con EAS Build (`eas build -p android --profile preview`, perfil con `"buildType": "apk"`).
+
+## Settings in one variable (`MEDIVOZ_CONFIG`)
+
+Every server setting can travel in one environment variable holding JSON. It is validated at start-up
+(an unknown key, a wrong type or a bad URL stops the server and names the field, never its value) and
+it wins over the individual `MEDIVOZ_*` variables.
+
+```json
+{
+  "api_token": "<token the app sends>",
+  "provider_api_key": "<key shared by ai, stt and agent>",
+  "ai": {"enabled": true, "provider": "openai_compatible", "base_url": "https://…/v1", "model": "…", "reasoning_effort": "minimal", "daily_limit": 200},
+  "stt": {"base_url": "https://…/v1", "model": "…", "reasoning_effort": "none", "daily_limit": 100},
+  "agent": {"provider": "openai", "model": "…", "effort": "low", "thinking": "off", "daily_limit": 200}
+}
+```
+
+Every key is optional; `ai`, `stt` and `agent` may carry their own `api_key`. Also accepted:
+`database_url`, `anthropic_api_key`.
+
+- `python -m app` checks `MEDIVOZ_CONFIG` and lists the variables it sets.
+- `python -m app --export` writes the settings in use to `medivoz-config.json` as one line, ready to
+  paste into the hosting panel. The file holds keys and is ignored by git.
