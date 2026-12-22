@@ -10,12 +10,14 @@ import binascii
 from array import array
 import logging
 import os
+import re
 import shutil
 import subprocess
 import tempfile
 import urllib.error
 from datetime import date
 
+from app.modules.voice import nlp
 from app.modules.voice.llm_fallback import _post_json, openai_headers, take_daily_quota
 
 logger = logging.getLogger(__name__)
@@ -33,10 +35,12 @@ TIMEOUT_SECONDS = 30.0
 # could take as "I took it". It now answers this marker instead.
 NO_SPEECH = "[SIN VOZ]"
 PROMPT = (
-    "Transcribe literalmente lo que dice la persona, en español. Puede ser una persona mayor que habla bajo, "
-    "despacio o con pausas para respirar: transcribe todo lo que dice, sin resumir ni inventar palabras. "
-    f"Si no se oye a nadie hablando (solo ruido o silencio), responde exactamente {NO_SPEECH}. "
-    "Responde solo con el texto, sin comillas."
+    "Transcribe palabra por palabra, en español, a la persona que habla más cerca del teléfono. Es una persona mayor: "
+    "habla bajo, despacio, con poco aire y con pausas para respirar entre palabras. Espera hasta el final del audio y une "
+    "todos los pedazos. Puede haber un televisor, un radio u otras personas al fondo: suenan más lejos y con eco; no "
+    "transcribas lo que dicen. No resumas, no corrijas ni completes con palabras que no oíste. Pon mucho cuidado en «no», "
+    "«ya» y «todavía», porque cambian el sentido. "
+    f"Si nadie habla cerca del teléfono, responde exactamente {NO_SPEECH}. Responde solo con el texto, sin comillas."
 )
 
 _usage: dict = {"day": None, "count": 0}
@@ -48,8 +52,17 @@ SILENT_MESSAGE = (
 )
 # Peak of a 16-bit sample. A real room never records below this; a blocked microphone records pure zeros.
 SILENT_PEAK = 30
-# A 32 kbps mp3 shorter than a quarter of a second holds no word.
-MIN_PHRASE_BYTES = 1000
+# About -50 dB: below this, what barely stands out is the room, not a faint voice.
+QUIET_PEAK = 104
+# Takes away the rumble and 12 dB of steady noise. More than that also takes away parts of a breathless voice.
+LESS_NOISE = "highpass=f=90,afftdn=nr=12:nf=-40:tn=1"
+SAMPLE_RATE = 16000
+# 30 ms of samples: the step used to tell the voice from the room.
+FRAME = 480
+MARGIN_FRAMES = 12
+# How much of the room is left between words, and how much a faint voice can be raised.
+PAUSE_GAIN = 0.12
+MAX_GAIN = 200
 
 
 class TranscriptionUnavailable(Exception):
@@ -60,30 +73,57 @@ class SilentRecording(Exception):
     """The recording holds no sound at all: the phone's microphone is blocked or taken by another app."""
 
 
-def _is_silent(wav: bytes) -> bool:
-    start = wav.find(b"data") + 8
-    samples = array("h", wav[start:len(wav) - (len(wav) - start) % 2])
-    return max(map(abs, samples), default=0) < SILENT_PEAK
+def _phrase(samples: array) -> array | None:
+    """Just the phrase, at an even volume and with the room turned down in its pauses. None when nobody speaks.
+
+    Everything is relative to this recording: a fixed level cut faint voices, and raising the volume of each stretch
+    on its own (dynaudnorm) also raised the television in the pauses. Measured with scripts/voice_bench.py.
+    """
+    peaks = [max(map(abs, samples[i : i + FRAME])) for i in range(0, len(samples) - FRAME + 1, FRAME)]
+    ranked = sorted(peaks)
+    if not ranked:
+        return None
+    room, voice = ranked[len(ranked) // 10], ranked[int(len(ranked) * 0.97)]
+    heard = [i for i, peak in enumerate(peaks) if peak > max(room * 1.6, voice * 0.05)]
+    if not heard or (voice < QUIET_PEAK and voice < room * 3):
+        return None
+    first, last = max(0, heard[0] - MARGIN_FRAMES), min(len(peaks), heard[-1] + MARGIN_FRAMES)
+    volume = min(MAX_GAIN, 28000 / max(voice, 1))
+    phrase, gain, hold = array("h"), PAUSE_GAIN, 0
+    for i in range(first, last):
+        # Opens 120 ms before the voice and stays 240 ms after it: soft beginnings and endings are kept.
+        hold = 8 if max(peaks[i : i + 4]) > voice * 0.22 else hold - 1
+        goal = 1.0 if hold > 0 else PAUSE_GAIN
+        step = (goal - gain) / FRAME
+        phrase.extend(
+            max(-32767, min(32767, int(sample * volume * (gain + step * n))))
+            for n, sample in enumerate(samples[i * FRAME : (i + 1) * FRAME])
+        )
+        gain = goal
+    return phrase
+
+
+def _echoes_the_hint(text: str, medication_names: list[str]) -> bool:
+    """With a voice it cannot make out, the model may answer names from the list ("Losartán, Metformina.").
+
+    Taken as said, that could record a dose nobody took. A person naming two joins them with "y" or adds a verb.
+    """
+    names = [set(re.findall(r"\w+", nlp.normalize(name))) for name in medication_names]
+    said = set(re.findall(r"\w+", nlp.normalize(text))) - {"el", "la"}
+    return sum(bool(name & said) for name in names) >= 2 and said <= set().union(*names)
 
 
 def is_enabled() -> bool:
     return bool(os.getenv("MEDIVOZ_STT_BASE_URL") and os.getenv("MEDIVOZ_STT_MODEL"))
 
 
-# Cuts the quiet before and after the phrase: the detector waits 2.5 s of silence before sending.
-TRIM = (
-    "silenceremove=start_periods=1:start_threshold=-50dB:start_silence=0.3,areverse,"
-    "silenceremove=start_periods=1:start_threshold=-50dB:start_silence=0.3,areverse"
-)
-
-
 def _ffmpeg(ffmpeg: str, source: list[str], output: list[str], data: bytes | None = None) -> bytes:
-    command = [ffmpeg, "-loglevel", "error", *source, "-ac", "1", "-ar", "16000", *output, "pipe:1"]
+    command = [ffmpeg, "-loglevel", "error", *source, "-ac", "1", "-ar", str(SAMPLE_RATE), *output, "pipe:1"]
     return subprocess.run(command, input=data, capture_output=True, timeout=15, check=True).stdout
 
 
 def _prepare(audio_base64: str, audio_format: str) -> tuple[str, str] | None:
-    """A small mp3 of just the phrase, with an evened-out volume. None when nothing rises above the room noise.
+    """A small mp3 of just the phrase (see _phrase). None when nothing rises above the room noise.
 
     The provider refused the Android phone's m4a recordings, and a trimmed 32 kbps mp3 came back in about
     1.8 s against 3.1 s for the whole wav, with the same words (measured 2026-12-20). Without ffmpeg, or if
@@ -98,14 +138,18 @@ def _prepare(audio_base64: str, audio_format: str) -> tuple[str, str] | None:
             source = os.path.join(folder, f"input.{audio_format}")
             with open(source, "wb") as file:
                 file.write(base64.b64decode(audio_base64, validate=True))
-            wav = _ffmpeg(ffmpeg, ["-i", source], ["-f", "wav"])
-        if _is_silent(wav):
+            samples = array("h", _ffmpeg(ffmpeg, ["-i", source], ["-f", "s16le"]))
+        if max(map(abs, samples), default=0) < SILENT_PEAK:
             raise SilentRecording()
-        mp3 = _ffmpeg(ffmpeg, ["-f", "wav", "-i", "pipe:0"], ["-af", f"{TRIM},dynaudnorm", "-b:a", "32k", "-f", "mp3"], wav)
+        raw = ["-f", "s16le", "-ar", str(SAMPLE_RATE), "-ac", "1", "-i", "pipe:0"]
+        phrase = _phrase(array("h", _ffmpeg(ffmpeg, raw, ["-af", LESS_NOISE, "-f", "s16le"], samples.tobytes())))
+        if phrase is None:
+            return None
+        mp3 = _ffmpeg(ffmpeg, raw, ["-b:a", "32k", "-f", "mp3"], phrase.tobytes())
     except (OSError, subprocess.SubprocessError, binascii.Error) as error:
         logger.warning("Audio conversion failed (format %s): %s", audio_format, type(error).__name__)
         return audio_base64, audio_format
-    return (base64.b64encode(mp3).decode(), "mp3") if len(mp3) > MIN_PHRASE_BYTES else None
+    return base64.b64encode(mp3).decode(), "mp3"
 
 
 def transcribe(audio_base64: str, audio_format: str, medication_names: list[str] = (), today: date | None = None) -> str | None:
@@ -160,4 +204,6 @@ def transcribe(audio_base64: str, audio_format: str, medication_names: list[str]
     message = choice.get("message", {})
     # Some audio models (MiMo) put the dictation in the reasoning field and leave content empty.
     text = (message.get("content") or message.get("reasoning_content") or "").strip()
-    return text if choice.get("finish_reason") == "stop" and text and NO_SPEECH not in text else None
+    if choice.get("finish_reason") != "stop" or not text or NO_SPEECH in text or _echoes_the_hint(text, medication_names):
+        return None
+    return text

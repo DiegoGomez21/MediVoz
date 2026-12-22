@@ -9,15 +9,17 @@ medication names leave the server, and nothing of it is stored here (RNF-02). An
 None, so the rules' answer stands.
 """
 
+import io
 import json
 import logging
 import os
 import re
-import urllib.request
+import urllib.error
 import uuid
 from datetime import date
 from typing import Literal
 
+import httpx
 from pydantic import BaseModel
 
 from app.modules.voice import nlp
@@ -52,6 +54,9 @@ class AiCommand(BaseModel):
     medication_id: int | None
     time_of_day: str | None
 
+
+# One open connection for every call: a spoken phrase makes two or three, and opening each took about 0.2 s more.
+_http = httpx.Client(limits=httpx.Limits(keepalive_expiry=120))
 
 # Calls made today. shortcut: kept in memory, so it resets on restart; move it to the database if the API runs on several workers.
 _usage: dict = {"day": None, "count": 0}
@@ -111,9 +116,10 @@ def openai_headers(api_key: str | None) -> dict:
 
 
 def _post_json(url: str, body: dict, headers: dict, timeout: float = TIMEOUT_SECONDS) -> dict:
-    request = urllib.request.Request(url, data=json.dumps(body).encode(), headers=headers, method="POST")
-    with urllib.request.urlopen(request, timeout=timeout) as response:
-        return json.load(response)
+    response = _http.post(url, json=body, headers=headers, timeout=timeout)
+    if response.is_error:
+        raise urllib.error.HTTPError(url, response.status_code, response.reason_phrase, response.headers, io.BytesIO(response.content))
+    return response.json()
 
 
 def _ask_open_model(prompt: str) -> AiCommand | None:

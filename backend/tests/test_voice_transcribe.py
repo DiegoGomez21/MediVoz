@@ -1,8 +1,10 @@
 import base64
 import io
+import math
 import shutil
 import subprocess
 import urllib.error
+from array import array
 
 import pytest
 from fastapi.testclient import TestClient
@@ -125,6 +127,35 @@ def test_names_the_persons_medications_so_the_model_spells_them_right(client: Te
     instruction = calls[0][1]["messages"][0]["content"][0]
     assert instruction["type"] == "text"
     assert "Losartán" in instruction["text"]
+
+
+def test_never_takes_the_list_of_names_read_back_as_the_persons_words(client: TestClient, fake_stt):
+    _, answer = fake_stt
+    for name in ("Losartán", "Metformina", "Ácido fólico"):
+        client.post("/medications", json={"name": name, "dose_label": "1"})
+
+    for text, status in (
+        ("Losartán, Metformina, Ácido fólico.", 503),
+        ("Losartán. Metformina. La metformina.", 503),
+        ("El losartán y la metformina.", 200),
+        ("El ácido fólico.", 200),
+    ):
+        answer["content"] = text
+        assert client.post("/voice/transcribe", json={"audio_base64": AUDIO, "format": "m4a"}).status_code == status, text
+
+
+def test_raises_a_faint_voice_and_turns_the_room_down_in_the_pauses():
+    def tone(seconds: float, level: int) -> list[int]:
+        return [int(level * math.sin(n / 5)) for n in range(int(seconds * stt.SAMPLE_RATE))]
+
+    # A faint voice (level 300) in two pieces, with a television (level 40) before, between and after.
+    phrase = stt._phrase(array("h", tone(2, 40) + tone(1, 300) + tone(1.5, 40) + tone(1, 300) + tone(2, 40)))
+
+    middle = len(phrase) // 2
+    assert 3.5 < len(phrase) / stt.SAMPLE_RATE < 4.5
+    assert max(phrase) > 25000
+    assert max(phrase[middle - 4000 : middle + 4000]) < 1000
+    assert stt._phrase(array("h", tone(3, 40))) is None
 
 
 def test_noise_without_a_voice_asks_to_repeat_instead_of_naming_a_medication(client: TestClient, fake_stt):
