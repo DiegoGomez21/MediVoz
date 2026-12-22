@@ -45,6 +45,8 @@ function chooseVoice(voices) {
 
 // Las voces instaladas no cambian mientras corre la app: se piden una sola vez, salvo que aún no estén listas.
 let installedVoices = null;
+const VOICE_RETRIES = 4;
+const VOICE_RETRY_MS = 1500;
 async function loadVoices() {
   if (!installedVoices?.length) {
     installedVoices = await Speech.getAvailableVoicesAsync().catch(() => []);
@@ -67,7 +69,13 @@ function rankOf(voice) {
 
 /** Las voces en español de este celular, de más a menos cercanas a Colombia: [{ value, label, region }]. */
 export async function listSpanishVoices() {
-  const voices = (await loadVoices()).filter((voice) => /^es\b/.test(languageOf(voice)));
+  let installed = await loadVoices();
+  // Recién encendido el celular, su servicio de voz contesta vacío unos segundos.
+  for (let retry = 0; !installed.length && retry < VOICE_RETRIES; retry += 1) {
+    await new Promise((resolve) => setTimeout(resolve, VOICE_RETRY_MS));
+    installed = await loadVoices();
+  }
+  const voices = installed.filter((voice) => /^es\b/.test(languageOf(voice)));
   const unique = new Map();
   voices.forEach((voice) => {
     // Android repite cada voz: «-local», «-network» (necesita internet) y «-language», que es otra vez la primera.

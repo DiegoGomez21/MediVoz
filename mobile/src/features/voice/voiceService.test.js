@@ -181,6 +181,21 @@ describe("voiceService", () => {
     ]);
   });
 
+  it("asks again for the voices when the phone's speech service was not ready", async () => {
+    jest.useFakeTimers();
+    Speech.getAvailableVoicesAsync.mockResolvedValueOnce([]).mockResolvedValue([{ identifier: "es-us-x-esc-local", language: "es-US" }]);
+    let list;
+    jest.isolateModules(() => {
+      list = require("./voiceService").listSpanishVoices;
+    });
+
+    const voices = list();
+    await jest.advanceTimersByTimeAsync(2000);
+    jest.useRealTimers();
+
+    expect(await voices).toHaveLength(1);
+  });
+
   it("tells when the speech is over, stopped or failed", async () => {
     const onDone = jest.fn();
     const options = await speakWithVoices([], { onDone });
