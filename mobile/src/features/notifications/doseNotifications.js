@@ -7,6 +7,7 @@ import { getSettings } from "../../settings/settingsStore";
 import { formatUnits, unitOf } from "../../utils/format";
 import { getProfiles } from "../profiles/profilesService";
 import { speak } from "../voice/voiceService";
+import { showToast } from "../../feedback/toastStore";
 import { requestAlarmCall } from "./alarmCall";
 import { getReminders, getTodayReminders, markReminderSnoozed, markReminderTaken } from "../reminders/remindersService";
 
@@ -131,6 +132,16 @@ async function planFor(person, now) {
   return { handled, plan: person ? plan.map(({ date, ...alert }) => ({ date, alert: { ...alert, profileId: person.id } })) : plan.map(({ date, ...alert }) => ({ date, alert })) };
 }
 
+let replacing = Promise.resolve();
+let lastAnswer = null;
+
+async function replaceAlerts(plan, handledToday) {
+  const scheduled = await Notifications.getAllScheduledNotificationsAsync();
+  const stale = scheduled.filter(({ content }) => !content.data?.snoozed || handledToday.has(content.data.reminderId));
+  await Promise.all(stale.map((item) => Notifications.cancelScheduledNotificationAsync(item.identifier)));
+  await Promise.all(plan.map((item) => schedule(item.alert, item.date)));
+}
+
 /**
  * Replaces the planned dose alerts with the current plan. Postponed alerts are kept until
  * their dose is recorded. Returns how many were scheduled.
@@ -148,10 +159,10 @@ export async function syncDoseNotifications(now = new Date()) {
   const plans = await Promise.all(people.map((person) => planFor(person, now)));
   const handledToday = new Set(plans.flatMap((item) => item.handled));
   const plan = plans.flatMap((item) => item.plan).sort((a, b) => a.date - b.date).slice(0, MAX_SCHEDULED);
-  const scheduled = await Notifications.getAllScheduledNotificationsAsync();
-  const stale = scheduled.filter(({ content }) => !content.data?.snoozed || handledToday.has(content.data.reminderId));
-  await Promise.all(stale.map((item) => Notifications.cancelScheduledNotificationAsync(item.identifier)));
-  await Promise.all(plan.map((item) => schedule(item.alert, item.date)));
+  // Opening the app updates twice at once; taking turns keeps each dose from sounding twice.
+  const turn = replacing.then(() => replaceAlerts(plan, handledToday));
+  replacing = turn.catch(() => {});
+  await turn;
   return plan.length;
 }
 
@@ -245,9 +256,21 @@ export function startDoseNotifications() {
     timer = setTimeout(() => syncDoseNotifications().catch(() => {}), RESYNC_DELAY_MS);
   };
 
-  const responses = Notifications.addNotificationResponseReceivedListener((response) => {
-    handleDoseResponse(response).catch(() => {});
-  });
+  const respond = (response) => {
+    // Forgotten at once: opening the app again must not answer the same alert again.
+    Notifications.clearLastNotificationResponse();
+    const answer = `${response.notification.request.identifier}/${response.actionIdentifier}`;
+    if (answer === lastAnswer) return;
+    lastAnswer = answer;
+    const isTake = response.actionIdentifier === ACTION_TAKE;
+    handleDoseResponse(response)
+      .then(() => isTake && showToast({ message: "Toma registrada", tone: "success" }))
+      .catch(() => isTake && showToast({ message: "No pudimos guardar la toma. Regístrala en Hoy.", tone: "danger" }));
+  };
+  const responses = Notifications.addNotificationResponseReceivedListener(respond);
+  // With the app closed by Android the listener arrives late: the answer that opened it is read here.
+  const opening = Notifications.getLastNotificationResponse();
+  if (opening) respond(opening);
   const arrivals = Notifications.addNotificationReceivedListener((notification) => openDose(notification.request.content));
   const stopListeningData = onDataChanged(resync);
   // Otra persona elegida: sus alarmas reemplazan a las anteriores.

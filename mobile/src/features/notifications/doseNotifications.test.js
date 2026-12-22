@@ -3,6 +3,7 @@ import * as Notifications from "expo-notifications";
 import { postJson } from "../../api/client";
 import { forgetProfile, setProfile } from "../../profile/profileStore";
 import { updateSetting } from "../../settings/settingsStore";
+import { clearToastSilently, getToast } from "../../feedback/toastStore";
 import { speak } from "../voice/voiceService";
 import { onAlarmCall } from "./alarmCall";
 import {
@@ -14,6 +15,7 @@ import {
   planDoseNotifications,
   snoozeAlarm,
   snoozeDose,
+  startDoseNotifications,
   syncDoseNotifications
 } from "./doseNotifications";
 
@@ -32,7 +34,12 @@ jest.mock("expo-notifications", () => ({
   getAllScheduledNotificationsAsync: jest.fn(() => Promise.resolve([])),
   cancelScheduledNotificationAsync: jest.fn(() => Promise.resolve()),
   cancelAllScheduledNotificationsAsync: jest.fn(() => Promise.resolve()),
-  scheduleNotificationAsync: jest.fn(() => Promise.resolve("id"))
+  scheduleNotificationAsync: jest.fn(() => Promise.resolve("id")),
+  setNotificationHandler: jest.fn(),
+  addNotificationReceivedListener: jest.fn(() => ({ remove: jest.fn() })),
+  addNotificationResponseReceivedListener: jest.fn(() => ({ remove: jest.fn() })),
+  getLastNotificationResponse: jest.fn(() => null),
+  clearLastNotificationResponse: jest.fn()
 }));
 
 jest.mock("../../api/client", () => ({
@@ -64,6 +71,7 @@ function reminder(overrides) {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  Notifications.getAllScheduledNotificationsAsync.mockImplementation(() => Promise.resolve([]));
   forgetProfile();
 });
 
@@ -268,6 +276,18 @@ describe("alerts for someone else's medication", () => {
     ]);
   });
 
+  it("two updates at the same time leave one alert per dose, not two", async () => {
+    const stored = new Map();
+    Notifications.getAllScheduledNotificationsAsync.mockImplementation(async () => [...stored].map(([identifier, content]) => ({ identifier, content })));
+    Notifications.cancelScheduledNotificationAsync.mockImplementation(async (identifier) => stored.delete(identifier));
+    Notifications.scheduleNotificationAsync.mockImplementation(async ({ content }) => stored.set(`alert-${Notifications.scheduleNotificationAsync.mock.calls.length}`, content));
+    getJson.mockImplementation(async (path) => (path === "/reminders" ? [reminder({ time_of_day: "21:00" })] : []));
+
+    await Promise.all([syncDoseNotifications(NOW), syncDoseNotifications(NOW)]);
+
+    expect(stored.size).toBe(7);
+  });
+
   it("schedules nothing on a family member's phone", async () => {
     setProfile("family", { id: 2, name: "María" });
 
@@ -293,5 +313,55 @@ describe("asking for ten more minutes inside the app", () => {
 
     expect(await snoozeAlarm({ reminderId: 4, title: "Hora de tu Losartán", body: "Toma 1 tableta." }, NOW)).toBe(false);
     expect(Notifications.scheduleNotificationAsync).not.toHaveBeenCalled();
+  });
+});
+
+describe("answering an alert when Android had closed the app", () => {
+  const answer = (actionIdentifier) => ({
+    actionIdentifier,
+    notification: { request: { identifier: "alert-1", content: { title: "Hora de tu Losartán", body: "Toma 1 tableta.", data: { reminderId: 4 } } } }
+  });
+
+  beforeEach(() => {
+    clearToastSilently();
+    getJson.mockResolvedValue([]);
+  });
+
+  async function start(response) {
+    Notifications.getLastNotificationResponse.mockReturnValueOnce(response);
+    const stop = startDoseNotifications();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    stop();
+  }
+
+  it("records the dose once, even if the answer also arrives by the listener", async () => {
+    Notifications.addNotificationResponseReceivedListener.mockImplementationOnce((listener) => {
+      setTimeout(() => listener(answer(ACTION_TAKE)), 0);
+      return { remove: jest.fn() };
+    });
+
+    await start(answer(ACTION_TAKE));
+
+    expect(postJson.mock.calls).toEqual([["/reminders/4/taken"]]);
+    expect(getToast().message).toBe("Toma registrada");
+    // Without this, opening the app again would answer the same alert again.
+    expect(Notifications.clearLastNotificationResponse).toHaveBeenCalled();
+  });
+
+  it("opens the alarm when the alert was tapped", async () => {
+    const calls = [];
+    await start({ ...answer(Notifications.DEFAULT_ACTION_IDENTIFIER), notification: { request: { ...answer().notification.request, identifier: "alert-2" } } });
+
+    onAlarmCall((alarm) => calls.push(alarm))();
+
+    expect(calls).toEqual([expect.objectContaining({ reminderId: 4 })]);
+  });
+
+  it("says so when the dose could not be saved", async () => {
+    postJson.mockRejectedValueOnce(new Error("No hay conexión con MediVoz."));
+
+    await start({ ...answer(ACTION_TAKE), notification: { request: { ...answer().notification.request, identifier: "alert-3" } } });
+
+    expect(getToast().message).toBe("No pudimos guardar la toma. Regístrala en Hoy.");
   });
 });

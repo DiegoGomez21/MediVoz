@@ -33,7 +33,7 @@ function subscribe(listener) {
   return () => listeners.delete(listener);
 }
 
-function getToast() {
+export function getToast() {
   return currentToast;
 }
 
