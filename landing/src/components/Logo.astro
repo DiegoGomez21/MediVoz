@@ -1,9 +1,10 @@
 ---
-// Símbolo de MediVoz: una pastilla que también es un globo de voz.
+// Símbolo de MediVoz: una pastilla que suena. El dibujo sale de docs/logos/generar.mjs.
 const { inverso = false } = Astro.props;
-const [izquierda, derecha] = inverso ? ["#fff", "#FFD04F"] : ["#1D4FD7", "#13204A"];
+const [arriba, abajo, ondas] = inverso ? ["#fff", "#FFD04F", "#fff"] : ["#1D4FD7", "#fff", "#13204A"]; // la cabecera es amarilla
 ---
-<svg viewBox="9 23 82 65" width="44" height="35" aria-hidden="true">
-  <path d="M48.3 25H33a22.5 22.5 0 0 0-10.5 42.4V86L41 70h7.3z" fill={izquierda} />
-  <path d="M51.7 25H67a22.5 22.5 0 0 1 0 45H51.7z" fill={derecha} />
+<svg viewBox="10 14 78 72" width="40" height="37" aria-hidden="true">
+  <path d="M13 48V33a16 16 0 0 1 32 0V48z" fill={arriba} />
+  <path d="M13 52V67a16 16 0 0 0 32 0V52z" fill={abajo} />
+  <path d="M57 37a20 20 0 0 1 0 26M71 24a37 37 0 0 1 0 52" fill="none" stroke={ondas} stroke-width="9.5" stroke-linecap="round" />
 </svg>
