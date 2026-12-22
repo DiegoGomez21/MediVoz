@@ -8,13 +8,16 @@ from datetime import datetime
 from sqlalchemy.orm import Session
 
 from app.modules.medications import repository as medications_repository
+from app.modules.medications import service as medications_service
 from app.modules.medications.models import Medication
+from app.modules.medications.schemas import MedicationSchedule, MedicationUpdate
 from app.modules.reminders import service as reminders_service
-from app.modules.reminders.models import STATUS_PENDING, Reminder
-from app.modules.reminders.schemas import ReminderCreate
+from app.modules.reminders.models import STATUS_PENDING, STATUS_SKIPPED, STATUS_TAKEN, Reminder
 from app.modules.voice import nlp
 
 MAX_SPOKEN_STOCK = 4
+# A dose answered this long before its time still counts as that dose.
+EARLY_MINUTES = 60
 
 
 def join(names: list[str]) -> str:
@@ -60,16 +63,23 @@ def _is_pending(reminder: Reminder) -> bool:
     return reminder.today_status == STATUS_PENDING
 
 
-def register_dose(db: Session, medication: Medication | None, now: datetime | None) -> tuple[bool, str]:
+def _today_of(db: Session, medication: Medication, day) -> list[Reminder]:
+    return [reminder for reminder in reminders_service.list_today_reminders(db, day) if reminder.medication_id == medication.id]
+
+
+def _current_dose(pending: list[Reminder], now: datetime | None) -> tuple[Reminder, bool]:
+    """The dose the person is talking about, and whether its time has come (late ones go first)."""
+    current = _minutes(_now_hhmm(now))
+    due = [reminder for reminder in pending if _minutes(reminder.time_of_day) <= current + EARLY_MINUTES]
+    return min(due or pending, key=lambda reminder: abs(_minutes(reminder.time_of_day) - current)), bool(due)
+
+
+def register_dose(db: Session, medication: Medication | None, now: datetime | None, confirmed: bool = False) -> tuple[bool, str]:
     if medication is None:
         return False, "¿Qué medicamento tomaste? Dime su nombre, por ejemplo: «ya tomé la metformina»."
 
     day = now.date() if now else None
-    reminders = [
-        reminder
-        for reminder in reminders_service.list_today_reminders(db, day)
-        if reminder.medication_id == medication.id
-    ]
+    reminders = _today_of(db, medication, day)
     if not reminders:
         return False, f"No encontré un recordatorio activo para {medication.name} hoy. Primero programa un horario."
 
@@ -77,8 +87,14 @@ def register_dose(db: Session, medication: Medication | None, now: datetime | No
     if not pending:
         return True, f"Ya tenías registradas las tomas de {medication.name} de hoy. No desconté nada."
 
-    current = _minutes(_now_hhmm(now))
-    nearest = min(pending, key=lambda reminder: abs(_minutes(reminder.time_of_day) - current))
+    nearest, is_due = _current_dose(pending, now)
+    taken = [reminder for reminder in reminders if reminder.today_status == STATUS_TAKEN]
+    # Saying it twice in the morning must not use up the evening dose.
+    if taken and not is_due and not confirmed:
+        return False, (
+            f"Ya tenías registrada la toma de {medication_label(medication)} {nlp.spoken_of(taken[-1].time_of_day)}. "
+            f"La siguiente es {nlp.spoken_at(nearest.time_of_day)}. No registré otra."
+        )
     reminders_service.mark_taken(db, nearest.id, day)
     db.refresh(medication)
 
@@ -86,6 +102,43 @@ def register_dose(db: Session, medication: Medication | None, now: datetime | No
     if medication.is_stock_low:
         message += f" Atención: {_remaining(medication.stock_quantity).lower()}, conviene reclamar o comprar más."
     return True, message
+
+
+def skip_dose(db: Session, medication: Medication, now: datetime) -> tuple[bool, str]:
+    pending = [reminder for reminder in _today_of(db, medication, now.date()) if _is_pending(reminder)]
+    if not pending:
+        return False, f"No hay tomas de {medication.name} por tomar hoy."
+    reminder, _ = _current_dose(pending, now)
+    reminders_service.log_dose(db, reminder.id, STATUS_SKIPPED, now.date())
+    return True, f"Listo, anoté que hoy no tomas {medication_label(medication)} {nlp.spoken_of(reminder.time_of_day)}."
+
+
+def undo_dose(db: Session, medication: Medication | None, now: datetime) -> tuple[bool, str]:
+    """Undo the last dose answered today, of one medication or of any."""
+    today = _today_of(db, medication, now.date()) if medication else reminders_service.list_today_reminders(db, now.date())
+    answered = [reminder for reminder in today if not _is_pending(reminder)]
+    if not answered:
+        return False, "Hoy no hay ninguna toma registrada para corregir."
+    last = max(answered, key=lambda reminder: reminder.today_logged_at)
+    reminders_service.undo_dose(db, last.id, now.date())
+    return True, f"Listo, {medication_label(last.medication)} {nlp.spoken_of(last.time_of_day)} vuelve a quedar por tomar."
+
+
+def current_times(medication: Medication) -> list[str]:
+    return sorted({reminder.time_of_day for reminder in medication.reminders if reminder.is_active})
+
+
+def set_times(db: Session, medication: Medication, times: list[str]) -> Medication:
+    """Change the hours through the schedule, so the medicine's form and its reminders always agree."""
+    schedule = dict(medication.schedule or {})
+    if not schedule and medication.reminders:
+        schedule["dose_quantity"] = medication.reminders[0].dose_quantity
+    if not times:
+        schedule.update(frequency_type="as_needed", frequency_value=None)
+    elif schedule.get("frequency_type") not in ("every_days", "weekdays"):
+        schedule.update(frequency_type="times_per_day", frequency_value=len(set(times)))
+    schedule["times"] = times
+    return medications_service.update_medication(db, medication.id, MedicationUpdate(schedule=MedicationSchedule(**schedule)))
 
 
 def check_inventory(db: Session, medication: Medication | None) -> tuple[bool, str]:
@@ -116,7 +169,12 @@ def create_reminder(db: Session, medication: Medication | None, time_of_day: str
     if time_of_day is None:
         return False, f"¿A qué hora quieres que te recuerde tomar {medication.name}?"
 
-    reminders_service.create_reminder(db, ReminderCreate(medication_id=medication.id, time_of_day=time_of_day))
+    try:
+        # The schedule's own times too: a paused medicine has them without an active reminder.
+        planned = (medication.schedule or {}).get("times", [])
+        set_times(db, medication, sorted({*planned, *current_times(medication), time_of_day}))
+    except ValueError:
+        return False, f"{medication.name} ya tiene muchas horas al día. Cámbialas en la pantalla de Medicinas."
     return True, f"Listo. Te recordaré tomar {medication_label(medication)} {nlp.spoken_at(time_of_day)}."
 
 

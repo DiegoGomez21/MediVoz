@@ -46,6 +46,8 @@ class VoiceChatRequest(BaseModel):
 
     messages: list[VoiceChatMessage] = Field(min_length=1, max_length=12)
     allow_ai: bool = False
+    # The dose whose alarm the person is answering, so "ya me la tomé" needs no name.
+    alarm_reminder_id: int | None = None
 
     @field_validator("messages")
     @classmethod

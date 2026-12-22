@@ -16,6 +16,7 @@ from app.modules.medications import service as medications_service
 from app.modules.medications.models import Medication
 from app.modules.medications.schemas import MedicationCreate, MedicationSchedule, MedicationUpdate
 from app.modules.reminders import service as reminders_service
+from app.modules.reminders.models import Reminder
 from app.modules.voice import actions, nlp
 
 
@@ -26,8 +27,12 @@ class ToolResult:
 
 
 # Tools that change data: their names go back to the app as `actions`.
-DATA_TOOLS = {"registrar_toma", "actualizar_inventario", "crear_medicamento", "crear_recordatorio"}
+DATA_TOOLS = {
+    "registrar_toma", "omitir_toma", "deshacer_toma", "actualizar_inventario", "crear_medicamento", "crear_recordatorio", "cambiar_horario",
+}
 END_TOOL = "terminar_conversacion"
+# The phone owns the alarm: the app postpones it when this name comes back in `actions`.
+SNOOZE_TOOL = "posponer_alarma"
 
 _MEDICATION = {"type": "string", "description": "Nombre del medicamento como lo dijo la persona."}
 _TIME = {"type": "string", "description": "Hora en formato HH:MM de 24 horas, por ejemplo 20:30."}
@@ -42,16 +47,19 @@ def _tool(name: str, description: str, properties: dict | None = None, required:
 
 
 TOOLS = [
-    _tool("listar_medicamentos", "Lista los medicamentos de la persona con dosis, inventario y horarios."),
     _tool(
         "registrar_toma",
         "Registra que la persona ya tomó un medicamento hoy y descuenta el inventario.",
-        {"medicamento": _MEDICATION},
+        {
+            "medicamento": _MEDICATION,
+            "confirmado": {"type": "boolean", "description": "true solo si la persona ya confirmó que tomó otra dosis antes de su hora."},
+        },
         ["medicamento"],
     ),
+    _tool("omitir_toma", "Anota que hoy la persona no va a tomar la dosis que toca. No es para posponerla.", {"medicamento": _MEDICATION}, ["medicamento"]),
     _tool(
-        "consultar_inventario",
-        "Dice cuántas unidades quedan de un medicamento. Sin medicamento, resume todo el inventario.",
+        "deshacer_toma",
+        "Quita la última toma registrada u omitida hoy cuando la persona se equivocó o se corrige. Sin medicamento, la última de todas.",
         {"medicamento": _MEDICATION},
     ),
     _tool(
@@ -79,12 +87,20 @@ TOOLS = [
     ),
     _tool(
         "crear_recordatorio",
-        "Crea un recordatorio diario para un medicamento que ya existe.",
+        "Agrega otra hora a un medicamento, además de las que ya tiene. Para mover o pasar una hora usa cambiar_horario.",
         {"medicamento": _MEDICATION, "hora": _TIME},
         ["medicamento", "hora"],
     ),
-    _tool("recordatorios_hoy", "Dice las tomas programadas de hoy y cuáles faltan."),
-    _tool("proxima_toma", "Dice qué toma sigue o está atrasada."),
+    _tool(
+        "cambiar_horario",
+        "Cambia, mueve o quita horas de un medicamento («pásamela para las 6»). Recibe la lista completa de horas como debe quedar.",
+        {
+            "medicamento": _MEDICATION,
+            "horas": {"type": "array", "items": _TIME, "description": "Todas las horas que quedan; vacía para dejarlo sin avisos."},
+            "confirmado": {"type": "boolean", "description": "true solo si la persona ya confirmó dejarlo sin avisos."},
+        },
+        ["medicamento", "horas"],
+    ),
     _tool(
         "resumen_adherencia",
         "Resume cuántas tomas hizo la persona en los últimos días.",
@@ -92,6 +108,7 @@ TOOLS = [
     ),
     _tool(END_TOOL, "Termina la llamada. Úsala cuando la persona se despida o diga que ya terminó."),
 ]
+SNOOZE = _tool(SNOOZE_TOOL, "Vuelve a sonar la alarma en 10 minutos. Úsala si la persona pide más tiempo o que se lo recuerden luego.")
 
 
 def _known(db: Session) -> list[Medication]:
@@ -116,19 +133,28 @@ def _invalid(error: Exception) -> ToolResult:
     return ToolResult(f"Dato no válido: {getattr(error, 'detail', error)}", True)
 
 
-def _list(db: Session) -> ToolResult:
+def _list(db: Session) -> str:
     medications = _known(db)
     if not medications:
-        return ToolResult("La persona todavía no tiene medicamentos registrados.")
+        return "La persona todavía no tiene medicamentos registrados."
     lines = []
     for medication in medications:
-        times = sorted({reminder.time_of_day for reminder in medication.reminders if reminder.is_active})
+        times = actions.current_times(medication)
         schedule = f"tomas a las {', '.join(times)}" if times else "sin horario"
+        days = f", alcanza para {medication.days_of_supply} días" if medication.days_of_supply is not None else ""
         lines.append(
-            f"{actions.medication_label(medication)}: {actions.units(medication.stock_quantity)} en inventario, {schedule}"
-            f"{', inventario bajo' if medication.is_stock_low else ''}"
+            f"{actions.medication_label(medication)}: {actions.units(medication.stock_quantity)} en inventario{days}, {schedule}"
+            f"{', inventario bajo: hay que comprar más' if medication.is_stock_low else ''}"
         )
-    return ToolResult("\n".join(lines))
+    return "\n".join(lines)
+
+
+def situation(db: Session, now: datetime, alarm: Reminder | None) -> str:
+    """What the person has and how today is going. With it the model answers questions without spending a round on a tool."""
+    parts = [_list(db), actions.today_reminders(db, now)[1], actions.next_dose(db, now)[1]]
+    if alarm is not None:
+        parts.append(f"Acaba de sonar la alarma de {actions.medication_label(alarm.medication)} de las {alarm.time_of_day}: la persona la está contestando.")
+    return "\n".join(parts)
 
 
 def _update_inventory(db: Session, args: dict) -> ToolResult:
@@ -197,6 +223,29 @@ def _create_reminder(db: Session, args: dict) -> ToolResult:
     return ToolResult(text, not ok)
 
 
+def _change_times(db: Session, args: dict) -> ToolResult:
+    medication, error = _find(db, args.get("medicamento"))
+    if medication is None:
+        return ToolResult(error, True)
+    times = args.get("horas")
+    if not isinstance(times, list):
+        return ToolResult("Falta la lista de horas.", True)
+    if not times and args.get("confirmado") is not True:
+        return ToolResult(
+            f"Todavía no lo cambié: pregúntale a la persona si quiere que {medication.name} quede sin avisos y, "
+            "si dice que sí, vuelve a llamar con confirmado=true.",
+            True,
+        )
+    try:
+        medication = actions.set_times(db, medication, times)
+    except (ValueError, TypeError, HTTPException) as failure:
+        return _invalid(failure)
+    if not times:
+        return ToolResult(f"Listo. {medication.name} quedó sin avisos.")
+    spoken = actions.join([nlp.spoken_at(time) for time in medication.schedule["times"]])
+    return ToolResult(f"Listo. {actions.medication_label(medication)} queda {spoken}.")
+
+
 def _adherence(db: Session, args: dict, now: datetime) -> ToolResult:
     days = min(max(int(args.get("dias") or 7), 1), 30)
     report = reminders_service.get_adherence(db, days, now)
@@ -209,26 +258,29 @@ def _adherence(db: Session, args: dict, now: datetime) -> ToolResult:
 
 
 def run_tool(db: Session, name: str, args: dict, now: datetime) -> ToolResult:
-    if name == "listar_medicamentos":
-        return _list(db)
     if name == "actualizar_inventario":
         return _update_inventory(db, args)
     if name == "crear_medicamento":
         return _create_medication(db, args)
     if name == "crear_recordatorio":
         return _create_reminder(db, args)
-    if name == "recordatorios_hoy":
-        return ToolResult(actions.today_reminders(db, now)[1])
-    if name == "proxima_toma":
-        return ToolResult(actions.next_dose(db, now)[1])
+    if name == "cambiar_horario":
+        return _change_times(db, args)
+    if name == SNOOZE_TOOL:
+        return ToolResult("Listo, la alarma vuelve a sonar en 10 minutos.")
     if name == "resumen_adherencia":
         return _adherence(db, args, now)
     if name == END_TOOL:
         return ToolResult("Conversación terminada. Despídete en una frase.")
-    if name in ("registrar_toma", "consultar_inventario"):
+    if name in ("registrar_toma", "omitir_toma", "deshacer_toma"):
         medication, error = _find(db, args.get("medicamento")) if args.get("medicamento") else (None, "")
-        if medication is None and (error or name == "registrar_toma"):
+        if medication is None and (error or name != "deshacer_toma"):
             return ToolResult(error or "Falta el nombre del medicamento.", True)
-        ok, text = actions.register_dose(db, medication, now) if name == "registrar_toma" else actions.check_inventory(db, medication)
+        if name == "omitir_toma":
+            ok, text = actions.skip_dose(db, medication, now)
+        elif name == "deshacer_toma":
+            ok, text = actions.undo_dose(db, medication, now)
+        else:
+            ok, text = actions.register_dose(db, medication, now, args.get("confirmado") is True)
         return ToolResult(text, not ok)
     return ToolResult(f"Herramienta desconocida: {name}.", True)

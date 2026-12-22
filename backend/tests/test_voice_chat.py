@@ -1,5 +1,6 @@
 import json
 import urllib.error
+from datetime import datetime
 from types import SimpleNamespace
 
 import pytest
@@ -135,12 +136,216 @@ def test_creates_a_reminder(client: TestClient, provider):
 def test_read_only_tools_are_not_actions(client: TestClient, provider):
     replies, requests = provider
     create_losartan(client, stock=7)
-    replies += [call("consultar_inventario", medicamento="losartán"), say("Te quedan 7 pastillas.")]
+    replies += [call("resumen_adherencia", dias=7), say("Todavía no hay tomas que contar.")]
 
-    response = chat(client, "¿cuántas me quedan?")
+    response = chat(client, "¿cómo voy esta semana?")
 
     assert response.json()["actions"] == []
-    assert "7" in requests[1]["body"]["messages"][-1]["content"]
+    assert requests[1]["body"]["messages"][-1]["role"] == "tool"
+
+
+def at(monkeypatch: pytest.MonkeyPatch, hour: int, minute: int = 0) -> None:
+    """Fix the clock the agent reads; the day stays today."""
+    moment = datetime.now().replace(hour=hour, minute=minute, second=0, microsecond=0)
+    monkeypatch.setattr(agent, "datetime", SimpleNamespace(now=lambda: moment))
+
+
+def statuses(client: TestClient) -> dict[str, str]:
+    return {item["time_of_day"]: item["today_status"] for item in client.get("/reminders/today").json()}
+
+
+def test_the_model_starts_each_turn_knowing_medicines_and_todays_doses(client: TestClient, provider):
+    replies, requests = provider
+    create_losartan(client, stock=7, times=["08:00"])
+    replies += [say("Te quedan 7 pastillas.")]
+
+    chat(client, "¿cuántas me quedan?")
+
+    system = requests[0]["body"]["messages"][0]["content"]
+    assert "Losartán 50 mg: 7 unidades" in system and "08:00" in system and "1 por tomar" in system
+
+
+def test_saying_it_twice_does_not_register_the_evening_dose(client: TestClient, provider, monkeypatch: pytest.MonkeyPatch):
+    replies, requests = provider
+    at(monkeypatch, 8, 5)
+    medication = create_losartan(client, stock=10, times=["08:00", "20:00"])
+    replies += [call("registrar_toma", medicamento="losartan"), say("Listo."), call("registrar_toma", medicamento="losartan"), say("Ya la tenías registrada.")]
+
+    chat(client, "ya me tomé el losartán")
+    response = chat(client, "ya me tomé el losartán")
+
+    assert statuses(client) == {"08:00": "taken", "20:00": "pending"}
+    assert stock_of(client, medication["id"]) == 9
+    assert response.json()["actions"] == []
+    assert "No registré otra" in requests[3]["body"]["messages"][-1]["content"]
+
+
+def test_an_extra_dose_is_registered_once_the_person_confirms_it(client: TestClient, provider, monkeypatch: pytest.MonkeyPatch):
+    replies, _ = provider
+    at(monkeypatch, 14)
+    create_losartan(client, stock=10, times=["08:00", "20:00"])
+    replies += [call("registrar_toma", medicamento="losartan"), say("Listo."), call("registrar_toma", medicamento="losartan", confirmado=True), say("Listo.")]
+
+    chat(client, "ya me tomé el losartán")
+    chat(client, "sí, también esa", history=[{"role": "user", "text": "ya me tomé el losartán"}, {"role": "assistant", "text": "¿También te tomaste la de la noche?"}])
+
+    assert statuses(client) == {"08:00": "taken", "20:00": "taken"}
+
+
+@pytest.mark.parametrize("answer", ["Listo, lo registré.", "Listo, lo registré. ¿Algo más?"])
+def test_the_model_cannot_confirm_on_behalf_of_the_person(client: TestClient, provider, monkeypatch: pytest.MonkeyPatch, answer: str):
+    replies, _ = provider
+    at(monkeypatch, 8, 5)
+    create_losartan(client, times=["08:00", "20:00"])
+    replies += [call("registrar_toma", medicamento="losartan"), say(answer), call("registrar_toma", medicamento="losartan", confirmado=True), say("Ya estaba.")]
+
+    chat(client, "ya me tomé el losartán")
+    chat(client, "ya me tomé el losartán", history=[{"role": "user", "text": "ya me tomé el losartán"}, {"role": "assistant", "text": answer}])
+
+    assert statuses(client) == {"08:00": "taken", "20:00": "pending"}
+
+
+def test_a_late_dose_goes_before_one_that_is_not_due_yet(client: TestClient, provider, monkeypatch: pytest.MonkeyPatch):
+    replies, _ = provider
+    at(monkeypatch, 15)  # Closer to 20:00 than to 08:00.
+    create_losartan(client, times=["08:00", "20:00"])
+    replies += [call("registrar_toma", medicamento="losartan"), say("Listo.")]
+
+    chat(client, "ya me tomé el losartán")
+
+    assert statuses(client) == {"08:00": "taken", "20:00": "pending"}
+
+
+def test_undoes_the_last_dose_and_returns_the_units(client: TestClient, provider, monkeypatch: pytest.MonkeyPatch):
+    replies, _ = provider
+    at(monkeypatch, 8, 5)
+    medication = create_losartan(client, stock=10, times=["08:00"])
+    replies += [call("registrar_toma", medicamento="losartan"), say("Listo."), call("deshacer_toma"), say("Listo, lo quité.")]
+
+    chat(client, "ya me tomé el losartán")
+    response = chat(client, "no, mentira, todavía no")
+
+    assert statuses(client) == {"08:00": "pending"}
+    assert stock_of(client, medication["id"]) == 10
+    assert response.json()["actions"] == ["deshacer_toma"]
+
+
+def test_skips_a_dose_without_touching_the_inventory(client: TestClient, provider, monkeypatch: pytest.MonkeyPatch):
+    replies, _ = provider
+    at(monkeypatch, 8, 5)
+    medication = create_losartan(client, stock=10, times=["08:00", "20:00"])
+    replies += [call("omitir_toma", medicamento="losartan"), say("Listo, hoy no la tomas.")]
+
+    chat(client, "hoy no me voy a tomar el losartán")
+
+    assert statuses(client) == {"08:00": "skipped", "20:00": "pending"}
+    assert stock_of(client, medication["id"]) == 10
+
+
+def test_changes_the_times_and_keeps_the_rest_of_the_schedule(client: TestClient, provider):
+    replies, _ = provider
+    schedule = {"frequency_type": "times_per_day", "frequency_value": 2, "times": ["08:00", "20:00"], "dose_quantity": 2, "instructions": "Con comida"}
+    client.post("/medications", json={"name": "Losartán", "dose_label": "50 mg", "schedule": schedule})
+    replies += [call("cambiar_horario", medicamento="losartan", horas=["07:00", "20:00"]), say("Listo.")]
+
+    response = chat(client, "pásame el losartán de las 8 de la mañana a las 7")
+
+    saved = client.get("/medications").json()[0]["schedule"]
+    assert (saved["times"], saved["dose_quantity"], saved["instructions"]) == (["07:00", "20:00"], 2, "Con comida")
+    assert sorted(item["time_of_day"] for item in client.get("/reminders/today").json()) == ["07:00", "20:00"]
+    assert response.json()["actions"] == ["cambiar_horario"]
+
+
+def test_asks_before_removing_every_time(client: TestClient, provider):
+    replies, requests = provider
+    create_losartan(client, times=["08:00"])
+    replies += [call("cambiar_horario", medicamento="losartan", horas=[]), say("¿Seguro?")]
+
+    response = chat(client, "quítame los avisos del losartán")
+
+    assert statuses(client) == {"08:00": "pending"}
+    assert response.json()["actions"] == []
+    assert "pregúntale" in requests[1]["body"]["messages"][-1]["content"]
+
+
+def test_a_reminder_made_by_voice_stays_in_the_schedule(client: TestClient, provider):
+    replies, _ = provider
+    create_losartan(client, times=["08:00"])
+    replies += [call("crear_recordatorio", medicamento="losartan", hora="21:00"), say("Listo.")]
+
+    chat(client, "recuérdame también el losartán a las 9 de la noche")
+
+    assert client.get("/medications").json()[0]["schedule"]["times"] == ["08:00", "21:00"]
+
+
+def test_a_reminder_by_voice_keeps_the_times_of_a_paused_medicine(client: TestClient, provider):
+    replies, _ = provider
+    create_losartan(client, times=["08:00"])
+    client.patch(f"/reminders/{alarm_of(client)}", json={"is_active": False})
+    replies += [call("crear_recordatorio", medicamento="losartan", hora="21:00"), say("Listo.")]
+
+    chat(client, "recuérdame el losartán a las 9 de la noche")
+
+    assert client.get("/medications").json()[0]["schedule"]["times"] == ["08:00", "21:00"]
+
+
+def alarm_of(client: TestClient) -> int:
+    return client.get("/reminders/today").json()[0]["id"]
+
+
+def answer_alarm(client: TestClient, text: str, reminder_id: int, allow_ai: bool = True):
+    messages = [{"role": "assistant", "text": "Hora de tu Losartán. ¿Ya la tomaste?"}, {"role": "user", "text": text}]
+    return client.post("/voice/chat", json={"messages": messages, "allow_ai": allow_ai, "alarm_reminder_id": reminder_id})
+
+
+def test_the_model_knows_which_alarm_the_person_is_answering(client: TestClient, provider):
+    replies, requests = provider
+    create_losartan(client, times=["08:00"])
+    replies += [say("Listo.")]
+
+    answer_alarm(client, "ya me la tomé", alarm_of(client))
+
+    messages = requests[0]["body"]["messages"]
+    assert "Acaba de sonar la alarma de Losartán 50 mg" in messages[0]["content"]
+    assert "Hora de tu Losartán. ¿Ya la tomaste?" in messages[0]["content"]
+    assert [message["role"] for message in messages] == ["system", "user"]
+
+
+def test_postponing_is_only_offered_while_answering_an_alarm(client: TestClient, provider):
+    replies, requests = provider
+    create_losartan(client, times=["08:00"])
+    replies += [say("Hola."), call("posponer_alarma"), say("Listo, te aviso en 10 minutos.")]
+
+    chat(client, "hola")
+    response = answer_alarm(client, "recuérdame en un rato", alarm_of(client))
+
+    names = [[tool["function"]["name"] for tool in request["body"]["tools"]] for request in requests[:2]]
+    assert ["posponer_alarma" in offered for offered in names] == [False, True]
+    assert response.json()["actions"] == ["posponer_alarma"]
+
+
+def test_the_rules_also_know_the_alarm(client: TestClient, monkeypatch: pytest.MonkeyPatch):
+    at(monkeypatch, 8, 5)
+    create_losartan(client, times=["08:00"])
+    client.post("/medications", json={"name": "Metformina", "dose_label": "850 mg", "schedule": {"frequency_type": "times_per_day", "frequency_value": 1, "times": ["13:00"]}})
+    first = alarm_of(client)
+
+    response = answer_alarm(client, "ya me la tomé", first, allow_ai=False)
+
+    assert response.json()["resolved_by"] == "rules"
+    assert statuses(client) == {"08:00": "taken", "13:00": "pending"}
+
+
+def test_a_failure_after_acting_reports_what_was_done_and_does_not_repeat_it(client: TestClient, provider):
+    replies, _ = provider
+    medication = create_losartan(client, stock=10)
+    replies += [call("actualizar_inventario", medicamento="losartan", cantidad=30, modo="sumar"), TimeoutError()]
+
+    response = chat(client, "compré 30 de losartán")
+
+    assert stock_of(client, medication["id"]) == 40
+    assert response.json()["actions"] == ["actualizar_inventario"]
+    assert "40 unidades" in response.json()["response_text"]
 
 
 def test_a_tool_error_goes_back_to_the_model(client: TestClient, provider):
@@ -206,7 +411,9 @@ def test_sends_the_history_and_todays_date_to_the_model(client: TestClient, prov
 
     messages = requests[0]["body"]["messages"]
     assert messages[0]["role"] == "system" and "123" in messages[0]["content"]
-    assert [message["role"] for message in messages[1:]] == ["user", "assistant", "user"]
+    # What was said before is context, not open requests: as chat turns the model carried them out again.
+    assert messages[1:] == [{"role": "user", "content": "quiero hablar de mis pastillas"}]
+    assert "Persona: hola\nTú: Hola, ¿en qué te ayudo?" in messages[0]["content"]
     # Thinking is off by default; MEDIVOZ_AGENT_THINKING=adaptive sends the effort instead.
     assert requests[0]["body"]["reasoning_effort"] == "none"
 

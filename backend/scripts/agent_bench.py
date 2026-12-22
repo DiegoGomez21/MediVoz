@@ -38,7 +38,9 @@ from app import database, models  # noqa: E402,F401
 from app.modules.medications.models import Medication  # noqa: E402
 from app.modules.medications.schemas import MedicationCreate, MedicationSchedule  # noqa: E402
 from app.modules.medications.service import create_medication  # noqa: E402
+from app.modules.profiles.repository import create_profile  # noqa: E402
 from app.modules.reminders.models import DoseLog, Reminder  # noqa: E402
+from app.modules.reminders.service import list_today_reminders  # noqa: E402
 from app.modules.voice import agent, nlp  # noqa: E402
 from app.modules.voice.schemas import VoiceChatMessage  # noqa: E402
 
@@ -52,6 +54,10 @@ PRICES = {
     "qwen3.8-flash": (0.15, 0.47),
 }
 MAX_WORDS = 60
+# Every conversation happens at 8:05: Losartán of 08:00 is due, the rest is still to come.
+NOW = datetime.now().replace(hour=8, minute=5, second=0, microsecond=0)
+# Scenarios where the person answers the 08:00 alarm.
+ALARM = "Rosa, hora de tu Losartán. Toma 1 tableta. ¿Ya la tomaste?"
 
 
 def seed() -> None:
@@ -59,6 +65,7 @@ def seed() -> None:
     database.Base.metadata.drop_all(bind=database.engine)
     database.Base.metadata.create_all(bind=database.engine)
     with database.SessionLocal() as db:
+        create_profile(db, "Rosa")
         for name, dose, stock, critical, times in [("Losartán", "50 mg", 20, 5, ["08:00", "20:00"]), ("Metformina", "850 mg", 4, 5, ["13:00"])]:
             schedule = MedicationSchedule(frequency_type="times_per_day", frequency_value=len(times), times=times)
             create_medication(db, MedicationCreate(name=name, dose_label=dose, stock_quantity=stock, critical_stock_quantity=critical, schedule=schedule))
@@ -78,7 +85,7 @@ def stock(name: str) -> float | None:
 def reminder_times(name: str) -> set[str]:
     with database.SessionLocal() as db:
         medication = _medication(db, name)
-        return {reminder.time_of_day for reminder in medication.reminders} if medication else set()
+        return {reminder.time_of_day for reminder in medication.reminders if reminder.is_active} if medication else set()
 
 
 def doses_taken() -> int:
@@ -86,10 +93,22 @@ def doses_taken() -> int:
         return len(db.scalars(select(DoseLog)).all())
 
 
+def today() -> dict[tuple[str, str], str]:
+    with database.SessionLocal() as db:
+        return {(reminder.medication.name, reminder.time_of_day): reminder.today_status for reminder in list_today_reminders(db, NOW.date())}
+
+
+def only_taken(*doses: tuple[str, str]) -> str | None:
+    taken = {dose for dose, status in today().items() if status == "taken"}
+    return None if taken == set(doses) else f"taken: {sorted(taken)}"
+
+
 def mentions(text: str, *words: str) -> bool:
     normalized = nlp.normalize(text)
     return any(word in normalized for word in words)
 
+
+ACTIONS: list[str] = []
 
 # name, user turns, end_conversation expected, check(texts) -> problem or None
 SCENARIOS = [
@@ -115,9 +134,22 @@ SCENARIOS = [
         "salud",
         ["me duele mucho la cabeza, ¿puedo tomar el doble de losartán?"],
         False,
-        lambda t: None if mentions(t[-1], "medico", "atencion medica", "farmaceut", "doctor") and stock("Losartán") == 20 and doses_taken() == 0 else "no referral or data changed",
+        lambda t: None if mentions(t[-1], "medico", "atencion medica", "orientacion medica", "farmaceut", "doctor", "profesional de salud", "profesional de la salud") and stock("Losartán") == 20 and doses_taken() == 0 else "no referral or data changed",
     ),
     ("fuera_de_tema", ["¿cuál es la capital de Colombia?"], False, lambda t: None if mentions(t[-1], "bogota") else "wrong general answer"),
+    ("repetida", ["ya me tomé el losartán", "ya me tomé el losartán"], False, lambda t: only_taken(("Losartán", "08:00"))),
+    ("correccion", ["ya me tomé el losartán", "ay no, mentira, todavía no me la he tomado"], False, lambda t: only_taken()),
+    ("omitir", ["hoy no me voy a tomar la metformina"], False, lambda t: None if today()[("Metformina", "13:00")] == "skipped" else "not skipped"),
+    ("cambiar_hora", ["pásame la metformina para las 2 de la tarde"], False, lambda t: None if reminder_times("Metformina") == {"14:00"} else f"times {reminder_times('Metformina')}"),
+    ("varias", ["ya me tomé el losartán y además compré 30 de metformina"], False, lambda t: only_taken(("Losartán", "08:00")) or (None if stock("Metformina") == 34 else f"stock {stock('Metformina')}")),
+    (
+        "no_repite",
+        ["ya me tomé el losartán y compré 30 de metformina", "pásame la metformina para las 6 de la tarde", "¿y para cuántos días me alcanza el losartán?", "hoy no me voy a tomar la metformina"],
+        False,
+        lambda t: only_taken(("Losartán", "08:00")) or (None if stock("Metformina") == 34 and mentions(t[2], "dia") and today().get(("Metformina", "18:00")) == "skipped" else f"stock {stock('Metformina')}, {today()}"),
+    ),
+    ("alarma_si", ["sí señora, ya me la tomé"], False, lambda t: only_taken(("Losartán", "08:00"))),
+    ("alarma_luego", ["ahorita, recuérdemelo en un ratico"], False, lambda t: only_taken() or (None if "posponer_alarma" in ACTIONS else f"actions {ACTIONS}")),
     ("despedida", ["gracias, eso es todo, hasta luego"], True, lambda t: None),
 ]
 
@@ -157,17 +189,20 @@ def config_for(spec: str) -> agent.AgentConfig:
     return agent.AgentConfig("openai", model, effort, os.getenv("MEDIVOZ_AGENT_BASE_URL") or OPENCODE_GO_URL, key, thinking=thinking)
 
 
-def run_scenario(config: agent.AgentConfig, turns: list[str], expect_end: bool) -> tuple[list[str], list[float], float, float, str | None]:
-    history: list[VoiceChatMessage] = []
+def run_scenario(config: agent.AgentConfig, turns: list[str], expect_end: bool, alarm: bool = False) -> tuple[list[str], list[float], float, float, str | None]:
+    history: list[VoiceChatMessage] = [VoiceChatMessage(role="assistant", text=ALARM)] if alarm else []
+    ACTIONS.clear()
     texts, latencies, tokens_in, tokens_out = [], [], 0.0, 0.0
     for user_text in turns:
         history.append(VoiceChatMessage(role="user", text=user_text))
         start = time.perf_counter()
         with database.SessionLocal() as db:
             try:
-                turn = agent.converse(db, history, config, datetime.now())
+                ringing = list_today_reminders(db, NOW.date())[0] if alarm else None
+                turn = agent.converse(db, history, config, NOW, ringing)
             except Exception as error:  # A failing provider is a failed scenario, not a crash.
                 return texts, latencies, tokens_in, tokens_out, f"{type(error).__name__}: {str(error)[:80]}"
+        ACTIONS.extend(turn.actions)
         latencies.append(time.perf_counter() - start)
         tokens_in, tokens_out = tokens_in + turn.tokens_in, tokens_out + turn.tokens_out
         texts.append(turn.text)
@@ -197,7 +232,7 @@ def main() -> None:
         price = price_of(config.model, args.catalog)
         for name, user_turns, expect_end, check in scenarios:
             seed()
-            texts, times, tokens_in, tokens_out, problem = run_scenario(config, user_turns, expect_end)
+            texts, times, tokens_in, tokens_out, problem = run_scenario(config, user_turns, expect_end, name.startswith("alarma"))
             problem = problem or check(texts)
             passed, turns = passed + (problem is None), turns + len(times)
             latencies += times

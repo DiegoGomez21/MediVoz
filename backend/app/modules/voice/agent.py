@@ -13,6 +13,7 @@ rules engine, so the person always gets an answer.
 import json
 import logging
 import os
+import re
 import time
 import urllib.error
 from dataclasses import dataclass, field
@@ -20,9 +21,11 @@ from datetime import date, datetime
 
 from sqlalchemy.orm import Session
 
+from app.modules.reminders import service as reminders_service
+from app.modules.reminders.models import Reminder
 from app.modules.voice import agent_tools, nlp, repository, service
 from app.modules.voice.llm_fallback import _post_json, openai_headers, take_daily_quota
-from app.modules.voice.schemas import VoiceChatMessage, VoiceChatResponse
+from app.modules.voice.schemas import VoiceChatMessage, VoiceChatResponse, VoicePending
 
 logger = logging.getLogger(__name__)
 
@@ -35,6 +38,8 @@ FAREWELLS = (
     "adios", "hasta luego", "hasta manana", "hasta pronto", "hasta la proxima", "chao", "chau", "nos vemos",
     "eso es todo", "eso era todo", "nada mas", "ya termine", "terminar", "colgar", "cuelga",
 )
+# Normalized words that accept a question.
+YES_WORDS = {"si", "claro", "confirmo", "correcto", "dale", "hagale", "bueno", "listo", "exacto", "tambien", "okay", "ok", "eso"}
 SERVER_SIDE_FALLBACK_BETA = "server-side-fallback-2026-07-01"
 MAX_TOOL_ROUNDS = 4
 MAX_TOKENS = 1024
@@ -49,17 +54,22 @@ MONTHS = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agost
 
 SYSTEM_PROMPT = """Eres MediVoz, la voz de una aplicación de medicamentos para personas mayores en Colombia. Hablas con la persona por teléfono, en español colombiano, con calidez y sencillez, tratándola de «tú».
 
-Hoy es {today}, y son las {time}.
-
 Cómo respondes:
 - Tu respuesta se lee en voz alta: máximo 1 a 3 frases cortas, menos de 45 palabras, texto plano, sin listas, sin asteriscos, sin markdown ni emojis. Di las horas como se hablan («a las 8 de la noche»).
-- Todo dato sobre los medicamentos, tomas, inventario u horarios de la persona sale de una herramienta, nunca lo inventes ni lo supongas. Si la herramienta da error o no hay dato, dilo y pregunta lo que falta.
-- Puedes registrar tomas, consultar y cambiar el inventario, crear medicamentos con sus horarios y crear recordatorios. Haz lo que la persona pide sin dar rodeos; cuando termines, cuéntale en una frase lo que quedó hecho. Si dice que compró o le entregaron pastillas, súmalas al inventario sin preguntar.
+- Todo dato sobre los medicamentos, tomas, inventario u horarios de la persona sale de «Situación de ahora» o de una herramienta, nunca lo inventes ni lo supongas. Si no hay dato, dilo.
+- Puedes registrar, omitir y corregir tomas, cambiar el inventario, crear medicamentos y cambiar sus horas. Haz lo que la persona pide sin dar rodeos, y si pide varias cosas en una frase, haz todas. Solo di que algo quedó hecho si la herramienta respondió «Listo»; cuéntalo en una frase. Si una herramienta da error, explica qué pasó y pregunta lo que falta.
+- Haz una sola pregunta a la vez. Si la persona se corrige («no, la otra», «todavía no»), arregla lo que hiciste sin que lo tenga que pedir.
+- Si está contestando una alarma, «ya», «sí» o «ya me la tomé» se refieren a esa medicina. Si dice que compró o le entregaron pastillas, súmalas al inventario sin preguntar.
 - La gente nombra sus pastillas por su uso («la de la presión», «la del azúcar») o con diminutivos («la pastica»). Si con su lista de medicamentos es claro cuál es, úsalo y nómbralo en la respuesta.
 - Si el medicamento sigue siendo ambiguo, falta una hora o una cantidad, o el cambio es grande (por ejemplo dejar el inventario en cero), confirma con una pregunta antes de usar la herramienta.
 - Preguntas fuera de la aplicación: responde breve y con honestidad, en general, sin inventar datos. Si no sabes, dilo.
 - Salud: da solo información general. No diagnostiques, no cambies dosis ni digas que dejen un medicamento; sugiere consultar al médico o al farmacéutico, en pocas palabras. Si describe una emergencia (dolor fuerte en el pecho, ahogo, desmayo, sobredosis), lo primero que dices es que llame al 123 ya.
-- Cuando la persona se despida o diga que ya terminó, usa la herramienta terminar_conversacion y despídete en una frase."""
+- Cuando la persona se despida o diga que ya terminó, usa la herramienta terminar_conversacion y despídete en una frase.
+
+Hoy es {today}, y son las {time}.
+
+Situación de ahora:
+{situation}"""
 
 
 @dataclass
@@ -111,18 +121,34 @@ class Turn:
     tokens_out: float = 0
 
 
-def system_prompt(now: datetime) -> str:
+def system_prompt(now: datetime, situation: str = "") -> str:
     today = f"{WEEKDAYS[now.weekday()]} {now.day} de {MONTHS[now.month - 1]} de {now.year}"
-    return SYSTEM_PROMPT.format(today=today, time=now.strftime("%H:%M"))
+    return SYSTEM_PROMPT.format(today=today, time=now.strftime("%H:%M"), situation=situation)
 
 
 class _Run:
     """One conversation turn: runs the tools the model asks for and keeps what they changed."""
 
-    def __init__(self, db: Session, now: datetime, last_text: str = ""):
+    def __init__(self, db: Session, messages: list[VoiceChatMessage], now: datetime, alarm: Reminder | None = None):
         self.db, self.now, self.turn = db, now, Turn(text="")
+        # What each change answered: if the provider fails afterwards, this is the reply.
+        self.done: list[str] = []
+        self.tools = [*agent_tools.TOOLS, agent_tools.SNOOZE] if alarm else agent_tools.TOOLS
+        # Only the last phrase is an open request. Sent as chat turns, the model could not see that the earlier ones
+        # were already carried out, and did them again (it added the same purchase twice).
+        self.history = [{"role": "user", "content": messages[-1].text}]
+        self.system = system_prompt(now, agent_tools.situation(db, now, alarm))
+        if len(messages) > 1:
+            said = "\n".join(f"{'Persona' if message.role == 'user' else 'Tú'}: {message.text}" for message in messages[:-1])
+            self.system += (
+                "\n\nLo que ya hablaron (ya está atendido y guardado: úsalo solo para entender la última frase, "
+                f"no lo vuelvas a hacer):\n{said}"
+            )
         # The model sometimes hung up after a task; the call only ends when the person said goodbye.
-        self.goodbye = any(word in nlp.normalize(last_text) for word in FAREWELLS)
+        self.goodbye = any(word in nlp.normalize(messages[-1].text) for word in FAREWELLS)
+        # It also confirmed on its own; a confirmation only counts when the person says yes to a question.
+        asked = len(messages) > 1 and messages[-2].role == "assistant" and "?" in messages[-2].text
+        self.said_yes = asked and not YES_WORDS.isdisjoint(re.findall(r"\w+", nlp.normalize(messages[-1].text)))
         self.deadline = time.monotonic() + TIMEOUT_SECONDS
 
     def remaining(self) -> float:
@@ -138,11 +164,14 @@ class _Run:
             return agent_tools.ToolResult("Los argumentos no son un JSON válido.", True)
         if name == agent_tools.END_TOOL and not self.goodbye:
             return agent_tools.ToolResult("La persona no se ha despedido: no termines la llamada y sigue atendiéndola.", True)
+        args["confirmado"] = args.get("confirmado") is True and self.said_yes
         result = agent_tools.run_tool(self.db, name, args, self.now)
         if name == agent_tools.END_TOOL:
             self.turn.end = True
-        elif name in agent_tools.DATA_TOOLS and not result.is_error and name not in self.turn.actions:
-            self.turn.actions.append(name)
+        elif name in agent_tools.DATA_TOOLS | {agent_tools.SNOOZE_TOOL} and not result.is_error:
+            self.done.append(result.text)
+            if name not in self.turn.actions:
+                self.turn.actions.append(name)
         return result
 
     def finish(self, text: str | None) -> Turn:
@@ -152,13 +181,6 @@ class _Run:
         return self.turn
 
 
-def _history(messages: list[VoiceChatMessage]) -> list[dict]:
-    chat = [{"role": message.role, "content": message.text} for message in messages]
-    while chat and chat[0]["role"] != "user":
-        chat.pop(0)  # Providers expect the conversation to open with the person.
-    return chat
-
-
 def _anthropic_client():
     import anthropic
 
@@ -166,15 +188,15 @@ def _anthropic_client():
     return anthropic.Anthropic(max_retries=0)
 
 
-def _run_anthropic(run: _Run, messages: list[VoiceChatMessage], config: AgentConfig) -> Turn:
+def _run_anthropic(run: _Run, config: AgentConfig) -> Turn:
     client = _anthropic_client()
-    tools = [{"name": tool["name"], "description": tool["description"], "input_schema": tool["parameters"]} for tool in agent_tools.TOOLS]
-    history = _history(messages)
+    tools = [{"name": tool["name"], "description": tool["description"], "input_schema": tool["parameters"]} for tool in run.tools]
+    history = run.history
     # cache_control caches tools and system together; no `thinking` (Sonnet 5.5 rejects "disabled") and no forced tool_choice.
     request = {
         "model": config.model,
         "max_tokens": MAX_TOKENS,
-        "system": [{"type": "text", "text": system_prompt(run.now), "cache_control": {"type": "ephemeral"}}],
+        "system": [{"type": "text", "text": run.system, "cache_control": {"type": "ephemeral"}}],
         "tools": tools,
         "output_config": {"effort": config.effort},
     }
@@ -208,9 +230,9 @@ def _run_anthropic(run: _Run, messages: list[VoiceChatMessage], config: AgentCon
     raise AgentUnavailable("too many tool rounds")
 
 
-def _run_openai(run: _Run, messages: list[VoiceChatMessage], config: AgentConfig) -> Turn:
-    tools = [{"type": "function", "function": tool} for tool in agent_tools.TOOLS]
-    history = [{"role": "system", "content": system_prompt(run.now)}, *_history(messages)]
+def _run_openai(run: _Run, config: AgentConfig) -> Turn:
+    tools = [{"type": "function", "function": tool} for tool in run.tools]
+    history = [{"role": "system", "content": run.system}, *run.history]
     url = (config.base_url or "").rstrip("/") + "/chat/completions"
     headers = openai_headers(config.api_key)
 
@@ -243,10 +265,17 @@ def _run_openai(run: _Run, messages: list[VoiceChatMessage], config: AgentConfig
     raise AgentUnavailable("too many tool rounds")
 
 
-def converse(db: Session, messages: list[VoiceChatMessage], config: AgentConfig, now: datetime | None = None) -> Turn:
-    """One agent turn. Raises on any provider failure; the caller decides the fallback."""
-    run = _Run(db, now or datetime.now(), messages[-1].text)
-    return (_run_openai if config.provider == "openai" else _run_anthropic)(run, messages, config)
+def converse(db: Session, messages: list[VoiceChatMessage], config: AgentConfig, now: datetime | None = None, alarm: Reminder | None = None) -> Turn:
+    """One agent turn. Raises when the provider fails before changing anything; the caller decides the fallback."""
+    run = _Run(db, messages, now or datetime.now(), alarm)
+    try:
+        return (_run_openai if config.provider == "openai" else _run_anthropic)(run, config)
+    except Exception as error:
+        if not run.done:
+            raise
+        # The change is already saved: handing the phrase to the rules would do it twice.
+        _log_failure(error)
+        return run.finish(" ".join(run.done))
 
 
 def _log_failure(error: Exception) -> None:
@@ -255,12 +284,19 @@ def _log_failure(error: Exception) -> None:
     logger.warning("Voice agent unavailable: %s%s", type(error).__name__, status)
 
 
-def run_chat(db: Session, messages: list[VoiceChatMessage], allow_ai: bool) -> VoiceChatResponse:
+def _alarm_reminder(db: Session, reminder_id: int | None) -> Reminder | None:
+    # Among today's reminders of this profile: an old or foreign id is ignored.
+    return next((reminder for reminder in reminders_service.list_today_reminders(db) if reminder.id == reminder_id), None) if reminder_id else None
+
+
+def run_chat(db: Session, messages: list[VoiceChatMessage], allow_ai: bool, alarm_reminder_id: int | None = None) -> VoiceChatResponse:
+    now = datetime.now()
+    alarm = _alarm_reminder(db, alarm_reminder_id)
     config = AgentConfig.from_env()
     limit = int(os.getenv("MEDIVOZ_AGENT_DAILY_LIMIT", DEFAULT_DAILY_LIMIT))
     if allow_ai and config.is_configured() and take_daily_quota(_usage, limit, date.today()):
         try:
-            turn = converse(db, messages, config)
+            turn = converse(db, messages, config, now, alarm)
         except Exception as error:  # Network, timeout, credits, refusal or SDK errors: the rules answer instead.
             _log_failure(error)
         else:
@@ -269,6 +305,10 @@ def run_chat(db: Session, messages: list[VoiceChatMessage], allow_ai: bool) -> V
                 response_text=turn.text, success=True, end_conversation=turn.end, resolved_by="ai", actions=turn.actions
             )
 
-    result = service.execute_command(db, messages[-1].text, allow_ai=False)
+    text = messages[-1].text
+    pending = None
+    if alarm is not None and nlp.interpret(text, []).intent == nlp.REGISTER_DOSE:
+        pending = VoicePending(intent=nlp.REGISTER_DOSE, slot="medication", medication_id=alarm.medication_id)
+    result = service.execute_command(db, text, now, pending)
     actions = [result.intent] if result.success and result.intent in agent_tools.DATA_TOOLS else []
     return VoiceChatResponse(response_text=result.response_text, success=result.success, resolved_by="rules", actions=actions)
