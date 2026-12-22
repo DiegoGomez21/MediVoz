@@ -140,6 +140,8 @@ Conversación con herramientas que usan los mismos servicios de la app (tomas, i
 
 Para elegir el modelo con datos: `python scripts/agent_bench.py openai:gpt-6-luna openai:glm-5.3-flash@adaptive --catalog catalogo.json` corre 11 conversaciones sobre una base temporal (nunca la real) y muestra, por modelo, escenarios superados, latencia mediana y p95 y costo por turno. Lee las claves de `backend/.env`; `--only compra,despedida` corre solo algunos escenarios y `modelo@adaptive` lo prueba pensando con `MEDIVOZ_AGENT_EFFORT` (algunos modelos no aceptan `none` y piden su propio nivel, por ejemplo `minimal`). `--catalog` toma los precios de la lista de modelos de OpenCode Go (`GET https://opencode.ai/zen/go/v1/models`).
 
+Para medir si MediVoz oye bien: `python scripts/voice_bench.py --folder <carpeta temporal>` crea voces difíciles sintéticas; con `--real <carpeta>` usa grabaciones de personas y con `--noise` les agrega ruido. La guía para grabar está en `docs/pruebas/grabaciones-adultos-mayores.md`.
+
 ### Modelo por tarea
 
 | Tarea | Dónde corre | Variables | Modelo probado |

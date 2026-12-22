@@ -3,9 +3,11 @@
     uv run --no-project --with numpy --with-requirements requirements.txt python scripts/voice_bench.py --folder <temporary folder>
 
 Options: --runs 2, --only ahogo, --verbose (prints what was misheard), --traces levels.json (microphone levels).
+--real <folder> measures recordings of real people instead: files named as docs/pruebas/grabaciones-adultos-mayores.md
+says ("01-p1-silencio.m4a"), or any recording with its text next to it (same name, .txt). --noise adds noises to them.
 
 Needs Windows (its two offline Mexican Spanish voices) and ffmpeg. Every recording is built here: synthetic voices,
-aged and left breathless with signal processing, mixed with generated noise. No real person is recorded. They show
+aged and left breathless with signal processing, mixed with generated noise; no real person is recorded. They show
 which conditions break the listening and whether a change helps; they do not replace a test with older adults.
 Uses the MEDIVOZ_STT_* settings of the .env file, so it spends the provider's quota (about 0.00002 USD a phrase).
 """
@@ -15,6 +17,7 @@ import base64
 import difflib
 import json
 import os
+import re
 import statistics
 import subprocess
 import sys
@@ -76,6 +79,18 @@ CONDITIONS = {
     "ahogo + televisor alto": ("ahogo", "televisor", 4, -32),
     "ahogo + familia hablando": ("ahogo", "familia", 6, -32),
 }
+# What --noise does to a real recording: (short of breath, noise, signal to noise in dB, loudness in dBFS)
+REAL_CONDITIONS = {
+    "muy bajito": (False, "cuarto", 14, -48),
+    "sin aliento": (True, "cuarto", 20, -34),
+    "ventilador": (False, "ventilador", 5, -30),
+    "calle": (False, "calle", 5, -30),
+    "cocina": (False, "cocina", 5, -30),
+    "televisor": (False, "televisor", 10, -30),
+    "sin aliento + ventilador": (True, "ventilador", 5, -32),
+}
+GUIDE = Path(__file__).resolve().parents[2] / "docs/pruebas/grabaciones-adultos-mayores.md"
+AUDIO_FILES = {".m4a", ".mp3", ".wav", ".ogg", ".opus", ".aac", ".flac"}
 # Nobody talks to the phone: nothing should be understood as an order.
 EMPTY = {"solo ventilador": "ventilador", "solo calle": "calle", "solo cocina": "cocina", "solo respiración": "respiracion", "solo televisor": "televisor"}
 
@@ -85,7 +100,7 @@ random = np.random.default_rng(7)
 def words(text: str) -> list[str]:
     plain = unicodedata.normalize("NFD", text.lower().replace("|", " "))
     text = "".join(c if c.isalnum() else "" if unicodedata.combining(c) else " " for c in plain)
-    numbers = {"30": "treinta", "6": "seis", "5": "cinco", "00": "", "530": "cinco media"}
+    numbers = {"30": "treinta", "6": "seis", "5": "cinco", "10": "diez", "00": "", "530": "cinco media"}
     return " ".join(numbers.get(word, word) for word in text.replace("5 30", "530").split()).split()
 
 
@@ -108,7 +123,10 @@ def speak(folder: Path, name: str, text: str, voice: str, rate: float = 1, pitch
         subprocess.run(["powershell.exe", "-NoProfile", "-Command", SPEAK], env={**os.environ, **settings}, check=True)
     sound = load(path)
     # Played slower or faster, as a tape: it moves the pitch and the size of the throat, so one voice gives several.
-    sound = np.interp(np.arange(0, len(sound), pitch), np.arange(len(sound)), sound)
+    return trim(np.interp(np.arange(0, len(sound), pitch), np.arange(len(sound)), sound))
+
+
+def trim(sound: np.ndarray) -> np.ndarray:
     loud = np.flatnonzero(np.abs(sound) > 0.01)
     return sound[loud[0] : loud[-1]]
 
@@ -245,6 +263,36 @@ def build(folder: Path, only: str) -> list[dict]:
     return cases
 
 
+def guide_cases(text: str) -> dict[str, tuple[str, list[str]]]:
+    """The table of the recording guide: {"01": (phrase, words that must survive)}."""
+    rows = re.findall(r"^\| (\d\d) \| (.+?) \| (.+?) \|", text, re.MULTILINE)
+    return {number: (phrase, keys.split(", ")) for number, phrase, keys in rows}
+
+
+def build_real(folder: Path, source: Path, noisy: bool) -> list[dict]:
+    folder.mkdir(parents=True, exist_ok=True)
+    known = guide_cases(GUIDE.read_text(encoding="utf-8"))
+    cases = []
+    for path in sorted(file for file in source.iterdir() if file.suffix.lower() in AUDIO_FILES):
+        written = path.with_suffix(".txt")
+        text, keys = (written.read_text(encoding="utf-8").strip(), []) if written.exists() else known.get(path.stem[:2], (None, []))
+        if text is None:
+            print(f"Sin frase conocida, se omite: {path.name}")
+            continue
+        voice = load(path)
+        save(folder / "original.wav", voice)
+        phone = folder / f"r_{path.stem}.m4a"
+        subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-i", str(folder / "original.wav"), "-c:a", "aac", "-b:a", "32k", str(phone)], check=True)
+        case = {"text": text, "keys": keys, "speech_ends": len(voice) / RATE}
+        cases.append({**case, "condition": "tal como se grabó", "path": phone})
+        for number, (condition, (breathless, around, snr, level)) in enumerate(REAL_CONDITIONS.items() if noisy else ()):
+            speech = trim(voice)
+            if breathless:
+                speech = breathy(speech, 0.45) * np.linspace(1, 0.45, len(speech))
+            cases.append({**case, "condition": condition, "path": record(folder, f"r{number}_{path.stem}", speech, around, snr, level)})
+    return cases
+
+
 def levels(path: Path) -> list[int]:
     """The microphone level Android reports every 120 ms: the loudest sample, in decibels."""
     sound = load(path)
@@ -260,7 +308,9 @@ def score(case: dict, heard: str | None) -> dict:
     if not said:
         return {"ok": not set(names) & set(got), "words": float(not got)}
     invented = set(names) & set(got) - set(said)
-    return {"ok": all(key in got for key in case["keys"]) and not invented, "words": difflib.SequenceMatcher(None, said, got, autojunk=False).ratio()}
+    right = difflib.SequenceMatcher(None, said, got, autojunk=False).ratio()
+    # Without key words (a recording that is not about medicines) it is useful when nearly every word is right.
+    return {"ok": (all(key in got for key in case["keys"]) if case["keys"] else right >= 0.8) and not invented, "words": right}
 
 
 def main() -> None:
@@ -276,9 +326,11 @@ def main() -> None:
     parser.add_argument("--only", default="")
     parser.add_argument("--traces", type=Path)
     parser.add_argument("--verbose", action="store_true")
+    parser.add_argument("--real", type=Path)
+    parser.add_argument("--noise", action="store_true")
     options = parser.parse_args()
 
-    cases = build(options.folder, options.only)
+    cases = build_real(options.folder, options.real, options.noise) if options.real else build(options.folder, options.only)
     if options.traces:
         options.traces.write_text(json.dumps([{"condition": c["condition"], "speechEnds": c["speech_ends"], "levels": levels(c["path"])} for c in cases], ensure_ascii=False), encoding="utf-8")
 

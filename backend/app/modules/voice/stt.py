@@ -34,13 +34,15 @@ TIMEOUT_SECONDS = 30.0
 # With only room noise the model used to answer with the hint's medication names (9 of 9 tries), which a call
 # could take as "I took it". It now answers this marker instead.
 NO_SPEECH = "[SIN VOZ]"
+# Measured with real Colombian voices (voice_bench.py --real): asking the model to judge first whether anybody speaks
+# "near the phone" made it answer "nobody" to 7 of 19 clean recordings. A television alone now gets transcribed; the
+# agent is the one that ignores it (scenario "televisor" of agent_bench.py).
 PROMPT = (
-    "Transcribe palabra por palabra, en español, a la persona que habla más cerca del teléfono. Es una persona mayor: "
-    "habla bajo, despacio, con poco aire y con pausas para respirar entre palabras. Espera hasta el final del audio y une "
-    "todos los pedazos. Puede haber un televisor, un radio u otras personas al fondo: suenan más lejos y con eco; no "
-    "transcribas lo que dicen. No resumas, no corrijas ni completes con palabras que no oíste. Pon mucho cuidado en «no», "
-    "«ya» y «todavía», porque cambian el sentido. "
-    f"Si nadie habla cerca del teléfono, responde exactamente {NO_SPEECH}. Responde solo con el texto, sin comillas."
+    "Transcribe palabra por palabra, en español de Colombia, lo que dice la persona del audio. Puede ser una persona mayor "
+    "que habla bajo, despacio y con pausas para respirar: une todos los pedazos hasta el final. No resumas, no corrijas ni "
+    "completes con palabras que no oíste. Pon mucho cuidado en «no», «ya» y «todavía», porque cambian el sentido. Si además "
+    "se oye un televisor o gente al fondo, transcribe solo la voz más cercana. Responde solo con el texto, sin comillas. "
+    f"Únicamente si no hay ninguna voz, solo ruido o silencio, responde {NO_SPEECH}."
 )
 
 _usage: dict = {"day": None, "count": 0}

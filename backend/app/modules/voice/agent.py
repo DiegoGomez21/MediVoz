@@ -50,6 +50,10 @@ NOT_YET_WORDS = {"todavia", "aun"}
 QUESTION = re.compile(r"^\s*(?:y\s+)?(?:cu[aá]nt[ao]s?|cu[aá]les|cu[aá]l|cu[aá]ndo|qu[eé]|c[oó]mo)\b", re.IGNORECASE)
 # The model sometimes writes its answer twice, glued without a space ("¿La cambio?¿La cambio?"): aloud, only one is said.
 SECOND_ANSWER = re.compile(r"(?<=[a-záéíóúñ0-9]{2}[.?!])(?=[¿¡A-ZÁÉÍÓÚ])")
+# What the prompt makes it say to a phrase that is not for it. A television alone would keep the call open for hours.
+NOT_UNDERSTOOD = "no te entendi"
+MAX_NOT_UNDERSTOOD = 3
+HANG_UP_TEXT = "No te escucho bien. Cuando quieras hablar conmigo, toca Hablar."
 SERVER_SIDE_FALLBACK_BETA = "server-side-fallback-2026-07-01"
 MAX_TOOL_ROUNDS = 4
 MAX_TOKENS = 1024
@@ -69,7 +73,7 @@ Cómo respondes:
 - Todo dato sobre los medicamentos, tomas, inventario u horarios de la persona sale de «Situación de ahora» o de una herramienta, nunca lo inventes ni lo supongas. Si no hay dato, dilo.
 - Puedes registrar, omitir y corregir tomas, cambiar el inventario, crear medicamentos y cambiar sus horas. Haz lo que la persona pide sin dar rodeos, y si pide varias cosas en una frase, haz todas. Solo di que algo quedó hecho si la herramienta respondió «Listo»; cuéntalo en una frase. Si una herramienta da error, explica qué pasó y pregunta lo que falta.
 - Haz una sola pregunta a la vez. Si la persona se corrige («no, la otra», «todavía no»), arregla lo que hiciste sin que lo tenga que pedir.
-- La última frase viene de un micrófono y puede traer pedazos de un televisor o de otras personas, o palabras mal oídas. Atiende solo lo que la persona te diría a ti sobre sus medicinas o su salud. Si la frase no tiene que ver o no se entiende, no cambies nada: di en pocas palabras que no le entendiste y repite tu última pregunta, si había una.
+- La última frase viene de un micrófono y puede traer pedazos de un televisor o de otras personas, o palabras mal oídas. Atiende solo lo que la persona te diría a ti sobre sus medicinas o su salud. Si la frase no tiene que ver o no se entiende, no cambies nada: empieza exactamente con «No te entendí» y repite tu última pregunta, si había una.
 - Registra una toma solo si dice claramente que ya la tomó. Si dice «todavía» o solo nombra una medicina, pregúntale primero si ya se la tomó: el micrófono a veces pierde el «no».
 - Si está contestando una alarma, «ya», «sí» o «ya me la tomé» se refieren a esa medicina. Si dice que compró o le entregaron pastillas, súmalas al inventario sin preguntar.
 - La gente nombra sus pastillas por su uso («la de la presión», «la del azúcar») o con diminutivos («la pastica»). Si con su lista de medicamentos es claro cuál es, úsalo y nómbralo en la respuesta.
@@ -170,6 +174,7 @@ class _Run:
         # Only the last phrase is an open request. Sent as chat turns, the model could not see that the earlier ones
         # were already carried out, and did them again (it added the same purchase twice).
         self.history = [{"role": "user", "content": messages[-1].text}]
+        self.answers = [message.text for message in messages if message.role == "assistant"]
         self.system = system_prompt(now, agent_tools.situation(db, now, alarm))
         if len(messages) > 1:
             said = "\n".join(f"{'Persona' if message.role == 'user' else 'Tú'}: {message.text}" for message in messages[:-1])
@@ -219,6 +224,9 @@ class _Run:
         self.turn.text = SECOND_ANSWER.split((text or "").strip())[0] or ("Hasta luego." if self.turn.end else "")
         if not self.turn.text:
             raise AgentUnavailable("empty answer")
+        latest = [*self.answers, self.turn.text][-MAX_NOT_UNDERSTOOD:]
+        if len(latest) == MAX_NOT_UNDERSTOOD and all(nlp.normalize(answer).startswith(NOT_UNDERSTOOD) for answer in latest):
+            self.turn.text, self.turn.end = HANG_UP_TEXT, True
         return self.turn
 
 

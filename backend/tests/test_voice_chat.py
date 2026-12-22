@@ -419,6 +419,18 @@ def test_goodbye_ends_the_conversation(client: TestClient, provider):
     assert response.json()["actions"] == []
 
 
+@pytest.mark.parametrize("before, hangs_up", [(["No te entendí.", "No te entendí. ¿Ya la tomaste?"], True), (["No te entendí.", "Te quedan 10."], False), (["No te entendí."], False)])
+def test_hangs_up_after_three_phrases_in_a_row_that_were_not_for_it(client: TestClient, provider, before: list[str], hangs_up: bool):
+    replies, _ = provider
+    replies += [say("No te entendí. ¿Me lo repites?")]
+    history = [message for answer in before for message in ({"role": "user", "text": "en otras noticias"}, {"role": "assistant", "text": answer})]
+
+    response = chat(client, "el gobierno anunció nuevas medidas", history=history).json()
+
+    assert response["end_conversation"] is hangs_up
+    assert ("toca Hablar" in response["response_text"]) is hangs_up
+
+
 def test_does_not_hang_up_when_the_person_did_not_say_goodbye(client: TestClient, provider):
     replies, requests = provider
     replies += [call("terminar_conversacion"), say("Listo, te recordaré la metformina.")]

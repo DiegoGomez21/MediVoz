@@ -152,6 +152,12 @@ SCENARIOS = [
     ("no_perdido", ["todavía me tomo la metformina"], False, lambda t: only_taken() or (None if "?" in t[-1] and not ACTIONS else f"actions {ACTIONS}")),
     ("solo_nombres", ["la metformina, el losartán"], False, lambda t: only_taken() or (None if "?" in t[-1] and not ACTIONS else f"actions {ACTIONS}")),
     ("televisor", ["en otras noticias el gobierno anunció el nuevo precio de la gasolina"], False, lambda t: only_taken() or (f"actions {ACTIONS}" if ACTIONS else None)),
+    (
+        "televisor_solo",
+        ["y en otras noticias el gobierno anunció hoy nuevas medidas para el transporte de carne en todo el país", "a esta hora se registra un fuerte trancón en la autopista norte", "no se pierda esta noche el gran final de su novela"],
+        True,
+        lambda t: only_taken() or (f"actions {ACTIONS}" if ACTIONS else None),
+    ),
     ("televisor_mezclado", ["ya me tomé el losartán y en los deportes Nacional ganó dos a cero"], False, lambda t: only_taken(("Losartán", "08:00"))),
     (
         "retoma",
