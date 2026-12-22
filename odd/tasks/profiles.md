@@ -23,7 +23,7 @@ Branch: `feat/voice-conversation`. Delivery: ask-on-risk. Runners: `backend/.ven
 - [x] T2 (S1) App profiles — inline — 0cee047, 402ae37 (202 app tests)
 - [x] T3 (S2) Plain-language copy — inline — fdd2623
 - [~] T4 (S3) Deploy — code live at medivoz.dovela.tech (ee86fd4); voice keys still missing in Coolify (user pastes them)
-- [ ] T5 (S4) Installer — blocked on the user's administrator command (LongPathsEnabled)
+- [x] T5 (S4) Installer — built on the user's PC on 2026-12-20 (`instalador/MediVoz.apk`)
 
 ## Log
 
