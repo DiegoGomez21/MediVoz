@@ -6,9 +6,9 @@ import { createSpeechDetector, NO_SPEECH_MS } from "./speechDetector";
 import { playAlarm, runVoiceChat, runVoiceCommand, speak, stopSpeaking, transcribeRecording } from "./voiceService";
 
 export const SUGGESTED_COMMANDS = [
-  "¿Qué medicamento sigue?",
-  "¿Qué recordatorios tengo hoy?",
-  "¿Cómo está mi inventario?",
+  "¿Qué me toca ahora?",
+  "¿Qué tomas tengo hoy?",
+  "¿Cuántas pastillas me quedan?",
   "Ayuda"
 ];
 
@@ -22,7 +22,7 @@ const QUIET_DB = -50;
 // El servidor acepta hasta 12 mensajes de 500 caracteres por turno.
 const HISTORY_MESSAGES = 12;
 const HISTORY_TEXT_MAX = 500;
-const NO_SPEECH_TEXT = "Cuando quieras hablar, toca el micrófono.";
+const NO_SPEECH_TEXT = "Cuando quieras seguir, toca «Hablar».";
 // Respaldo por si la voz del teléfono nunca avisa que terminó: la llamada no se queda colgada.
 const SPEECH_WATCHDOG_MS = 15000;
 const SPEECH_WATCHDOG_PER_CHAR_MS = 100;

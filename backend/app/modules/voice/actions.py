@@ -14,6 +14,9 @@ from app.modules.reminders.models import STATUS_PENDING, Reminder
 from app.modules.reminders.schemas import ReminderCreate
 from app.modules.voice import nlp
 
+MAX_SPOKEN_STOCK = 4
+
+
 def join(names: list[str]) -> str:
     return names[0] if len(names) == 1 else f"{', '.join(names[:-1])} y {names[-1]}"
 
@@ -89,7 +92,7 @@ def check_inventory(db: Session, medication: Medication | None) -> tuple[bool, s
     if medication is not None:
         message = f"{_remaining(medication.stock_quantity)} de {medication_label(medication)}."
         if medication.is_stock_low:
-            message += " Está en nivel crítico."
+            message += " Es hora de comprar más."
         elif medication.days_of_supply is not None:
             days = medication.days_of_supply
             message += " Alcanza para 1 día." if days == 1 else f" Alcanza para unos {days} días."
@@ -100,12 +103,11 @@ def check_inventory(db: Session, medication: Medication | None) -> tuple[bool, s
         return True, "Todavía no tienes medicamentos guardados."
 
     low_stock = [medication.name for medication in medications if medication.is_stock_low]
-    message = f"Tienes {len(medications)} medicamentos registrados."
     if low_stock:
-        message += f" Se están acabando: {', '.join(low_stock)}."
-    else:
-        message += " Ninguno está en nivel crítico."
-    return True, message
+        return True, f"Se están acabando: {', '.join(low_stock)}. Es hora de comprar más."
+    # Read aloud, so a long list stays short: the rest is on the medicines screen.
+    amounts = [f"{medication.name}: {_remaining(medication.stock_quantity).lower()}" for medication in medications[:MAX_SPOKEN_STOCK]]
+    return True, f"No se está acabando ninguna. {'. '.join(amounts)}."
 
 
 def create_reminder(db: Session, medication: Medication | None, time_of_day: str | None) -> tuple[bool, str]:

@@ -66,7 +66,15 @@ def test_voice_command_reports_inventory(client: TestClient):
     result = run_command(client, "¿Cuántas pastillas de losartan me quedan?")
 
     assert result["intent"] == "consultar_inventario"
-    assert result["response_text"] == "Te queda 1 unidad de Losartán 500 mg. Está en nivel crítico."
+    assert result["response_text"] == "Te queda 1 unidad de Losartán 500 mg. Es hora de comprar más."
+
+
+def test_voice_command_reports_what_is_left_of_every_medication(client: TestClient):
+    create_medication(client, "Losartán", stock=12)
+    assert run_command(client, "¿Cuántas pastillas me quedan?")["response_text"] == "No se está acabando ninguna. Losartán: te quedan 12 unidades."
+
+    create_medication(client, "Metformina", stock=1)
+    assert run_command(client, "¿Cuántas pastillas me quedan?")["response_text"] == "Se están acabando: Metformina. Es hora de comprar más."
 
 
 def test_voice_command_reports_next_dose(client: TestClient):

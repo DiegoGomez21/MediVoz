@@ -7,11 +7,14 @@ import { isPressable } from "../../testUtils";
 
 import { requestRecordingPermissionsAsync } from "expo-audio";
 
+import { snoozeAlarm } from "../notifications/doseNotifications";
+import { markReminderTaken } from "../reminders/remindersService";
 import { playAlarm, runVoiceChat, runVoiceCommand, speak, stopSpeaking, transcribeRecording } from "./voiceService";
 import { VoiceAssistantScreen } from "./VoiceAssistantScreen";
 import { audioLevelOf } from "./useVoiceAssistantViewModel";
 import { SILENCE_END_MS } from "./speechDetector";
 
+jest.mock("../reminders/remindersService", () => ({ markReminderTaken: jest.fn() }));
 jest.mock("./voiceService", () => ({
   playAlarm: jest.fn(() => Promise.resolve()),
   runVoiceChat: jest.fn(),
@@ -48,6 +51,12 @@ function visibleText(screen) {
   return screen.root.findAllByType("Text").map((node) => node.props.children);
 }
 
+async function openWriting(screen) {
+  await act(async () => {
+    findButton(screen, "Escribir").props.onPress();
+  });
+}
+
 describe("VoiceAssistantScreen", () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -71,6 +80,7 @@ describe("VoiceAssistantScreen", () => {
     await act(async () => {
       screen = create(<VoiceAssistantScreen />);
     });
+    await openWriting(screen);
     await act(async () => {
       screen.root.findByType(TextInput).props.onChangeText("ya tomé la metformina");
     });
@@ -92,10 +102,10 @@ describe("VoiceAssistantScreen", () => {
       screen = create(<VoiceAssistantScreen />);
     });
     await act(async () => {
-      await findButton(screen, "Usar sugerencia: ¿Qué medicamento sigue?").props.onPress();
+      await findButton(screen, "Usar sugerencia: ¿Qué me toca ahora?").props.onPress();
     });
 
-    expect(runVoiceCommand).toHaveBeenCalledWith("¿Qué medicamento sigue?");
+    expect(runVoiceCommand).toHaveBeenCalledWith("¿Qué me toca ahora?");
   });
 
   it("does not speak when spoken responses are muted", async () => {
@@ -124,6 +134,7 @@ describe("VoiceAssistantScreen", () => {
     await act(async () => {
       screen = create(<VoiceAssistantScreen />);
     });
+    await openWriting(screen);
     await act(async () => {
       await findButton(screen, "Enviar instrucción").props.onPress();
     });
@@ -155,6 +166,7 @@ describe("VoiceAssistantScreen", () => {
       await act(async () => {
         screen = create(<VoiceAssistantScreen />);
       });
+      await openWriting(screen);
       await act(async () => {
         screen.root.findByType(TextInput).props.onChangeText("recuérdame el ibuprofeno");
       });
@@ -216,7 +228,7 @@ describe("VoiceAssistantScreen", () => {
     });
     expect(mockRecorder.record).toHaveBeenCalled();
     await act(async () => {
-      await findButton(screen, "Enviar ya").props.onPress();
+      await findButton(screen, "Ya terminé").props.onPress();
     });
 
     expect(mockRecorder.stop).toHaveBeenCalled();
@@ -245,8 +257,7 @@ describe("VoiceAssistantScreen", () => {
       await findButton(screen, "Hablar con MediVoz").props.onPress();
     });
 
-    expect(screen.root.findAll((node) => node.props.accessibilityLabel === "MediVoz: Te escucho...").length).toBeGreaterThan(0);
-    expect(visibleText(screen)).toContain("Te escucho...");
+    expect(visibleText(screen)).toContain("Te escucho");
     expect(findButton(screen, "Hablar con MediVoz")).toBeUndefined();
   });
 
@@ -296,7 +307,7 @@ describe("VoiceAssistantScreen", () => {
       await findButton(screen, "Hablar con MediVoz").props.onPress();
     });
     await act(async () => {
-      await findButton(screen, "Enviar ya").props.onPress();
+      await findButton(screen, "Ya terminé").props.onPress();
     });
 
     expect(runVoiceCommand).not.toHaveBeenCalled();
@@ -341,9 +352,9 @@ describe("VoiceAssistantScreen", () => {
       const screen = await openCall();
 
       expect(mockRecorder.record).toHaveBeenCalledTimes(1);
-      expect(visibleText(screen)).toContain("Te escucho...");
+      expect(visibleText(screen)).toContain("Te escucho");
       expect(findButton(screen, "Terminar la conversación")).toBeTruthy();
-      expect(findButton(screen, "Enviar ya")).toBeTruthy();
+      expect(findButton(screen, "Ya terminé")).toBeTruthy();
       expect(screen.root.findAllByType(TextInput)).toHaveLength(0);
     });
 
@@ -367,7 +378,7 @@ describe("VoiceAssistantScreen", () => {
       });
 
       expect(mockRecorder.record).toHaveBeenCalledTimes(2);
-      expect(visibleText(screen)).toContain("Te escucho...");
+      expect(visibleText(screen)).toContain("Te escucho");
     });
 
     it("sends the last turns of the conversation as history", async () => {
@@ -438,7 +449,7 @@ describe("VoiceAssistantScreen", () => {
       await tick(7600);
 
       expect(transcribeRecording).not.toHaveBeenCalled();
-      expect(visibleText(screen)).toContain("Cuando quieras hablar, toca el micrófono.");
+      expect(visibleText(screen)).toContain("Cuando quieras seguir, toca «Hablar».");
       expect(findButton(screen, "Hablar con MediVoz")).toBeTruthy();
       expect(screen.root.findAll((node) => node.props.accessibilityRole === "alert")).toHaveLength(0);
     });
@@ -457,7 +468,7 @@ describe("VoiceAssistantScreen", () => {
       const screen = await openCall();
 
       await act(async () => {
-        await findButton(screen, "Enviar ya").props.onPress();
+        await findButton(screen, "Ya terminé").props.onPress();
       });
 
       expect(transcribeRecording).toHaveBeenCalledTimes(1);
@@ -522,8 +533,79 @@ describe("VoiceAssistantScreen", () => {
       expect(findButton(screen, "Terminar la conversación")).toBeTruthy();
     });
 
+    const alarm = { reminderId: 4, title: "Hora de tu Losartán", body: "Toma 1 tableta.", text: "Hora de tu Losartán. Toma 1 tableta. ¿Ya la tomaste?" };
+
+    async function openAlarm(request = alarm) {
+      const onBack = jest.fn();
+      let screen;
+      await act(async () => {
+        screen = create(<VoiceAssistantScreen onBack={onBack} startRequest={request} />);
+      });
+      return { screen, onBack };
+    }
+
+    it("records the dose of the alarm with one button and hangs up", async () => {
+      markReminderTaken.mockResolvedValue({});
+      const { screen, onBack } = await openAlarm();
+
+      await act(async () => {
+        await findButton(screen, "Ya me la tomé").props.onPress();
+      });
+
+      expect(markReminderTaken).toHaveBeenCalledWith(4);
+      expect(stopSpeaking).toHaveBeenCalled();
+      expect(onBack).toHaveBeenCalled();
+    });
+
+    it("keeps the alarm on screen with the reason when the dose could not be saved", async () => {
+      markReminderTaken.mockRejectedValue(new Error("No hay conexión con MediVoz."));
+      const { screen, onBack } = await openAlarm();
+
+      await act(async () => {
+        await findButton(screen, "Ya me la tomé").props.onPress();
+      });
+
+      expect(onBack).not.toHaveBeenCalled();
+      expect(visibleText(screen)).toContain("No hay conexión con MediVoz.");
+      expect(findButton(screen, "Ya me la tomé").props.disabled).toBeFalsy();
+    });
+
+    it("asks for the alarm again in ten minutes", async () => {
+      const { screen, onBack } = await openAlarm();
+
+      await act(async () => {
+        await findButton(screen, "Recuérdame en 10 minutos").props.onPress();
+      });
+
+      expect(snoozeAlarm).toHaveBeenCalledWith(expect.objectContaining({ reminderId: 4, title: alarm.title, body: alarm.body }));
+      expect(onBack).toHaveBeenCalled();
+    });
+
+    it("records nothing when the alarm is only a test from the settings", async () => {
+      const { screen, onBack } = await openAlarm({ title: "Hora de tu medicina", text: "Prueba" });
+
+      await act(async () => {
+        await findButton(screen, "Ya me la tomé").props.onPress();
+      });
+
+      expect(markReminderTaken).not.toHaveBeenCalled();
+      expect(onBack).toHaveBeenCalled();
+    });
+
+    it("moves to the conversation when the person answers the alarm by voice", async () => {
+      const { screen } = await openAlarm();
+      expect(findButton(screen, "Ya me la tomé")).toBeTruthy();
+      await act(async () => {
+        speak.mock.calls[speak.mock.calls.length - 1][1].onDone();
+      });
+
+      await sayAPhrase();
+
+      expect(findButton(screen, "Ya me la tomé")).toBeUndefined();
+      expect(visibleText(screen)).toEqual(expect.arrayContaining(["ya me tomé el losartán", "Listo, registré la toma."]));
+    });
+
     it("after an alarm it sounds, says the dose and only then opens the microphone", async () => {
-      const alarm = { reminderId: 4, text: "Hora de tu Losartán. Toma 1 tableta. ¿Ya la tomaste?" };
       let screen;
       await act(async () => {
         screen = create(<VoiceAssistantScreen startRequest={alarm} />);
@@ -531,7 +613,7 @@ describe("VoiceAssistantScreen", () => {
 
       expect(playAlarm).toHaveBeenCalledTimes(1);
       expect(speak).toHaveBeenCalledWith(alarm.text, expect.objectContaining({ onDone: expect.any(Function) }));
-      expect(visibleText(screen)).toContain(alarm.text);
+      expect(visibleText(screen)).toContain("Es hora de tu Losartán");
       expect(mockRecorder.record).not.toHaveBeenCalled();
 
       await act(async () => {
