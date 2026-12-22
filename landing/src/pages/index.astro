@@ -1,0 +1,220 @@
+---
+import { Font, Picture } from "astro:assets";
+import Logo from "../components/Logo.astro";
+import Telefono from "../components/Telefono.astro";
+import "../styles/pagina.css";
+
+import hero from "../assets/3d/hero.png";
+import pastillas from "../assets/3d/hero-pastillas.png";
+import cuidador from "../assets/3d/cuidador.png";
+import inventario from "../assets/3d/inventario.png";
+import noche from "../assets/3d/noche.png";
+import paso1 from "../assets/3d/paso-1.png";
+import paso2 from "../assets/3d/paso-2.png";
+import paso3 from "../assets/3d/paso-3.png";
+import alarma from "../assets/capturas/alarma.png";
+import escucha from "../assets/capturas/alarma-escucha.png";
+import tomada from "../assets/capturas/hoy-tomada.png";
+import hoy from "../assets/capturas/hoy.png";
+import respuesta from "../assets/capturas/hablar-respuesta.png";
+import hoyNoche from "../assets/capturas/hoy-noche.png";
+import grande from "../assets/capturas/hoy-grande.png";
+
+// Dónde está el instalador. Sin la variable, se sirve public/MediVoz.apk.
+const descarga = import.meta.env.PUBLIC_DOWNLOAD_URL ?? "/MediVoz.apk";
+const titulo = "MediVoz: la alarma de las medicinas que se contesta hablando";
+const resumen = "MediVoz avisa cada toma, la dice en voz alta y escucha «ya me la tomé». App para Android, para adultos mayores y quienes los cuidan.";
+const imagen = Astro.site ? new URL("/compartir.jpg", Astro.site).href : "/compartir.jpg";
+
+const momentos = [
+  { id: "manana", hora: "8:00 a. m.", titulo: "Suena la primera", texto: "Rosa ve qué le toca, cuánto y cómo: Losartán, una tableta, con un vaso de agua. Un botón grande y listo." },
+  { id: "tarde", hora: "12:40 p. m.", titulo: "Le queda una duda", texto: "Pregunta cuántas pastillas tiene y MediVoz le contesta: quedan cuatro de Metformina, es hora de comprar más." },
+  { id: "noche", hora: "8:00 p. m.", titulo: "Cierra el día", texto: "Solo falta la Atorvastatina. Lo que ya se tomó queda con su hora, por si después no se acuerda." }
+];
+
+// Respuestas reales de la app con los datos de ejemplo de Rosa.
+const frases = [
+  { dice: "Ya me tomé el losartán", responde: "Listo, registré la toma de Losartán 50 mg de las 8 de la mañana." },
+  { dice: "¿Qué me toca ahora?", responde: "Lo siguiente es Atorvastatina 20 mg a las 8 de la noche." },
+  { dice: "¿Cuántas de losartán me quedan?", responde: "Te quedan 23 unidades de Losartán 50 mg. Alcanza para unos 23 días." },
+  { dice: "Recuérdame la metformina a las 8 de la noche", responde: "Listo. Te recordaré tomar Metformina 850 mg a las 8 de la noche." }
+];
+
+const pasos = [
+  { pastilla: paso1, titulo: "Instala MediVoz", texto: "Descarga el archivo y ábrelo. Android te pedirá permiso para instalarlo la primera vez." },
+  { pastilla: paso2, titulo: "Di quién usa el celular", texto: "La persona que toma las medicinas, quien la cuida o un familiar. Cada uno ve lo suyo." },
+  { pastilla: paso3, titulo: "Agrega la primera medicina", texto: "Escribe el nombre, elígela de la lista del INVIMA y marca la hora. Esa noche ya suena." }
+];
+
+const preguntas = [
+  ["¿Funciona sin internet?", "Las alarmas ya programadas suenan sin internet. Para hablar con MediVoz, registrar una toma o cambiar una medicina sí hace falta conexión."],
+  ["¿Y si no contesta la alarma?", "La toma queda marcada como atrasada. Quien la cuida lo ve al abrir MediVoz en su celular."],
+  ["¿Puedo cuidar a varias personas?", "Sí. Las ves a todas en una sola pantalla, cada una con sus medicinas y sus horas, y tu celular también te avisa."],
+  ["¿Qué pasa con lo que dice en voz alta?", "El audio se envía a un servicio que lo convierte en texto. MediVoz no guarda ni el audio ni lo que se dijo."],
+  ["¿Hay versión para iPhone?", "Por ahora MediVoz es solo para Android."],
+  ["¿Reemplaza al médico?", "No. MediVoz recuerda lo que el médico ya formuló. No receta, no cambia dosis y no atiende emergencias."]
+];
+---
+<!doctype html>
+<html lang="es-CO">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{titulo}</title>
+    <meta name="description" content={resumen} />
+    <meta name="theme-color" content="#FFD04F" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    {Astro.site && <link rel="canonical" href={Astro.site.href} />}
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="es_CO" />
+    <meta property="og:title" content={titulo} />
+    <meta property="og:description" content={resumen} />
+    <meta property="og:image" content={imagen} />
+    <meta name="twitter:card" content="summary_large_image" />
+    <Font cssVariable="--fuente" preload />
+    <script is:inline type="application/ld+json" set:html={JSON.stringify({ "@context": "https://schema.org", "@type": "SoftwareApplication", name: "MediVoz", operatingSystem: "Android", applicationCategory: "HealthApplication", inLanguage: "es-CO", description: resumen })} />
+  </head>
+  <body>
+    <a class="saltar" href="#contenido">Ir al contenido</a>
+    <header class="barra">
+      <a class="marca" href="#inicio" aria-label="MediVoz, inicio"><Logo />MediVoz</a>
+      <nav aria-label="Secciones">
+        <a href="#prueba">Cómo suena</a>
+        <a href="#cuidar">Para quien cuida</a>
+        <a href="#preguntas">Preguntas</a>
+      </nav>
+      <a class="boton boton-chico" href="#descargar">Descargar</a>
+    </header>
+
+    <main id="contenido">
+      <section class="portada" id="inicio">
+        <div class="portada-texto">
+          <h1>La alarma de las medicinas que se contesta hablando</h1>
+          <p>MediVoz avisa cada toma, la dice en voz alta y espera un «ya me la tomé». Para adultos mayores y para quien los cuida.</p>
+          <div class="acciones">
+            <a class="boton" href="#descargar">Descargar para Android</a>
+            <a class="enlace" href="#prueba">Oír cómo suena</a>
+          </div>
+        </div>
+        <div class="portada-escena">
+          <Picture src={hero} alt="Celular con la alarma de MediVoz: «Rosa, es hora de tu Losartán. Te escucho. Di: ya me la tomé»." formats={["avif", "webp"]} widths={[480, 760, 1100, 1500]} sizes="(max-width: 860px) 110vw, 62vw" quality={68} priority pictureAttributes={{ class: "capa capa-celular" }} />
+          <Picture src={pastillas} alt="" formats={["avif", "webp"]} widths={[480, 760, 1100]} sizes="(max-width: 860px) 110vw, 62vw" quality={60} loading="eager" pictureAttributes={{ class: "capa capa-pastillas" }} />
+        </div>
+      </section>
+
+      <section class="prueba" id="prueba" data-estado="listo">
+        <div class="prueba-celular">
+          <Telefono pantallas={[alarma, escucha, tomada]} alt="Pantalla de la alarma de MediVoz" />
+        </div>
+        <div class="prueba-texto">
+          <h2>Pruébala aquí mismo</h2>
+          <p class="prueba-guia">Sube el volumen. Vas a oír la alarma, después MediVoz dice qué medicina toca y espera tu respuesta.</p>
+          <p class="prueba-dialogo" aria-live="polite"></p>
+          <button class="boton boton-claro" type="button" hidden>Hacer sonar la alarma</button>
+        </div>
+      </section>
+
+      <section class="dia" id="dia" data-momento="manana">
+        <h2 class="oculto">Un día con MediVoz</h2>
+        <div class="dia-celular" aria-hidden="true">
+          <Telefono pantallas={[hoy, respuesta, hoyNoche]}><Logo slot="tapa" inverso /></Telefono>
+        </div>
+        <div class="dia-momentos">
+          {momentos.map((m, i) => (
+            <article class="momento" data-id={m.id}>
+              <p class="momento-hora">{m.hora}</p>
+              <h3>{m.titulo}</h3>
+              <p>{m.texto}</p>
+              <Picture src={[hoy, respuesta, hoyNoche][i]} alt="" formats={["avif", "webp"]} widths={[320, 640]} sizes="260px" loading="lazy" pictureAttributes={{ class: "momento-captura" }} />
+            </article>
+          ))}
+        </div>
+      </section>
+
+      <section class="frases" id="frases">
+        <h2>Dile lo que necesitas, como te salga</h2>
+        <div class="frases-lista">
+          {frases.map((f, i) => (
+            <details name="frases" open={i === 0}>
+              <summary>«{f.dice}»</summary>
+              <p>{f.responde}</p>
+            </details>
+          ))}
+        </div>
+      </section>
+
+      <section class="cuidar" id="cuidar">
+        <div class="cuidar-texto">
+          <h2>Mira si ya se la tomó sin tener que llamar</h2>
+          <p>Rosa contesta su alarma a las 8:01. Cuando abres MediVoz en tu celular, su mañana ya aparece lista.</p>
+          <dl>
+            <div><dt>Si la cuidas</dt><dd>Organizas sus medicinas y también recibes sus alarmas.</dd></div>
+            <div><dt>Si eres familiar</dt><dd>Ves cómo va el día. No puedes cambiar nada por error.</dd></div>
+          </dl>
+        </div>
+        <Picture src={cuidador} alt="Dos celulares: en el de Rosa, el Losartán aparece tomado a las 8:01; en el del cuidador dice «Todo va bien por ahora»." formats={["avif", "webp"]} widths={[480, 760, 1100, 1500]} sizes="(max-width: 860px) 110vw, 64vw" quality={66} loading="lazy" pictureAttributes={{ class: "render" }} />
+      </section>
+
+      <section class="inventario" id="inventario">
+        <Picture src={inventario} alt="Celular que muestra «Quedan 4 tabletas. Alcanza para 4 días» junto a un blíster con cuatro pastillas." formats={["avif", "webp"]} widths={[480, 760, 1100, 1500]} sizes="(max-width: 860px) 110vw, 64vw" quality={66} loading="lazy" pictureAttributes={{ class: "render" }} />
+        <div class="inventario-texto">
+          <h2>Cuenta las pastillas para que no falten</h2>
+          <p>Cada toma registrada descuenta del inventario. Cuando quedan pocas, MediVoz dice para cuántos días alcanzan y avisa que es hora de comprar.</p>
+        </div>
+      </section>
+
+      <section class="letra" id="letra">
+        <div class="letra-texto">
+          <h2>La letra crece y los colores se marcan</h2>
+          <p>Hay tres tamaños de letra y una opción de colores más fuertes. Esta es la misma pantalla, antes y después.</p>
+          <fieldset>
+            <legend class="oculto">Ver la pantalla</legend>
+            <label><input type="radio" name="letra" value="normal" checked />Normal</label>
+            <label><input type="radio" name="letra" value="grande" />Muy grande</label>
+          </fieldset>
+        </div>
+        <div class="comparar">
+          <Picture src={hoy} alt="Pantalla Hoy con letra normal" formats={["avif", "webp"]} widths={[360, 720]} sizes="360px" loading="lazy" />
+          <Picture src={grande} alt="La misma pantalla con letra muy grande y colores más fuertes" formats={["avif", "webp"]} widths={[360, 720]} sizes="360px" loading="lazy" pictureAttributes={{ class: "comparar-encima" }} />
+        </div>
+      </section>
+
+      <section class="pasos" id="pasos">
+        <h2>Esta noche ya puede estar sonando</h2>
+        <ol>
+          {pasos.map((p) => <li><Picture src={p.pastilla} alt="" formats={["avif", "webp"]} widths={[200, 400]} sizes="200px" loading="lazy" /><h3>{p.titulo}</h3><p>{p.texto}</p></li>)}
+        </ol>
+      </section>
+
+      <section class="preguntas" id="preguntas">
+        <h2>Lo que suelen preguntar</h2>
+        <div>
+          {preguntas.map(([q, a]) => <details><summary>{q}</summary><p>{a}</p></details>)}
+        </div>
+      </section>
+
+      <section class="cierre" id="descargar">
+        <div class="cierre-texto">
+          <h2>Que la próxima toma no se quede en «creo que sí»</h2>
+          <p>Instala MediVoz en el celular de quien toma las medicinas y en el tuyo.</p>
+          <div class="acciones">
+            <a class="boton boton-sol" href={descarga}>Descargar para Android</a>
+            <a class="enlace" data-compartir href="https://wa.me/?text=Mira%20MediVoz%2C%20la%20alarma%20de%20las%20medicinas%20que%20se%20contesta%20hablando." rel="noopener">Enviar a mi familia por WhatsApp</a>
+          </div>
+          <p class="nota">Archivo de 48 MB para celulares Android.</p>
+        </div>
+        <Picture src={noche} alt="Celular con la alarma de la noche: «Rosa, es hora de tu Atorvastatina»." formats={["avif", "webp"]} widths={[480, 760, 1100, 1500]} sizes="(max-width: 860px) 100vw, 56vw" quality={66} loading="lazy" pictureAttributes={{ class: "render" }} />
+      </section>
+    </main>
+
+    <footer>
+      <p class="marca"><Logo inverso />MediVoz</p>
+      <p>Proyecto de grado de la Universidad Industrial de Santander. MediVoz ayuda a recordar; no reemplaza la indicación médica. Rosa, Jorge y sus medicinas son datos de ejemplo.</p>
+    </footer>
+
+    <a class="boton boton-fijo" href="#descargar">Descargar para Android</a>
+    <script>
+      import "../scripts/pagina.js";
+    </script>
+  </body>
+</html>

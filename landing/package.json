@@ -1,0 +1,20 @@
+{
+  "name": "medivoz-landing",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview",
+    "render": "node render/render.mjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/wix-madefor-display": "^5.3.1",
+    "astro": "^7.5.3"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.66.1",
+    "sharp": "^0.35.6",
+    "three": "^0.188.0"
+  }
+}

@@ -1,0 +1,17 @@
+---
+// Celular en 3D hecho con CSS: capas apiladas que forman el canto, la pantalla al frente y la tapa atrás.
+import { Picture } from "astro:assets";
+const { pantallas, alt = "", ...resto } = Astro.props;
+const CAPAS = 9;
+---
+<div class="telefono" {...resto}>
+  <div class="telefono-cuerpo">
+    {Array.from({ length: CAPAS }, (_, i) => <i class="canto" style={`--z:${i - CAPAS + 1}`} />)}
+    <div class="tapa"><slot name="tapa" /></div>
+    <div class="pantalla">
+      {pantallas.map((src, i) => (
+        <Picture src={src} alt={i === 0 ? alt : ""} formats={["avif", "webp"]} widths={[320, 640]} sizes="320px" loading="lazy" data-activa={i === 0 ? "" : undefined} />
+      ))}
+    </div>
+  </div>
+</div>

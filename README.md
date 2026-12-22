@@ -6,6 +6,8 @@ MediVoz es el MVP de una aplicación móvil para gestión de medicamentos con in
 
 - `backend/`: API FastAPI, persistencia SQLite y pruebas automatizadas. Módulos: `health`, `catalog`, `medications`, `reminders`, `voice`.
 - `mobile/`: app React Native con Expo en JavaScript y estructura MVVM. Pantallas: Hoy, Medicamentos, Recordatorios, Inventario, Voz y Ajustes.
+- `landing/`: página de presentación en Astro. `npm install`, `npm run dev` para verla y `npm run build` para generar `dist/`. Al publicar se definen `SITE_URL` y `PUBLIC_DOWNLOAD_URL` (sin esta última se sirve `public/MediVoz.apk`, que no se guarda en git). `npm run render` vuelve a crear las imágenes 3D.
+- `docs/logos/`: opciones de logo en SVG.
 - `docs/`: guías técnicas y decisiones de arquitectura.
 - `docs/trazabilidad/`: matriz de trazabilidad, bitácora de desarrollo y decisiones técnicas (evidencia para el documento de tesis).
 

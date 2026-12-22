@@ -1,0 +1,9 @@
+---
+// Símbolo de MediVoz: una pastilla que también es un globo de voz.
+const { inverso = false } = Astro.props;
+const [izquierda, derecha] = inverso ? ["#fff", "#FFD04F"] : ["#1D4FD7", "#13204A"];
+---
+<svg viewBox="9 23 82 65" width="44" height="35" aria-hidden="true">
+  <path d="M48.3 25H33a22.5 22.5 0 0 0-10.5 42.4V86L41 70h7.3z" fill={izquierda} />
+  <path d="M51.7 25H67a22.5 22.5 0 0 1 0 45H51.7z" fill={derecha} />
+</svg>
