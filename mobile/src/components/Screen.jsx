@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { KeyboardAvoidingView, Platform, ScrollView, Text, useWindowDimensions, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 
 import { useScreenActions } from "../navigation/ScreenActions";
 import { COMPACT_WIDTH, CONTENT_MAX_WIDTH, makeStyles, TAB_BAR_CLEARANCE, useTheme } from "../theme";

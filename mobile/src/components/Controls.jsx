@@ -1,5 +1,5 @@
 import { Pressable, Switch, Text, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 
 import { tapLight } from "../feedback/haptics";
 import { makeStyles, useTheme } from "../theme";
