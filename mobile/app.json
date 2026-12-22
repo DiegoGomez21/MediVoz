@@ -2,7 +2,7 @@
   "expo": {
     "name": "MediVoz",
     "slug": "medivoz",
-    "version": "0.3.0",
+    "version": "0.4.0",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "icon": "./assets/icon.png",
@@ -13,11 +13,22 @@
     ],
     "android": {
       "package": "com.medivoz.app",
-      "versionCode": 3,
+      "versionCode": 4,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-foreground.png",
         "monochromeImage": "./assets/adaptive-monochrome.png",
         "backgroundColor": "#1D4FD7"
+      }
+    },
+    "ios": {
+      "bundleIdentifier": "com.medivoz.app",
+      "buildNumber": "4",
+      "supportsTablet": true,
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
+      },
+      "entitlements": {
+        "com.apple.developer.usernotifications.time-sensitive": true
       }
     },
     "web": {
@@ -49,7 +60,8 @@
           "icon": "./assets/notification.png",
           "color": "#1D4FD7"
         }
-      ]
+      ],
+      "expo-asset"
     ]
   }
 }

@@ -116,6 +116,8 @@ function schedule({ title, body, ...data }, date, snoozed = false) {
       title,
       body,
       sound: true,
+      // iPhone: la hora de una medicina suena aunque esté puesto un modo de concentración.
+      interruptionLevel: "timeSensitive",
       categoryIdentifier: CATEGORY_ID,
       data: snoozed ? { ...data, snoozed } : data
     },
