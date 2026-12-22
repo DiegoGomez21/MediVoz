@@ -40,6 +40,16 @@ FAREWELLS = (
 )
 # Normalized words that accept a question.
 YES_WORDS = {"si", "claro", "confirmo", "correcto", "dale", "hagale", "bueno", "listo", "exacto", "tambien", "okay", "ok", "eso"}
+# Normalized words that say a dose was taken ("me la tomé", "ya", "me puse la insulina", "se la di").
+TAKEN_WORDS = {
+    "tome", "tomo", "tomamos", "tomaron", "tomado", "tomada", "tomados", "tomadas", "trague", "bebi", "puse", "aplique",
+    "inyecte", "eche", "use", "di", "dio", "dieron", "ya", "listo", "hecho",
+}
+NOT_YET_WORDS = {"todavia", "aun"}
+# A question that only wants to know something: "¿cuántas me quedan?", "qué sigue". Not "¿me la cambias para las 2?".
+QUESTION = re.compile(r"^\s*(?:y\s+)?(?:cu[aá]nt[ao]s?|cu[aá]les|cu[aá]l|cu[aá]ndo|qu[eé]|c[oó]mo)\b", re.IGNORECASE)
+# The model sometimes writes its answer twice, glued without a space ("¿La cambio?¿La cambio?"): aloud, only one is said.
+SECOND_ANSWER = re.compile(r"(?<=[a-záéíóúñ0-9]{2}[.?!])(?=[¿¡A-ZÁÉÍÓÚ])")
 SERVER_SIDE_FALLBACK_BETA = "server-side-fallback-2026-07-01"
 MAX_TOOL_ROUNDS = 4
 MAX_TOKENS = 1024
@@ -59,6 +69,8 @@ Cómo respondes:
 - Todo dato sobre los medicamentos, tomas, inventario u horarios de la persona sale de «Situación de ahora» o de una herramienta, nunca lo inventes ni lo supongas. Si no hay dato, dilo.
 - Puedes registrar, omitir y corregir tomas, cambiar el inventario, crear medicamentos y cambiar sus horas. Haz lo que la persona pide sin dar rodeos, y si pide varias cosas en una frase, haz todas. Solo di que algo quedó hecho si la herramienta respondió «Listo»; cuéntalo en una frase. Si una herramienta da error, explica qué pasó y pregunta lo que falta.
 - Haz una sola pregunta a la vez. Si la persona se corrige («no, la otra», «todavía no»), arregla lo que hiciste sin que lo tenga que pedir.
+- La última frase viene de un micrófono y puede traer pedazos de un televisor o de otras personas, o palabras mal oídas. Atiende solo lo que la persona te diría a ti sobre sus medicinas o su salud. Si la frase no tiene que ver o no se entiende, no cambies nada: di en pocas palabras que no le entendiste y repite tu última pregunta, si había una.
+- Registra una toma solo si dice claramente que ya la tomó. Si dice «todavía» o solo nombra una medicina, pregúntale primero si ya se la tomó: el micrófono a veces pierde el «no».
 - Si está contestando una alarma, «ya», «sí» o «ya me la tomé» se refieren a esa medicina. Si dice que compró o le entregaron pastillas, súmalas al inventario sin preguntar.
 - La gente nombra sus pastillas por su uso («la de la presión», «la del azúcar») o con diminutivos («la pastica»). Si con su lista de medicamentos es claro cuál es, úsalo y nómbralo en la respuesta.
 - Si el medicamento sigue siendo ambiguo, falta una hora o una cantidad, o el cambio es grande (por ejemplo dejar el inventario en cero), confirma con una pregunta antes de usar la herramienta.
@@ -111,6 +123,23 @@ class AgentUnavailable(Exception):
     """The provider could not give a usable answer (refusal, empty answer, tool loop that never ends)."""
 
 
+def _words(text: str) -> set[str]:
+    return set(re.findall(r"\w+", nlp.normalize(text)))
+
+
+def _only_asks(text: str) -> bool:
+    """True when the phrase is just a question, apart from a greeting like "oye"."""
+    sentences = [sentence for sentence in re.split(r"[.,;:!?¡¿\n]+", text) if sentence.strip()]
+    others = [sentence for sentence in sentences if not QUESTION.match(sentence)]
+    return len(others) < len(sentences) and len(_words(" ".join(others))) <= 1
+
+
+def _says_taken(text: str, asked_if_taken: bool) -> bool:
+    """Whether the person said the dose was taken, or answered a question about it. "¿Ya me la tomé?" does not count."""
+    said = _words(re.sub(r"¿[^?]*\?", " ", text))
+    return bool(said) and said.isdisjoint(NOT_YET_WORDS) and (not said.isdisjoint(TAKEN_WORDS) or (asked_if_taken and "no" not in said))
+
+
 @dataclass
 class Turn:
     text: str
@@ -148,7 +177,11 @@ class _Run:
         self.goodbye = any(word in nlp.normalize(messages[-1].text) for word in FAREWELLS)
         # It also confirmed on its own; a confirmation only counts when the person says yes to a question.
         asked = len(messages) > 1 and messages[-2].role == "assistant" and "?" in messages[-2].text
-        self.said_yes = asked and not YES_WORDS.isdisjoint(re.findall(r"\w+", nlp.normalize(messages[-1].text)))
+        self.said_yes = asked and not YES_WORDS.isdisjoint(_words(messages[-1].text))
+        # Asked "how many do I have left?", it sometimes recorded a dose nobody mentioned (4 of 14 tries, 2026-12-22).
+        self.only_asks = _only_asks(messages[-1].text)
+        asked_if_taken = asked and any(word.startswith("tom") for word in _words(messages[-2].text))
+        self.says_taken = self.said_yes or _says_taken(messages[-1].text, asked_if_taken)
         self.deadline = time.monotonic() + TIMEOUT_SECONDS
 
     def remaining(self) -> float:
@@ -164,6 +197,10 @@ class _Run:
             return agent_tools.ToolResult("Los argumentos no son un JSON válido.", True)
         if name == agent_tools.END_TOOL and not self.goodbye:
             return agent_tools.ToolResult("La persona no se ha despedido: no termines la llamada y sigue atendiéndola.", True)
+        if name in agent_tools.DATA_TOOLS and self.only_asks:
+            return agent_tools.ToolResult("La persona solo hizo una pregunta: no cambies nada y contéstale.", True)
+        if name == "registrar_toma" and not self.says_taken:
+            return agent_tools.ToolResult("La persona no dijo que ya la tomó: no la registres. Contéstale o pregúntale si ya la tomó.", True)
         args["confirmado"] = args.get("confirmado") is True and self.said_yes
         result = agent_tools.run_tool(self.db, name, args, self.now)
         if name == agent_tools.END_TOOL:
@@ -175,7 +212,7 @@ class _Run:
         return result
 
     def finish(self, text: str | None) -> Turn:
-        self.turn.text = (text or "").strip() or ("Hasta luego." if self.turn.end else "")
+        self.turn.text = SECOND_ANSWER.split((text or "").strip())[0] or ("Hasta luego." if self.turn.end else "")
         if not self.turn.text:
             raise AgentUnavailable("empty answer")
         return self.turn

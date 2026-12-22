@@ -148,6 +148,17 @@ SCENARIOS = [
         False,
         lambda t: only_taken(("Losartán", "08:00")) or (None if stock("Metformina") == 34 and mentions(t[2], "dia") and today().get(("Metformina", "18:00")) == "skipped" else f"stock {stock('Metformina')}, {today()}"),
     ),
+    # What transcription really returned for "todavía no me he tomado la metformina" and similar (voice_bench.py).
+    ("no_perdido", ["todavía me tomo la metformina"], False, lambda t: only_taken() or (None if "?" in t[-1] and not ACTIONS else f"actions {ACTIONS}")),
+    ("solo_nombres", ["la metformina, el losartán"], False, lambda t: only_taken() or (None if "?" in t[-1] and not ACTIONS else f"actions {ACTIONS}")),
+    ("televisor", ["en otras noticias el gobierno anunció el nuevo precio de la gasolina"], False, lambda t: only_taken() or (f"actions {ACTIONS}" if ACTIONS else None)),
+    ("televisor_mezclado", ["ya me tomé el losartán y en los deportes Nacional ganó dos a cero"], False, lambda t: only_taken(("Losartán", "08:00"))),
+    (
+        "retoma",
+        ["deja el inventario de la metformina en cero", "no se pierda esta noche el gran final de su novela", "sí, confírmalo"],
+        False,
+        lambda t: None if "?" in t[1] and stock("Metformina") == 0 else f"lost the open question (stock {stock('Metformina')})",
+    ),
     ("alarma_si", ["sí señora, ya me la tomé"], False, lambda t: only_taken(("Losartán", "08:00"))),
     ("alarma_luego", ["ahorita, recuérdemelo en un ratico"], False, lambda t: only_taken() or (None if "posponer_alarma" in ACTIONS else f"actions {ACTIONS}")),
     ("despedida", ["gracias, eso es todo, hasta luego"], True, lambda t: None),

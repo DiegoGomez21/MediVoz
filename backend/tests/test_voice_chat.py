@@ -205,6 +205,56 @@ def test_the_model_cannot_confirm_on_behalf_of_the_person(client: TestClient, pr
     assert statuses(client) == {"08:00": "taken", "20:00": "pending"}
 
 
+ASKED = "¿Cuál te tomaste, el losartán o la metformina?"
+
+
+@pytest.mark.parametrize(
+    ("phrase", "asked", "registered"),
+    [
+        ("¿Cuántas pastillas de losartán me quedan?", None, False),
+        ("cuántas me quedan de losartán", None, False),
+        ("¿Ya me tomé el losartán?", None, False),
+        # What transcription returned for "todavía no me he tomado el losartán" with a television on.
+        ("Todavía me tomo el losartán.", None, False),
+        ("El losartán.", None, False),
+        ("no, el losartán no", ASKED, False),
+        ("El losartán.", ASKED, True),
+        ("ya, señorita", "Hora de tu losartán. ¿Ya la tomaste?", True),
+        ("Me tomé el losartán, ¿qué sigue?", None, True),
+        ("mi hija me dio el losartán", None, True),
+    ],
+)
+def test_records_a_dose_only_when_the_person_said_it(client: TestClient, provider, monkeypatch: pytest.MonkeyPatch, phrase: str, asked: str | None, registered: bool):
+    # Asked how many were left, the model recorded a dose nobody mentioned in 4 of 14 tries.
+    replies, _ = provider
+    at(monkeypatch, 8, 5)
+    medication = create_losartan(client, stock=10, times=["08:00"])
+    replies += [call("registrar_toma", medicamento="losartan", confirmado=True), say("Te quedan 10.")]
+
+    response = chat(client, phrase, history=[{"role": "assistant", "text": asked}] if asked else None)
+
+    assert response.json()["actions"] == (["registrar_toma"] if registered else [])
+    assert stock_of(client, medication["id"]) == (9 if registered else 10)
+
+
+@pytest.mark.parametrize(("phrase", "expected"), [("oye, ¿cuántas me quedan?", 10), ("¿me dejas el losartán en 20?", 20)])
+def test_a_question_changes_nothing_but_a_polite_request_does(client: TestClient, provider, phrase: str, expected: int):
+    replies, _ = provider
+    medication = create_losartan(client, stock=10)
+    replies += [call("actualizar_inventario", medicamento="losartan", cantidad=20, modo="fijar"), say("Listo.")]
+
+    chat(client, phrase)
+
+    assert stock_of(client, medication["id"]) == expected
+
+
+def test_an_answer_written_twice_is_said_once(client: TestClient, provider):
+    replies, _ = provider
+    replies += [say("Es un cambio grande. ¿La dejo en cero?Es un cambio grande. ¿La pongo en cero?")]
+
+    assert chat(client).json()["response_text"] == "Es un cambio grande. ¿La dejo en cero?"
+
+
 def test_a_late_dose_goes_before_one_that_is_not_due_yet(client: TestClient, provider, monkeypatch: pytest.MonkeyPatch):
     replies, _ = provider
     at(monkeypatch, 15)  # Closer to 20:00 than to 08:00.
