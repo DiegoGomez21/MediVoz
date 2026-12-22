@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioRecorder, useAudioRecorderState } from "expo-audio";
 
+import { ApiError } from "../../api/client";
 import { getSettings, updateSetting, useSettings } from "../../settings/settingsStore";
+import { snoozeAlarm } from "../notifications/doseNotifications";
 import { createSpeechDetector, NO_SPEECH_MS } from "./speechDetector";
 import { playAlarm, runVoiceChat, runVoiceCommand, speak, stopSpeaking, transcribeRecording } from "./voiceService";
 
@@ -23,6 +25,14 @@ const QUIET_DB = -50;
 const HISTORY_MESSAGES = 12;
 const HISTORY_TEXT_MAX = 500;
 const NO_SPEECH_TEXT = "Cuando quieras seguir, toca «Hablar».";
+const FIRST_NUDGE_TEXT = "Te escucho. Puedes decirme, por ejemplo: «¿qué me toca ahora?».";
+const REPEAT_TEXT = "No te entendí bien. ¿Me lo repites?";
+const CANNOT_ALERT_TEXT = "No puedo volver a avisarte: los avisos de MediVoz están apagados en los ajustes del celular.";
+// Un silencio largo en una llamada parece que se cayó: pasado este tiempo, MediVoz avisa que sigue ahí.
+const WAIT_TEXT = "Dame un momento.";
+const WAIT_TEXT_MS = 4000;
+// Veces seguidas que pide repetir antes de terminar la llamada con la explicación.
+const MAX_REPEATS = 2;
 // Respaldo por si la voz del teléfono nunca avisa que terminó: la llamada no se queda colgada.
 const SPEECH_WATCHDOG_MS = 15000;
 const SPEECH_WATCHDOG_PER_CHAR_MS = 100;
@@ -40,9 +50,15 @@ function messageOf(error, fallback) {
 
 function historyOf(messages) {
   return messages
-    .filter((message) => !message.isTranscribing && message.text)
+    // `isLocal`: frases que dice el teléfono solo; el asistente no necesita leerlas.
+    .filter((message) => !message.isTranscribing && !message.isLocal && message.text)
     .slice(-HISTORY_MESSAGES)
     .map((message) => ({ role: message.role, text: message.text.slice(0, HISTORY_TEXT_MAX) }));
+}
+
+// Sin conexión no sirve pedir que repita; un audio que no se entendió, sí.
+function canRepeat(error) {
+  return !(error instanceof ApiError) || error.status === 503;
 }
 
 export function useVoiceAssistantViewModel() {
@@ -70,6 +86,13 @@ export function useVoiceAssistantViewModel() {
   const watchdog = useRef(null);
   // Tras una alarma, la primera escucha espera más a que la persona llegue al teléfono.
   const noSpeechMs = useRef(NO_SPEECH_MS);
+  // Alarma que se está contestando: { reminderId, title, body, text }.
+  const alarmRef = useRef(null);
+  const waitTimer = useRef(null);
+  const finishSpeech = useRef(null);
+  const hasSpoken = useRef(false);
+  const wasNudged = useRef(false);
+  const repeats = useRef(0);
   const recorderStateRef = useRef(recorderState);
   recorderStateRef.current = recorderState;
 
@@ -105,6 +128,7 @@ export function useVoiceAssistantViewModel() {
     callId.current += 1;
     callActive.current = false;
     clearTimeout(watchdog.current);
+    clearTimeout(waitTimer.current);
     stopSpeaking();
     const wasListening = listeningRef.current;
     listeningRef.current = false;
@@ -116,6 +140,15 @@ export function useVoiceAssistantViewModel() {
     }
   }, [finishRecording]);
 
+  // Termina la llamada por un problema y lo dice en voz alta: quien no mira la pantalla también se entera.
+  const failCall = useCallback((message) => {
+    setErrorMessage(message);
+    endConversation();
+    if (isSpeechEnabled) {
+      speak(message);
+    }
+  }, [endConversation, isSpeechEnabled]);
+
   // Abre el micrófono; nunca se llama mientras la app habla.
   const listen = useCallback(async (id) => {
     stopSpeaking();
@@ -124,8 +157,7 @@ export function useVoiceAssistantViewModel() {
     try {
       const permission = await requestRecordingPermissionsAsync();
       if (!permission.granted) {
-        setErrorMessage("MediVoz necesita permiso para usar el micrófono. Actívalo en los ajustes del teléfono.");
-        endConversation();
+        failCall("MediVoz necesita permiso para usar el micrófono. Actívalo en los ajustes del teléfono.");
         return;
       }
       await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
@@ -134,8 +166,7 @@ export function useVoiceAssistantViewModel() {
     } catch (error) {
       console.warn("MediVoz: could not start recording", error);
       if (id === callId.current) {
-        setErrorMessage(messageOf(error, "No fue posible abrir el micrófono. Inténtalo de nuevo."));
-        endConversation();
+        failCall(messageOf(error, "No fue posible abrir el micrófono. Inténtalo de nuevo."));
       }
       return;
     }
@@ -148,10 +179,11 @@ export function useVoiceAssistantViewModel() {
     startedAt.current = Date.now();
     listeningRef.current = true;
     setIsListening(true);
-  }, [endConversation, recorder]);
+  }, [failCall, recorder]);
 
   // Dice la respuesta y, al terminar de hablar, vuelve a escuchar salvo que la llamada acabe.
   const continueCall = useCallback((text, isLast, id) => {
+    clearTimeout(waitTimer.current);
     const next = () => (isLast ? endConversation() : listen(id));
     if (!isSpeechEnabled) {
       next();
@@ -167,9 +199,16 @@ export function useVoiceAssistantViewModel() {
       clearTimeout(watchdog.current);
       next();
     };
+    finishSpeech.current = finish;
     watchdog.current = setTimeout(finish, SPEECH_WATCHDOG_MS + text.length * SPEECH_WATCHDOG_PER_CHAR_MS);
-    speak(text, { onDone: finish });
+    speak(text, { onDone: finish, afterCurrent: true });
   }, [endConversation, isSpeechEnabled, listen]);
+
+  // Botón "Interrumpir": corta la voz y pasa a escuchar.
+  const interrupt = useCallback(() => {
+    stopSpeaking();
+    finishSpeech.current?.();
+  }, []);
 
   // `voiceMessageId` es la burbuja "Entendiendo lo que dijiste..." que ya muestra lo que dijo la persona.
   const sendCommand = useCallback(async (text, voiceMessageId) => {
@@ -195,15 +234,22 @@ export function useVoiceAssistantViewModel() {
 
     try {
       const result = await (aiEnabled
-        ? runVoiceChat(historyOf(messagesRef.current))
+        ? alarmRef.current ? runVoiceChat(historyOf(messagesRef.current), alarmRef.current.reminderId) : runVoiceChat(historyOf(messagesRef.current))
         : pending ? runVoiceCommand(cleanedText, pending) : runVoiceCommand(cleanedText));
       if (inThisCall && id !== callId.current) {
         return null;
       }
       setPending(aiEnabled ? null : result.pending ?? null);
-      addMessage({ role: "assistant", text: result.response_text, intent: result.intent, success: result.success, isQuestion: !aiEnabled && Boolean(result.pending) });
+      const actions = result.actions ?? [];
+      // El servidor entiende «recuérdame luego», pero la alarma vive en el teléfono.
+      const snoozes = actions.includes("posponer_alarma") && alarmRef.current;
+      if (snoozes && !(await snoozeAlarm(alarmRef.current))) {
+        failCall(CANNOT_ALERT_TEXT);
+        return null;
+      }
+      addMessage({ role: "assistant", actions, text: result.response_text, intent: result.intent, success: result.success, isQuestion: !aiEnabled && Boolean(result.pending) });
       if (inThisCall) {
-        continueCall(result.response_text, Boolean(result.end_conversation), id);
+        continueCall(result.response_text, Boolean(result.end_conversation || snoozes), id);
       } else if (isSpeechEnabled) {
         speak(result.response_text);
       }
@@ -211,18 +257,21 @@ export function useVoiceAssistantViewModel() {
     } catch (error) {
       console.warn("MediVoz: voice command failed", error);
       if (!inThisCall || id === callId.current) {
-        setErrorMessage(messageOf(error, "No fue posible procesar la instrucción."));
+        const message = messageOf(error, "No fue posible procesar la instrucción.");
         if (inThisCall) {
-          endConversation();
+          failCall(message);
+        } else {
+          setErrorMessage(message);
         }
       }
       return null;
     } finally {
       setIsProcessing(false);
     }
-  }, [addMessage, aiEnabled, continueCall, endConversation, isSpeechEnabled, pending, updateMessage]);
+  }, [addMessage, aiEnabled, continueCall, endConversation, failCall, isSpeechEnabled, pending, updateMessage]);
 
-  // Con `alarm` (una toma pendiente) suena la alarma, hay un silencio, MediVoz dice la toma y abre el micrófono.
+  // Con `alarm.text` (una toma pendiente) suena la alarma, hay un silencio, MediVoz dice la toma y abre el micrófono.
+  // Sin texto, la persona ya oyó la alarma y tocó "Responder hablando".
   const startConversation = useCallback(async (alarm) => {
     if (callActive.current) {
       return;
@@ -230,6 +279,10 @@ export function useVoiceAssistantViewModel() {
     callActive.current = true;
     callId.current += 1;
     const id = callId.current;
+    alarmRef.current = alarm?.reminderId ? alarm : null;
+    hasSpoken.current = false;
+    wasNudged.current = false;
+    repeats.current = 0;
     setInCall(true);
     if (!alarm?.text) {
       await listen(id);
@@ -250,7 +303,12 @@ export function useVoiceAssistantViewModel() {
       return null;
     }
     listeningRef.current = false;
+    hasSpoken.current = true;
+    wasNudged.current = false;
     const id = callId.current;
+    if (isSpeechEnabled) {
+      waitTimer.current = setTimeout(() => speak(WAIT_TEXT), WAIT_TEXT_MS);
+    }
     const voiceMessageId = addMessage({ role: "user", text: "Entendiendo lo que dijiste...", isTranscribing: true });
     setIsTranscribing(true);
     let heard;
@@ -261,19 +319,51 @@ export function useVoiceAssistantViewModel() {
       console.warn("MediVoz: transcription failed", error);
       removeMessage(voiceMessageId);
       if (id === callId.current) {
-        setErrorMessage(messageOf(error, "No fue posible escucharte. Inténtalo de nuevo."));
-        endConversation();
+        if (canRepeat(error) && repeats.current < MAX_REPEATS) {
+          repeats.current += 1;
+          addMessage({ role: "assistant", text: REPEAT_TEXT, success: true, isLocal: true });
+          continueCall(REPEAT_TEXT, false, id);
+        } else {
+          failCall(messageOf(error, "No fue posible escucharte. Inténtalo de nuevo."));
+        }
       }
       return null;
     } finally {
       setIsTranscribing(false);
     }
+    repeats.current = 0;
     if (id !== callId.current) {
       removeMessage(voiceMessageId);
       return null;
     }
     return sendCommand(heard, voiceMessageId);
-  }, [addMessage, endConversation, finishRecording, recorder, removeMessage, sendCommand]);
+  }, [addMessage, continueCall, failCall, finishRecording, isSpeechEnabled, recorder, removeMessage, sendCommand]);
+
+  // Nadie habló. Si MediVoz espera una respuesta, insiste una vez; si no, la llamada termina sin molestar.
+  const handleSilence = useCallback(async () => {
+    if (!listeningRef.current) {
+      return;
+    }
+    const id = callId.current;
+    const last = [...messagesRef.current].reverse().find((message) => message.role === "assistant" && !message.isLocal);
+    const question = last?.text.match(/¿[^¿?]*\?\s*$/)?.[0];
+    if (wasNudged.current || (hasSpoken.current && !question)) {
+      addMessage({ role: "assistant", text: NO_SPEECH_TEXT, success: true, isLocal: true });
+      endConversation();
+      return;
+    }
+    wasNudged.current = true;
+    listeningRef.current = false;
+    await finishRecording();
+    const alarm = hasSpoken.current ? null : alarmRef.current;
+    if (alarm?.text && id === callId.current) {
+      setIsSpeaking(true);
+      await playAlarm();
+    }
+    if (id === callId.current) {
+      continueCall(alarm?.text ?? (hasSpoken.current ? `Sigo aquí. ${question}` : FIRST_NUDGE_TEXT), false, id);
+    }
+  }, [addMessage, continueCall, endConversation, finishRecording]);
 
   // Cada ~120 ms el detector mira el nivel del micrófono y decide si la persona ya terminó.
   useEffect(() => {
@@ -285,12 +375,11 @@ export function useVoiceAssistantViewModel() {
       if (state === "ended" || state === "max_reached") {
         stopListening();
       } else if (state === "no_speech") {
-        addMessage({ role: "assistant", text: NO_SPEECH_TEXT, success: true });
-        endConversation();
+        handleSilence().catch((error) => console.warn("MediVoz: could not continue the call", error));
       }
     }, LEVEL_POLL_MS);
     return () => globalThis.clearInterval(timer);
-  }, [addMessage, endConversation, isListening, stopListening]);
+  }, [handleSilence, isListening, stopListening]);
 
   const cancelPending = useCallback(() => {
     stopSpeaking();
@@ -331,6 +420,7 @@ export function useVoiceAssistantViewModel() {
     startConversation,
     endConversation,
     sendNow: stopListening,
+    interrupt,
     isSpeechEnabled,
     errorMessage,
     pendingQuestion: pending ? [...messages].reverse().find((message) => message.isQuestion)?.text ?? null : null,

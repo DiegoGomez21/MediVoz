@@ -17,8 +17,9 @@ export function runVoiceCommand(text, pending) {
 }
 
 // Conversación con el agente: el historial viaja en cada turno porque el servidor no lo guarda (RNF-02).
-export function runVoiceChat(messages) {
-  return postJson("/voice/chat", { messages, allow_ai: true });
+// `alarmReminderId`: la toma cuya alarma se contesta, para que «ya me la tomé» no necesite el nombre.
+export function runVoiceChat(messages, alarmReminderId) {
+  return postJson("/voice/chat", { messages, allow_ai: true, ...(alarmReminderId ? { alarm_reminder_id: alarmReminderId } : {}) });
 }
 
 function chooseVoice(voices) {
@@ -47,10 +48,13 @@ let latestUtterance = 0;
 let stoppedUpTo = 0;
 
 // Lee el texto con la velocidad elegida en Ajustes. `onDone` avisa cuando termina, se corta o falla.
-export async function speak(text, { onDone } = {}) {
+// `afterCurrent`: espera a que termine la frase que suena («Dame un momento») en vez de cortarla.
+export async function speak(text, { onDone, afterCurrent = false } = {}) {
   latestUtterance += 1;
   const mine = latestUtterance;
-  Speech.stop();
+  if (!afterCurrent) {
+    Speech.stop();
+  }
   const voice = await loadVoiceOptions();
   if (mine !== latestUtterance || mine <= stoppedUpTo) {
     return;

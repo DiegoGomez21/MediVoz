@@ -24,6 +24,18 @@ const CALL_LABELS = {
   speaking: "Hablando..."
 };
 
+// Lo que el servidor confirmó que guardó, no lo que el asistente dice que hizo.
+const DONE_LABELS = {
+  registrar_toma: "Toma registrada",
+  omitir_toma: "Toma omitida",
+  deshacer_toma: "Toma corregida",
+  actualizar_inventario: "Cantidad actualizada",
+  crear_medicamento: "Medicina agregada",
+  crear_recordatorio: "Hora agregada",
+  cambiar_horario: "Horario actualizado",
+  posponer_alarma: "Te aviso en 10 minutos"
+};
+
 function HeaderButton({ icon, accessibilityLabel, ...props }) {
   const theme = useTheme();
   const styles = useStyles();
@@ -50,12 +62,18 @@ function Message({ message, isLast, children }) {
       ) : (
         <Text style={isUser ? styles.userText : isWarning ? styles.warningText : [styles.assistantText, isLast ? styles.assistantLast : null]}>{message.text}</Text>
       )}
+      {(message.actions ?? []).filter((action) => DONE_LABELS[action]).map((action) => (
+        <View key={action} style={styles.done}>
+          <Ionicons color={theme.colors.brand} name="checkmark-circle" size={22} />
+          <Text style={styles.doneText}>{DONE_LABELS[action]}</Text>
+        </View>
+      ))}
       {children}
     </Animated.View>
   );
 }
 
-function CallPanel({ state, level, onSend, onWrite, onEnd }) {
+function CallPanel({ state, level, onSend, onInterrupt, onWrite, onEnd }) {
   const theme = useTheme();
   const styles = useStyles();
   const isListening = state === "listening";
@@ -68,6 +86,7 @@ function CallPanel({ state, level, onSend, onWrite, onEnd }) {
       {isListening ? <Text style={styles.panelHint}>Habla con calma. Espero a que termines.</Text> : null}
       <View style={styles.row}>
         {isListening ? <Button accessibilityLabel="Ya terminé" icon="send" onPress={onSend} palette={quiet} style={styles.rowItem} title="Ya terminé" /> : null}
+        {state === "speaking" ? <Button accessibilityLabel="Interrumpir y hablar" icon="mic" onPress={onInterrupt} palette={quiet} style={styles.rowItem} title="Interrumpir" /> : null}
         <Button accessibilityLabel="Escribir" icon="create-outline" onPress={onWrite} palette={quiet} style={styles.rowItem} title="Escribir" />
       </View>
       <Button accessibilityLabel="Terminar la conversación" onPress={onEnd} size="lg" title="Terminar" variant="inverse" />
@@ -143,7 +162,7 @@ export function VoiceAssistantScreen({ startRequest = false, onStartHandled, onB
         level={viewModel.audioLevel}
         onDone={onBack}
         onStop={viewModel.endConversation}
-        onTalk={() => startConversation()}
+        onTalk={() => startConversation({ ...alarm, text: undefined })}
       />
     );
   }
@@ -213,7 +232,7 @@ export function VoiceAssistantScreen({ startRequest = false, onStartHandled, onB
       <View style={[styles.panel, { paddingBottom: Math.max(insets.bottom, theme.spacing.mdl) }]}>
         <View style={styles.panelContent}>
           {viewModel.inCall ? (
-            <CallPanel level={viewModel.audioLevel} onEnd={viewModel.endConversation} onSend={viewModel.sendNow} onWrite={write} state={viewModel.callState} />
+            <CallPanel level={viewModel.audioLevel} onEnd={viewModel.endConversation} onInterrupt={viewModel.interrupt} onSend={viewModel.sendNow} onWrite={write} state={viewModel.callState} />
           ) : (
             <WritePanel isBusy={isBusy} isWriting={isWriting} onWrite={() => setIsWriting(true)} viewModel={viewModel} />
           )}
@@ -245,6 +264,8 @@ const useStyles = makeStyles((theme) => {
     assistantMessage: { gap: theme.spacing.smd },
     assistantText: { ...theme.type.body, ...onBlue },
     assistantLast: { fontFamily: theme.fonts.semibold, fontSize: theme.headingFont(24), lineHeight: theme.headingFont(32) },
+    done: { alignItems: "center", alignSelf: "flex-start", backgroundColor: theme.colors.brandSoft, borderRadius: theme.radius.full, flexDirection: "row", gap: theme.spacing.xs, paddingHorizontal: theme.spacing.smd, paddingVertical: theme.spacing.xs },
+    doneText: { ...theme.type.label, color: theme.colors.brandDeep },
     warning: { alignItems: "center", backgroundColor: theme.colors.alertSoft, borderCurve: "continuous", borderRadius: theme.radius.md, flexDirection: "row", gap: theme.spacing.sm, padding: theme.spacing.md },
     warningText: { ...theme.type.bodyStrong, color: theme.colors.alert, flex: 1 },
     panel: { backgroundColor: theme.colors.brandDeep, borderCurve: "continuous", borderTopLeftRadius: theme.radius.lg, borderTopRightRadius: theme.radius.lg, paddingHorizontal: theme.spacing.mdl, paddingTop: theme.spacing.mdl },

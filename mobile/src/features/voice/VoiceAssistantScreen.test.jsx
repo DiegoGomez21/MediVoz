@@ -2,6 +2,7 @@ import React from "react";
 import { TextInput } from "react-native";
 import { act, create as createRenderer } from "react-test-renderer";
 
+import { ApiError } from "../../api/client";
 import { getSettings, updateSetting } from "../../settings/settingsStore";
 import { isPressable } from "../../testUtils";
 
@@ -295,25 +296,6 @@ describe("VoiceAssistantScreen", () => {
     expect(visibleText(screen)).toContain("MediVoz necesita permiso para usar el micrófono. Actívalo en los ajustes del teléfono.");
   });
 
-  it("shows the server's explanation when it could not understand the recording", async () => {
-    requestRecordingPermissionsAsync.mockResolvedValue({ granted: true });
-    transcribeRecording.mockRejectedValue(new Error("No te entendí. Inténtalo de nuevo, hablando cerca del teléfono."));
-    let screen;
-
-    await act(async () => {
-      screen = create(<VoiceAssistantScreen />);
-    });
-    await act(async () => {
-      await findButton(screen, "Hablar con MediVoz").props.onPress();
-    });
-    await act(async () => {
-      await findButton(screen, "Ya terminé").props.onPress();
-    });
-
-    expect(runVoiceCommand).not.toHaveBeenCalled();
-    expect(visibleText(screen)).toContain("No te entendí. Inténtalo de nuevo, hablando cerca del teléfono.");
-    expect(findButton(screen, "Hablar con MediVoz")).toBeTruthy();
-  });
   describe("live call", () => {
     beforeEach(() => {
       jest.useFakeTimers();
@@ -369,7 +351,7 @@ describe("VoiceAssistantScreen", () => {
       expect(runVoiceCommand).not.toHaveBeenCalled();
       expect(visibleText(screen)).toEqual(expect.arrayContaining(["ya me tomé el losartán", "Listo, registré la toma."]));
       expect(visibleText(screen)).toContain("Hablando...");
-      expect(speak).toHaveBeenCalledWith("Listo, registré la toma.", { onDone: expect.any(Function) });
+      expect(speak).toHaveBeenCalledWith("Listo, registré la toma.", { onDone: expect.any(Function), afterCurrent: true });
       // Never records while the answer is being spoken.
       expect(mockRecorder.record).toHaveBeenCalledTimes(1);
 
@@ -442,16 +424,86 @@ describe("VoiceAssistantScreen", () => {
       expect(mockRecorder.record).toHaveBeenCalledTimes(1);
     });
 
-    it("ends quietly when nobody speaks", async () => {
+    const endSpeech = () => act(async () => {
+      speak.mock.calls[speak.mock.calls.length - 1][1].onDone();
+    });
+
+    it("offers help once when nobody speaks and then ends quietly", async () => {
       mockRecorderState.metering = -70;
       const screen = await openCall();
 
       await tick(7600);
+      expect(speak).toHaveBeenLastCalledWith(expect.stringContaining("Te escucho"), expect.anything());
+      await endSpeech();
+      expect(mockRecorder.record).toHaveBeenCalledTimes(2);
+      await tick(7600);
 
       expect(transcribeRecording).not.toHaveBeenCalled();
+      expect(speak).toHaveBeenCalledTimes(1);
       expect(visibleText(screen)).toContain("Cuando quieras seguir, toca «Hablar».");
       expect(findButton(screen, "Hablar con MediVoz")).toBeTruthy();
       expect(screen.root.findAll((node) => node.props.accessibilityRole === "alert")).toHaveLength(0);
+    });
+
+    it("repeats its question once when the person stays silent", async () => {
+      runVoiceChat.mockResolvedValue({ response_text: "Tienes dos. ¿Cuál te tomaste?", success: true, actions: [] });
+      await openCall();
+      await sayAPhrase();
+      await endSpeech();
+
+      await tick(7600);
+
+      expect(speak).toHaveBeenLastCalledWith("Sigo aquí. ¿Cuál te tomaste?", expect.anything());
+    });
+
+    it("does not insist after a finished task", async () => {
+      const screen = await openCall();
+      await sayAPhrase();
+      await endSpeech();
+
+      await tick(7600);
+
+      expect(speak).toHaveBeenCalledTimes(1);
+      expect(findButton(screen, "Hablar con MediVoz")).toBeTruthy();
+    });
+
+    it("says it is still there when the answer takes long, and only the answer once it arrives", async () => {
+      let answer;
+      runVoiceChat.mockReturnValue(new Promise((resolve) => { answer = resolve; }));
+      await openCall();
+      await sayAPhrase();
+      expect(speak).not.toHaveBeenCalled();
+
+      await tick(4000);
+      expect(speak).toHaveBeenLastCalledWith("Dame un momento.");
+      await act(async () => {
+        answer({ response_text: "Listo.", success: true, actions: [] });
+      });
+
+      expect(speak).toHaveBeenLastCalledWith("Listo.", expect.anything());
+      await tick(6000);
+      expect(speak).toHaveBeenCalledTimes(2);
+    });
+
+    it("lets the person interrupt the answer and speak", async () => {
+      const screen = await openCall();
+      await sayAPhrase();
+
+      await act(async () => {
+        findButton(screen, "Interrumpir y hablar").props.onPress();
+      });
+
+      expect(stopSpeaking).toHaveBeenCalled();
+      expect(mockRecorder.record).toHaveBeenCalledTimes(2);
+    });
+
+    it("shows what the server confirmed it saved", async () => {
+      runVoiceChat.mockResolvedValue({ response_text: "Listo.", success: true, actions: ["registrar_toma", "actualizar_inventario"] });
+      const screen = await openCall();
+
+      await sayAPhrase();
+
+      expect(visibleText(screen)).toEqual(expect.arrayContaining(["Toma registrada", "Cantidad actualizada"]));
     });
 
     it("sends after a fixed window when the device gives no microphone level", async () => {
@@ -496,14 +548,42 @@ describe("VoiceAssistantScreen", () => {
       expect(runVoiceChat).not.toHaveBeenCalled();
     });
 
-    it("shows the error and ends the call instead of looping when transcribing fails", async () => {
+    it("asks to repeat when it did not understand, and after three misses explains why and ends", async () => {
       transcribeRecording.mockRejectedValue(new Error("No te entendí."));
       const screen = await openCall();
 
       await sayAPhrase();
+      expect(speak).toHaveBeenLastCalledWith("No te entendí bien. ¿Me lo repites?", expect.anything());
+      await endSpeech();
+      await sayAPhrase();
+      await endSpeech();
+      await sayAPhrase();
 
+      expect(mockRecorder.record).toHaveBeenCalledTimes(3);
       expect(visibleText(screen)).toContain("No te entendí.");
-      expect(mockRecorder.record).toHaveBeenCalledTimes(1);
+      expect(speak).toHaveBeenLastCalledWith("No te entendí.");
+      expect(findButton(screen, "Hablar con MediVoz")).toBeTruthy();
+    });
+
+    it("goes on with the conversation when the repeated phrase is understood", async () => {
+      transcribeRecording.mockRejectedValueOnce(new Error("No te entendí."));
+      await openCall();
+      await sayAPhrase();
+      await endSpeech();
+
+      await sayAPhrase();
+
+      // What the phone says on its own is not part of the conversation sent to the server.
+      expect(runVoiceChat).toHaveBeenCalledWith([{ role: "user", text: "ya me tomé el losartán" }]);
+    });
+
+    it("does not ask to repeat when there is no connection", async () => {
+      transcribeRecording.mockRejectedValue(new ApiError("MediVoz no tiene conexión.", 0));
+      const screen = await openCall();
+
+      await sayAPhrase();
+
+      expect(speak).toHaveBeenLastCalledWith("MediVoz no tiene conexión.");
       expect(findButton(screen, "Hablar con MediVoz")).toBeTruthy();
     });
 
@@ -603,6 +683,50 @@ describe("VoiceAssistantScreen", () => {
 
       expect(findButton(screen, "Ya me la tomé")).toBeUndefined();
       expect(visibleText(screen)).toEqual(expect.arrayContaining(["ya me tomé el losartán", "Listo, registré la toma."]));
+    });
+
+    it("tells the server which alarm is being answered", async () => {
+      await openAlarm();
+      await endSpeech();
+
+      await sayAPhrase();
+
+      expect(runVoiceChat).toHaveBeenCalledWith([{ role: "assistant", text: alarm.text }, { role: "user", text: "ya me tomé el losartán" }], 4);
+    });
+
+    it("sounds the alarm once more when nobody answers it", async () => {
+      updateSetting("alarmWaitSeconds", 15);
+      mockRecorderState.metering = -70;
+      await openAlarm();
+      await endSpeech();
+
+      await tick(15600);
+      await tick(0);
+
+      expect(playAlarm).toHaveBeenCalledTimes(2);
+      expect(speak).toHaveBeenLastCalledWith(alarm.text, expect.anything());
+    });
+
+    it("postpones the alarm by voice and hangs up", async () => {
+      snoozeAlarm.mockResolvedValue(true);
+      runVoiceChat.mockResolvedValue({ response_text: "Listo, te aviso en 10 minutos.", success: true, actions: ["posponer_alarma"] });
+      const { screen } = await openAlarm();
+      await endSpeech();
+      await sayAPhrase();
+      await endSpeech();
+
+      expect(snoozeAlarm).toHaveBeenCalledWith(expect.objectContaining({ reminderId: 4 }));
+      expect(findButton(screen, "Hablar con MediVoz")).toBeTruthy();
+    });
+
+    it("says so when the phone cannot alert again", async () => {
+      snoozeAlarm.mockResolvedValue(false);
+      runVoiceChat.mockResolvedValue({ response_text: "Listo, te aviso en 10 minutos.", success: true, actions: ["posponer_alarma"] });
+      await openAlarm();
+      await endSpeech();
+      await sayAPhrase();
+
+      expect(speak).toHaveBeenLastCalledWith(expect.stringContaining("No puedo volver a avisarte"));
     });
 
     it("after an alarm it sounds, says the dose and only then opens the microphone", async () => {

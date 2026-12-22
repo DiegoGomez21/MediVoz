@@ -82,6 +82,15 @@ describe("voiceService", () => {
     expect(Speech.speak).toHaveBeenCalledWith("Hola", expect.objectContaining({ rate: 0.9 }));
   });
 
+  it("waits for the current phrase when asked to", async () => {
+    Speech.getAvailableVoicesAsync.mockResolvedValue([]);
+    Speech.stop.mockClear();
+
+    await speak("Listo.", { afterCurrent: true });
+
+    expect(Speech.stop).not.toHaveBeenCalled();
+  });
+
   it("speaks at the speed chosen in the settings", async () => {
     Speech.getAvailableVoicesAsync.mockResolvedValue([]);
     updateSetting("speechRate", "lenta");
