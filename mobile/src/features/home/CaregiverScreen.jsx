@@ -1,0 +1,132 @@
+import { Text, View } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
+
+import { Button } from "../../components/Button";
+import { PressableScale } from "../../components/PressableScale";
+import { Notice, Screen } from "../../components/Screen";
+import { notifySuccess } from "../../feedback/haptics";
+import { showToast } from "../../feedback/toastStore";
+import { makeStyles, useTheme } from "../../theme";
+import { formatTime, formatToday, joinNames } from "../../utils/format";
+import { isLate, momentPalette } from "../../utils/moments";
+import { useCurrentTime } from "../../utils/useCurrentTime";
+import { dayBox, isPending } from "./dayBox";
+import { useCaregiverViewModel } from "./useCaregiverViewModel";
+
+const lateDoses = (person, now) => person.reminders.filter((reminder) => isPending(reminder) && isLate(reminder.time_of_day, now));
+
+function headline(people, now) {
+  const late = people.filter((person) => lateDoses(person, now).length > 0);
+  if (late.length === 0) {
+    return people.some((person) => person.reminders.some(isPending)) ? "Todo va bien por ahora" : "No quedan tomas por hoy";
+  }
+  if (late.length > 1) {
+    return `${joinNames(late.map((person) => person.name))} tienen tomas atrasadas`;
+  }
+  const count = lateDoses(late[0], now).length;
+  return `${late[0].name} tiene ${count === 1 ? "una toma atrasada" : `${count} tomas atrasadas`}`;
+}
+
+function MiniSlot({ slot }) {
+  const theme = useTheme();
+  const styles = useStyles();
+  const palette = momentPalette(slot.key, theme.colors);
+  const isDone = !slot.isEmpty && slot.open.length + slot.later.length === 0;
+  const background = slot.isEmpty ? theme.colors.surfaceMuted : isDone ? theme.colors.brandSoft : palette.background;
+  const color = slot.isEmpty ? theme.colors.inkMuted : isDone ? theme.colors.brand : palette.foreground;
+
+  return (
+    <View accessibilityLabel={`${slot.label}: ${slot.isEmpty ? "sin tomas" : isDone ? "listo" : "pendiente"}`} accessible style={[styles.slot, theme.surfaceBorder, { backgroundColor: background }]}>
+      <Ionicons color={color} name={isDone ? "checkmark" : slot.icon} size={22} />
+      <Text maxFontSizeMultiplier={1.2} numberOfLines={1} style={[styles.slotText, { color }]}>{slot.label}</Text>
+    </View>
+  );
+}
+
+function PersonCard({ person, now, isBusy, onTaken, onOpen }) {
+  const theme = useTheme();
+  const styles = useStyles();
+  const late = lateDoses(person, now);
+  const next = person.reminders.filter(isPending).sort((first, second) => first.time_of_day.localeCompare(second.time_of_day))[0];
+  const names = joinNames(late.map((reminder) => reminder.medication.name));
+  const status = late.length > 0
+    ? `Falta ${names}, ${formatTime(late[0].time_of_day)}`
+    : next
+      ? `Sigue ${next.medication.name}, ${formatTime(next.time_of_day)}`
+      : person.reminders.length > 0 ? "Ya terminó las tomas de hoy" : "Hoy no tiene tomas";
+
+  return (
+    <View style={[styles.card, theme.surfaceBorder]}>
+      <PressableScale accessibilityLabel={`Ver el día de ${person.name}`} accessibilityRole="button" contentStyle={styles.cardHeader} onPress={() => onOpen(person)}>
+        <View style={[styles.initial, late.length > 0 ? styles.initialLate : null]}>
+          <Text style={[styles.initialText, late.length > 0 ? styles.lateText : null]}>{person.name.charAt(0).toUpperCase()}</Text>
+        </View>
+        <View style={styles.flex}>
+          <Text style={styles.name}>{person.name}</Text>
+          <Text style={[styles.status, late.length > 0 ? styles.lateText : null]}>{status}</Text>
+        </View>
+        <Ionicons color={theme.colors.inkMuted} name="chevron-forward" size={24} />
+      </PressableScale>
+      <View style={styles.slots}>
+        {dayBox(person.reminders, now).map((slot) => <MiniSlot key={slot.key} slot={slot} />)}
+      </View>
+      {late.length > 0 ? (
+        <Button
+          accessibilityLabel={`Registrar la toma de ${person.name}: ${names}`}
+          disabled={isBusy}
+          icon="checkmark"
+          onPress={() => onTaken(person, late)}
+          size="lg"
+          title={isBusy ? "Guardando..." : late.length > 1 ? "Ya se las tomó" : "Ya se la tomó"}
+        />
+      ) : null}
+    </View>
+  );
+}
+
+/** Inicio del cuidador: todas las personas que cuida y a quién le falta algo. */
+export function CaregiverScreen({ onOpenPerson, onAddPerson }) {
+  const viewModel = useCaregiverViewModel();
+  const styles = useStyles();
+  const now = useCurrentTime();
+  const { people } = viewModel;
+
+  const take = async (person, doses) => {
+    try {
+      await viewModel.confirmTaken(person, doses);
+      notifySuccess();
+      showToast({
+        message: `Toma de ${person.name} registrada`,
+        tone: "success",
+        actionLabel: "Deshacer",
+        onAction: () => viewModel.undoTaken(person, doses).catch(() => {})
+      });
+    } catch {
+      // El ViewModel conserva el mensaje producido por la API.
+    }
+  };
+
+  return (
+    <Screen eyebrow={formatToday()} title={people ? headline(people, now) : viewModel.errorMessage ? "No pudimos cargar las tomas de hoy" : "Cargando..."}>
+      {viewModel.errorMessage ? <Notice onRetry={viewModel.load}>{viewModel.errorMessage}</Notice> : null}
+      {(people ?? []).map((person) => <PersonCard isBusy={viewModel.busyPersonId === person.id} key={person.id} now={now} onOpen={onOpenPerson} onTaken={take} person={person} />)}
+      {people ? <Button accessibilityLabel="Agregar otra persona" icon="person-add-outline" onPress={onAddPerson} style={styles.add} title="Agregar otra persona" variant="inverse" /> : null}
+    </Screen>
+  );
+}
+
+const useStyles = makeStyles((theme) => ({
+  flex: { flex: 1 },
+  card: { backgroundColor: theme.colors.surface, borderCurve: "continuous", borderRadius: theme.radius.lg, boxShadow: theme.shadows.card, gap: theme.spacing.md, padding: theme.spacing.md },
+  cardHeader: { alignItems: "center", flexDirection: "row", gap: theme.spacing.smd, minHeight: 56 },
+  initial: { alignItems: "center", backgroundColor: theme.colors.brandSoft, borderRadius: 18, height: 56, justifyContent: "center", width: 56 },
+  initialLate: { backgroundColor: theme.colors.alertSoft },
+  initialText: { ...theme.type.title, color: theme.colors.brand },
+  name: theme.type.title,
+  status: theme.type.body,
+  lateText: { color: theme.colors.alert },
+  slots: { flexDirection: "row", gap: theme.spacing.sm },
+  slot: { alignItems: "center", borderCurve: "continuous", borderRadius: 14, flex: 1, gap: 2, paddingVertical: 10 },
+  slotText: theme.type.caption,
+  add: { marginTop: theme.spacing.xs }
+}));

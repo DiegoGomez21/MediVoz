@@ -1,4 +1,4 @@
-import { createReminder, deleteReminder, getTodayReminders, markReminderTaken, updateReminder } from "./remindersService";
+import { getTodayReminders, markReminderTaken, undoReminderDose, updateReminder } from "./remindersService";
 
 describe("remindersService", () => {
   beforeEach(() => {
@@ -15,18 +15,6 @@ describe("remindersService", () => {
 
     await expect(getTodayReminders()).resolves.toEqual(reminders);
     expect(global.fetch).toHaveBeenCalledWith("http://10.0.2.2:8000/reminders/today");
-  });
-
-  it("creates a reminder for a medication", async () => {
-    const createdReminder = { id: 2, medication_id: 4, time_of_day: "20:00" };
-    global.fetch.mockResolvedValue({ ok: true, json: async () => createdReminder });
-
-    await expect(createReminder({ medication_id: 4, time_of_day: "20:00" })).resolves.toEqual(createdReminder);
-    expect(global.fetch).toHaveBeenCalledWith("http://10.0.2.2:8000/reminders", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ medication_id: 4, time_of_day: "20:00" })
-    });
   });
 
   it("records a completed dose", async () => {
@@ -53,10 +41,12 @@ describe("remindersService", () => {
     });
   });
 
-  it("deletes a reminder", async () => {
-    global.fetch.mockResolvedValue({ ok: true });
+  it("asks for the doses of another person in the care of the caregiver", async () => {
+    global.fetch.mockResolvedValue({ ok: true, json: async () => ({}) });
 
-    await deleteReminder(2);
-    expect(global.fetch).toHaveBeenCalledWith("http://10.0.2.2:8000/reminders/2", { method: "DELETE" });
+    await markReminderTaken(2, 7);
+    await undoReminderDose(2, 7);
+
+    expect(global.fetch.mock.calls.map(([, options]) => options.headers["X-Profile-Id"])).toEqual(["7", "7"]);
   });
 });

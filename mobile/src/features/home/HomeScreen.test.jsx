@@ -2,65 +2,103 @@ import React from "react";
 import { act, create } from "react-test-renderer";
 
 import { forgetProfile, setProfile } from "../../profile/profileStore";
-import { findButton, press, visibleText } from "../../testUtils";
+import { findButton, isPressable, press, visibleText } from "../../testUtils";
 
 import { getMedications } from "../medications/medicationsService";
-import { getAdherence, getReminders, getTodayReminders, markReminderTaken } from "../reminders/remindersService";
+import { getAdherence, getTodayReminders, markReminderSkipped, markReminderTaken, undoReminderDose } from "../reminders/remindersService";
+import { snoozeDose } from "../notifications/doseNotifications";
+import { formatTime } from "../../utils/format";
 import { HomeScreen } from "./HomeScreen";
 
 jest.mock("../medications/medicationsService", () => ({ getMedications: jest.fn() }));
 jest.mock("../reminders/remindersService", () => ({
   getAdherence: jest.fn(),
-  getReminders: jest.fn(),
   getTodayReminders: jest.fn(),
+  markReminderSkipped: jest.fn(),
   markReminderTaken: jest.fn(),
   undoReminderDose: jest.fn()
 }));
 
 const medication = { id: 1, name: "Metformina", dose_label: "500 mg", is_stock_low: false };
-const lowMedication = { id: 2, name: "Losartan", dose_label: "50 mg", is_stock_low: true };
+const lowMedication = { id: 2, name: "Losartan", dose_label: "50 mg", stock_quantity: 3, is_stock_low: true };
 const morning = { id: 2, medication_id: 1, time_of_day: "08:00", is_active: true, medication, today_status: "pending" };
 const night = { id: 3, medication_id: 1, time_of_day: "20:00", is_active: true, medication, today_status: "pending", instructions: "Con la cena" };
 const emptyAdherence = { days: [], scheduled: 0, taken: 0, skipped: 0, missed: 0, rate: null };
 
-async function render(onNavigate = jest.fn()) {
+// Etiqueta con la hora tal como la dice la app, sin que los espacios se partan.
+const at = (label, time) => `${label}, ${formatTime(time)}`;
+
+async function render(props) {
   let screen;
   await act(async () => {
-    screen = create(<HomeScreen onNavigate={onNavigate} />);
+    screen = create(<HomeScreen onNavigate={jest.fn()} onOpenMedication={jest.fn()} {...props} />);
   });
+  mounted.push(screen);
   return screen;
 }
+
+let mounted = [];
 
 describe("HomeScreen", () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date(2026, 11, 22, 9, 0));
     forgetProfile();
     getMedications.mockResolvedValue([medication]);
     getTodayReminders.mockResolvedValue([morning, night]);
-    getReminders.mockResolvedValue([morning, night]);
     getAdherence.mockResolvedValue(emptyAdherence);
+    markReminderTaken.mockResolvedValue({});
   });
 
-  it("tells how many doses are left and shows the progress of the day", async () => {
-    getTodayReminders.mockResolvedValue([{ ...morning, today_status: "taken" }, night]);
-
-    const screen = await render();
-
-    expect(visibleText(screen)).toContain("Te queda 1 toma hoy");
-    expect(visibleText(screen)).toContain("1 de 2 tomas registradas");
+  afterEach(() => {
+    act(() => mounted.forEach((screen) => screen.unmount()));
+    mounted = [];
+    jest.useRealTimers();
   });
 
-  it("confirms the next dose from the home screen", async () => {
-    markReminderTaken.mockResolvedValue({ id: 9, reminder_id: 2, status: "taken" });
+  it("tells how many doses are left and marks the late one", async () => {
+    const screen = await render();
+
+    expect(visibleText(screen)).toEqual(expect.arrayContaining(["Te quedan 2 tomas hoy", "Toma atrasada"]));
+    // La toma de la noche espera su hora: todavía no se puede registrar por error.
+    expect(findButton(screen, at("Registrar la toma de Metformina", "20:00"))).toBeUndefined();
+  });
+
+  it("confirms the dose and opens the next one", async () => {
     const screen = await render();
     getTodayReminders.mockResolvedValue([{ ...morning, today_status: "taken" }, night]);
 
-    await press(screen, "Confirmar toma de Metformina a las 08:00");
+    await press(screen, at("Registrar la toma de Metformina", "08:00"));
 
     expect(markReminderTaken).toHaveBeenCalledWith(2);
-    // La siguiente toma pendiente pasa a ser la protagonista, con sus indicaciones.
-    expect(findButton(screen, "Confirmar toma de Metformina a las 20:00")).toBeDefined();
-    expect(visibleText(screen)).toContain("Con la cena");
+    expect(findButton(screen, at("Registrar la toma de Metformina", "20:00"))).toBeDefined();
+    expect(visibleText(screen)).toEqual(expect.arrayContaining(["Te queda 1 toma hoy", "Tomada", "Con la cena", "La tomé antes de la hora"]));
+    // La siguiente aún no llega: posponerla no tiene sentido.
+    expect(findButton(screen, "Avisar en 10 minutos: Metformina")).toBeUndefined();
+  });
+
+  it("registers together the medicines of the same hour", async () => {
+    getTodayReminders.mockResolvedValue([morning, { ...morning, id: 7, medication_id: 2, medication: lowMedication }]);
+    const screen = await render();
+
+    await press(screen, at("Registrar la toma de Metformina y Losartan", "08:00"));
+
+    expect(markReminderTaken.mock.calls).toEqual([[2], [7]]);
+  });
+
+  it("asks for the alarm again, skips and corrects a dose", async () => {
+    getTodayReminders.mockResolvedValue([{ ...night, today_status: "taken" }, morning]);
+    const screen = await render();
+
+    await press(screen, "Avisar en 10 minutos: Metformina");
+    expect(snoozeDose).toHaveBeenCalledWith(morning);
+
+    await press(screen, "Hoy no se toma: Metformina");
+    expect(markReminderSkipped).toHaveBeenCalledWith(2);
+
+    await press(screen, "Corregir la toma de Metformina");
+    expect(undoReminderDose).toHaveBeenCalledWith(3);
   });
 
   it("celebrates when every dose of the day is registered", async () => {
@@ -68,8 +106,7 @@ describe("HomeScreen", () => {
 
     const screen = await render();
 
-    expect(visibleText(screen)).toContain("Completaste las tomas de hoy");
-    expect(findButton(screen, "Confirmar toma de Metformina a las 20:00")).toBeUndefined();
+    expect(visibleText(screen)).toEqual(expect.arrayContaining(["Ya terminaste las tomas de hoy", "Hoy no se toma"]));
   });
 
   it("summarizes the adherence of the week", async () => {
@@ -88,60 +125,65 @@ describe("HomeScreen", () => {
 
     const screen = await render();
 
-    expect(visibleText(screen)).toContain("Cumpliste 3 de 4 tomas (75 %). Pospusiste 2 alarmas.");
+    expect(visibleText(screen)).toContain("En estos 7 días: 3 de 4 tomas. Pospusiste 2 alarmas.");
     expect(visibleText(screen)).toContain("1/2");
     expect(screen.root.findAll((node) => node.props.accessibilityLabel === "Domingo: 2 de 2 tomadas").length).toBeGreaterThan(0);
   });
 
-  it("warns about medications that are running out and opens the inventory", async () => {
+  it("warns about the medicine that is running out and opens it", async () => {
     getMedications.mockResolvedValue([medication, lowMedication]);
-    const onNavigate = jest.fn();
-    const screen = await render(onNavigate);
+    const onOpenMedication = jest.fn();
+    const screen = await render({ onOpenMedication });
 
-    await press(screen, "1 por agotarse. Ver lo que queda");
+    await press(screen, "Quedan 3 unidades de Losartan. Ver");
 
-    expect(visibleText(screen)).toContain("1 medicamento por agotarse");
-    expect(onNavigate).toHaveBeenCalledWith("inventory");
+    expect(onOpenMedication).toHaveBeenCalledWith(2);
   });
 
   it("guides a new user to register the first medication", async () => {
     getMedications.mockResolvedValue([]);
     getTodayReminders.mockResolvedValue([]);
-    getReminders.mockResolvedValue([]);
     const onNavigate = jest.fn();
-    const screen = await render(onNavigate);
+    const onOpenMedication = jest.fn();
+    const screen = await render({ onNavigate, onOpenMedication });
 
-    expect(visibleText(screen)).toContain("Hoy no tienes tomas programadas");
-    await press(screen, "Agregar un medicamento");
+    expect(visibleText(screen)).toContain("Empecemos con tus medicinas");
+    await press(screen, "Agregar una medicina");
+    await press(screen, "Prefiero decirlo hablando");
 
-    expect(onNavigate).toHaveBeenCalledWith("medications");
+    expect(onOpenMedication).toHaveBeenCalledWith("new");
+    expect(onNavigate).toHaveBeenCalledWith("voice");
   });
 
-  it("hides the first steps once the user has medications and reminders", async () => {
+  it("does not say the day is free when it could not be loaded", async () => {
+    getTodayReminders.mockRejectedValue(new Error("No hay conexión con MediVoz."));
+
     const screen = await render();
 
-    expect(findButton(screen, "Agregar un medicamento")).toBeUndefined();
+    expect(visibleText(screen)).toEqual(expect.arrayContaining(["No pudimos cargar las tomas de hoy", "No hay conexión con MediVoz."]));
+    expect(findButton(screen, "Reintentar")).toBeDefined();
   });
 
   it("lets a family member follow the day without changing anything", async () => {
     setProfile("family", { id: 2, name: "María" });
+    getMedications.mockResolvedValue([medication, lowMedication]);
     const onNavigate = jest.fn();
-    const screen = await render(onNavigate);
+    const screen = await render({ onNavigate });
 
     expect(visibleText(screen)).toContain("A María le quedan 2 tomas hoy");
-    expect(findButton(screen, "Confirmar toma de Metformina a las 08:00")).toBeUndefined();
-    expect(screen.root.findAll((node) => node.props.accessibilityLabel?.endsWith("Abrir medicamentos"))).toHaveLength(0);
+    const labels = screen.root.findAll(isPressable).map((button) => button.props.accessibilityLabel);
+    expect(new Set(labels)).toEqual(new Set(["Cambiar de persona"]));
     await press(screen, "Cambiar de persona");
     expect(onNavigate).toHaveBeenCalledWith("people");
   });
 
   it("lets a caregiver confirm the dose of the person in their care", async () => {
     setProfile("caregiver", { id: 2, name: "María" });
-    markReminderTaken.mockResolvedValue({});
-    const screen = await render();
+    const screen = await render({ onBack: jest.fn() });
 
-    await press(screen, "Confirmar toma de Metformina a las 08:00");
+    await press(screen, at("Registrar la toma de Metformina", "08:00"));
 
     expect(markReminderTaken).toHaveBeenCalledWith(2);
+    expect(visibleText(screen)).toContain("Todas las personas");
   });
 });

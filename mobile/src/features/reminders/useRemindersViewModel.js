@@ -1,16 +1,14 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { AppState } from "react-native";
 
+import { onDataChanged } from "../../api/client";
 import { getMedications } from "../medications/medicationsService";
 import {
-  createReminder,
-  deleteReminder,
   getAdherence,
-  getReminders,
   getTodayReminders,
   markReminderSkipped,
   markReminderTaken,
-  undoReminderDose,
-  updateReminder
+  undoReminderDose
 } from "./remindersService";
 
 function messageOf(error, fallback) {
@@ -20,25 +18,22 @@ function messageOf(error, fallback) {
 export function useRemindersViewModel() {
   const [medications, setMedications] = useState([]);
   const [reminders, setReminders] = useState([]);
-  const [allReminders, setAllReminders] = useState([]);
   const [adherence, setAdherence] = useState(null);
   const [busyReminderIds, setBusyReminderIds] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
-  // Distingue "no hay recordatorios" de "no se pudieron cargar".
+  // Distingue "no hay tomas" de "no se pudieron cargar".
   const [hasLoaded, setHasLoaded] = useState(false);
-  const [isSaving, setIsSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState(null);
+  const isActing = useRef(false);
 
   const fetchEverything = useCallback(async () => {
-    const [loadedMedications, todayReminders, everyReminder, adherenceReport] = await Promise.all([
+    const [loadedMedications, todayReminders, adherenceReport] = await Promise.all([
       getMedications(),
       getTodayReminders(),
-      getReminders(),
       getAdherence(7)
     ]);
     setMedications(loadedMedications);
     setReminders(todayReminders);
-    setAllReminders(everyReminder);
     setAdherence(adherenceReport);
     setHasLoaded(true);
   }, []);
@@ -50,7 +45,7 @@ export function useRemindersViewModel() {
     try {
       await fetchEverything();
     } catch (error) {
-      setErrorMessage(messageOf(error, "No fue posible cargar los recordatorios."));
+      setErrorMessage(messageOf(error, "No fue posible cargar las tomas."));
     } finally {
       setIsLoading(false);
     }
@@ -62,93 +57,77 @@ export function useRemindersViewModel() {
     try {
       await fetchEverything();
     } catch (error) {
-      setErrorMessage(messageOf(error, "No fue posible actualizar los recordatorios."));
+      setErrorMessage(messageOf(error, "No fue posible actualizar las tomas."));
     }
   }, [fetchEverything]);
 
-  const runSaving = useCallback(async (action, fallback) => {
-    setIsSaving(true);
+  // Registra una o varias tomas seguidas ("Ya me las tomé") y después vuelve a leer el día.
+  const runOnReminders = useCallback(async (reminderIds, action, fallback) => {
+    isActing.current = true;
+    setBusyReminderIds((currentIds) => [...currentIds, ...reminderIds]);
     setErrorMessage(null);
 
     try {
-      const result = await action();
+      for (const reminderId of reminderIds) {
+        await action(reminderId);
+      }
       await refresh();
-      return result;
     } catch (error) {
+      // Si alcanzó a registrar alguna, la pantalla debe mostrarla.
+      if (reminderIds.length > 1) {
+        await refresh();
+      }
       setErrorMessage(messageOf(error, fallback));
       throw error;
     } finally {
-      setIsSaving(false);
+      isActing.current = false;
+      setBusyReminderIds((currentIds) => currentIds.filter((id) => !reminderIds.includes(id)));
     }
   }, [refresh]);
-
-  const runOnReminder = useCallback(async (reminderId, action, fallback) => {
-    setBusyReminderIds((currentIds) => [...currentIds, reminderId]);
-    setErrorMessage(null);
-
-    try {
-      const result = await action();
-      await refresh();
-      return result;
-    } catch (error) {
-      setErrorMessage(messageOf(error, fallback));
-      throw error;
-    } finally {
-      setBusyReminderIds((currentIds) => currentIds.filter((id) => id !== reminderId));
-    }
-  }, [refresh]);
-
-  const saveReminder = useCallback((reminder) => runSaving(() => createReminder(reminder), "No fue posible guardar el recordatorio."), [runSaving]);
-
-  const updateReminderRecord = useCallback(
-    (reminderId, reminder) => runSaving(() => updateReminder(reminderId, reminder), "No fue posible actualizar el recordatorio."),
-    [runSaving]
-  );
-
-  const removeReminder = useCallback(
-    (reminderId) => runOnReminder(reminderId, () => deleteReminder(reminderId), "No fue posible eliminar el recordatorio."),
-    [runOnReminder]
-  );
-
-  const setReminderActive = useCallback(
-    (reminderId, isActive) => runOnReminder(reminderId, () => updateReminder(reminderId, { is_active: isActive }), "No fue posible cambiar el recordatorio."),
-    [runOnReminder]
-  );
 
   const confirmTaken = useCallback(
-    (reminderId) => runOnReminder(reminderId, () => markReminderTaken(reminderId), "No fue posible confirmar la toma."),
-    [runOnReminder]
+    (...reminderIds) => runOnReminders(reminderIds, (id) => markReminderTaken(id), "No fue posible confirmar la toma."),
+    [runOnReminders]
   );
 
   const skipDose = useCallback(
-    (reminderId) => runOnReminder(reminderId, () => markReminderSkipped(reminderId), "No fue posible omitir la toma."),
-    [runOnReminder]
+    (...reminderIds) => runOnReminders(reminderIds, (id) => markReminderSkipped(id), "No fue posible omitir la toma."),
+    [runOnReminders]
   );
 
   const undoDose = useCallback(
-    (reminderId) => runOnReminder(reminderId, () => undoReminderDose(reminderId), "No fue posible deshacer el registro."),
-    [runOnReminder]
+    (...reminderIds) => runOnReminders(reminderIds, (id) => undoReminderDose(id), "No fue posible deshacer el registro."),
+    [runOnReminders]
   );
 
   useEffect(() => {
     void loadReminders();
   }, [loadReminders]);
 
+  // Una toma registrada desde la alarma, o abrir la app al otro día, también cambia lo que se ve.
+  useEffect(() => {
+    const refreshIfIdle = () => {
+      if (!isActing.current) {
+        void refresh();
+      }
+    };
+    const stopListeningData = onDataChanged(refreshIfIdle);
+    const appState = AppState.addEventListener("change", (state) => state === "active" && refreshIfIdle());
+    return () => {
+      stopListeningData();
+      appState.remove();
+    };
+  }, [refresh]);
+
   return {
     medications,
     reminders,
-    allReminders,
     adherence,
     busyReminderIds,
     isLoading,
     hasLoaded,
-    isSaving,
     errorMessage,
     loadReminders,
-    saveReminder,
-    updateReminder: updateReminderRecord,
-    removeReminder,
-    setReminderActive,
     confirmTaken,
     skipDose,
     undoDose

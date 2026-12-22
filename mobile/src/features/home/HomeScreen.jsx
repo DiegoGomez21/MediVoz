@@ -1,25 +1,29 @@
-import { ScrollView, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 
-import { ProgressBar } from "../../components/Controls";
+import { Button } from "../../components/Button";
+import { PillArt } from "../../components/PillArt";
 import { PressableScale } from "../../components/PressableScale";
-import { Notice, Screen, Section } from "../../components/Screen";
+import { Notice, Screen } from "../../components/Screen";
 import { notifySuccess } from "../../feedback/haptics";
 import { showToast } from "../../feedback/toastStore";
 import { isReadOnly, otherPersonOf, useProfile } from "../../profile/profileStore";
-import { makeStyles } from "../../theme";
-import { formatCount, formatToday, greeting } from "../../utils/format";
+import { makeStyles, useTheme } from "../../theme";
+import { formatToday, joinNames, leftText, unitOf } from "../../utils/format";
+import { useCurrentTime } from "../../utils/useCurrentTime";
+import { canSnooze, snoozeDose } from "../notifications/doseNotifications";
 import { useRemindersViewModel } from "../reminders/useRemindersViewModel";
-import { ActionCard, AdherenceWeek, DoseCircle, isPending, MedicationTile, NextDose } from "./HomeParts";
+import { dayBox, isPending } from "./dayBox";
+import { DayBox, WeekStrip } from "./HomeParts";
 
 // `other` es el nombre de la persona atendida cuando quien mira es su cuidador o familiar.
 function headline(reminders, other) {
   const pendingCount = reminders.filter(isPending).length;
   if (reminders.length === 0) {
-    return other ? `${other} no tiene tomas programadas hoy` : "Hoy no tienes tomas programadas";
+    return other ? `${other} no tiene tomas hoy` : "Hoy no tienes tomas";
   }
   if (pendingCount === 0) {
-    return other ? `${other} completó las tomas de hoy` : "Completaste las tomas de hoy";
+    return other ? `${other} ya terminó las tomas de hoy` : "Ya terminaste las tomas de hoy";
   }
   if (other) {
     return pendingCount === 1 ? `A ${other} le queda 1 toma hoy` : `A ${other} le quedan ${pendingCount} tomas hoy`;
@@ -27,128 +31,120 @@ function headline(reminders, other) {
   return pendingCount === 1 ? "Te queda 1 toma hoy" : `Te quedan ${pendingCount} tomas hoy`;
 }
 
-export function HomeScreen({ onNavigate }) {
+function lowStockText([first, ...rest]) {
+  if (rest.length > 0) {
+    return `Queda poco de ${joinNames([first, ...rest].map((medication) => medication.name))}`;
+  }
+  return `${leftText(first.stock_quantity, unitOf(first))} de ${first.name}`;
+}
+
+/** Lo de hoy. `onOpenMedication(id)` abre una medicina, o la lista sin id; `onBack` vuelve a todas las personas del cuidador. */
+export function HomeScreen({ onNavigate, onOpenMedication, onBack }) {
   const viewModel = useRemindersViewModel();
+  const theme = useTheme();
   const styles = useStyles();
+  const now = useCurrentTime();
   const profile = useProfile();
   const other = otherPersonOf(profile);
   const readOnly = isReadOnly(profile);
-  // El familiar mira sin entrar a las pantallas donde se cambian los datos.
-  const open = (section) => (readOnly ? undefined : () => onNavigate(section));
   const { reminders, medications, adherence } = viewModel;
   const lowStock = medications.filter((medication) => medication.is_stock_low);
-  const loggedCount = reminders.filter((reminder) => !isPending(reminder)).length;
-  const nextReminder = reminders.find(isPending);
   // Si la carga falló no se sabe si hay tomas: no se afirma que el día está libre.
   const hasNoData = !viewModel.isLoading && !viewModel.hasLoaded;
-  // Los accesos de inicio acompañan al usuario hasta que tiene su primer medicamento con recordatorio.
-  const isSettingUp = !readOnly && !viewModel.isLoading && !hasNoData && (medications.length === 0 || viewModel.allReminders.length === 0);
+  const isStarting = viewModel.hasLoaded && medications.length === 0;
 
-  const handleTaken = async (reminder) => {
+  // El ViewModel conserva el mensaje de la API cuando algo falla; aquí solo se evita el aviso de éxito.
+  const run = async (action, doses, toast) => {
     try {
-      await viewModel.confirmTaken(reminder.id);
+      await action(...doses.map((reminder) => reminder.id));
       notifySuccess();
-      showToast({
-        message: `Toma de ${reminder.medication?.name ?? "medicamento"} registrada`,
-        tone: "success",
-        actionLabel: "Deshacer",
-        onAction: () => viewModel.undoDose(reminder.id).catch(() => {})
-      });
+      showToast(toast);
     } catch {
-      // El ViewModel conserva el mensaje producido por la API.
+      // Mensaje en pantalla.
     }
+  };
+  const undoLater = (doses) => ({ actionLabel: "Deshacer", onAction: () => viewModel.undoDose(...doses.map((reminder) => reminder.id)).catch(() => {}) });
+  const plural = (doses, one, many) => (doses.length === 1 ? one : many);
+
+  const take = (doses) => run(viewModel.confirmTaken, doses, { message: plural(doses, "Toma registrada", "Tomas registradas"), tone: "success", ...undoLater(doses) });
+  const skip = (doses) => run(viewModel.skipDose, doses, { message: plural(doses, "Hoy no se toma", "Hoy no se toman"), ...undoLater(doses) });
+  const undo = (reminder) => run(viewModel.undoDose, [reminder], { message: `${reminder.medication?.name ?? "La toma"} quedó pendiente` });
+
+  const snooze = async (doses) => {
+    const alerts = await Promise.all(doses.map((reminder) => snoozeDose(reminder).catch(() => false)));
+    showToast({ message: alerts.every(Boolean) ? "Te aviso otra vez en 10 minutos" : "Activa los avisos de MediVoz en los ajustes del celular" });
   };
 
   return (
-    <Screen eyebrow={`${greeting()} · ${formatToday()}`} title={viewModel.isLoading ? "Cargando..." : hasNoData ? "No pudimos cargar las tomas de hoy" : headline(reminders, other)}>
-      {other ? (
+    <Screen
+      backLabel="Todas las personas"
+      eyebrow={formatToday()}
+      onBack={onBack}
+      title={viewModel.isLoading ? "Cargando..." : hasNoData ? "No pudimos cargar las tomas de hoy" : isStarting ? (other ? `Agrega las medicinas de ${other}` : "Empecemos con tus medicinas") : headline(reminders, other)}
+    >
+      {viewModel.errorMessage ? <Notice onRetry={viewModel.hasLoaded ? null : viewModel.loadReminders}>{viewModel.errorMessage}</Notice> : null}
+
+      {readOnly ? (
         <PressableScale accessibilityLabel="Cambiar de persona" accessibilityRole="button" contentStyle={styles.person} onPress={() => onNavigate("people")}>
-          <Ionicons color={styles.personText.color} name="person-circle-outline" size={24} />
+          <Ionicons color={theme.colors.brand} name="person-circle-outline" size={24} />
           <Text style={styles.personText}>{`Estás viendo a ${other}`}</Text>
           <Text style={styles.personAction}>Cambiar</Text>
         </PressableScale>
       ) : null}
-      {viewModel.errorMessage ? <Notice onRetry={viewModel.hasLoaded ? null : viewModel.loadReminders}>{viewModel.errorMessage}</Notice> : null}
+
+      {adherence && adherence.scheduled > 0 ? <WeekStrip adherence={adherence} other={other} /> : null}
 
       {reminders.length > 0 ? (
-        <View style={styles.progress}>
-          <ProgressBar accessibilityLabel="Tomas registradas hoy" value={loggedCount / reminders.length} />
-          <Text style={styles.progressText}>{`${loggedCount} de ${formatCount(reminders.length, "toma registrada", "tomas registradas")}`}</Text>
+        <DayBox
+          box={dayBox(reminders, now)}
+          busyIds={viewModel.busyReminderIds}
+          now={now}
+          onSkip={skip}
+          onSnooze={canSnooze() ? snooze : null}
+          onTaken={readOnly ? null : take}
+          onUndo={readOnly ? null : undo}
+          other={other}
+        />
+      ) : null}
+
+      {isStarting && readOnly ? <Text style={styles.text}>{`Todavía no hay medicinas de ${other}.`}</Text> : null}
+      {isStarting && !readOnly ? (
+        <View style={[styles.start, theme.surfaceBorder]}>
+          <View style={styles.startArt}>
+            <PillArt size={72} />
+            <PillArt size={72} unit="cápsula" />
+          </View>
+          <Text style={styles.text}>Agrega la primera y MediVoz avisará a la hora de cada toma.</Text>
+          <Button accessibilityLabel="Agregar una medicina" icon="add" onPress={() => onOpenMedication("new")} size="lg" title="Agregar una medicina" />
+          <Button accessibilityLabel="Prefiero decirlo hablando" icon="mic-outline" onPress={() => onNavigate("voice")} title="Prefiero decirlo hablando" variant="secondary" />
         </View>
       ) : null}
 
-      {nextReminder ? <NextDose isBusy={viewModel.busyReminderIds.includes(nextReminder.id)} onTaken={readOnly ? null : handleTaken} reminder={nextReminder} /> : null}
+      {viewModel.hasLoaded && !isStarting && reminders.length === 0 && !readOnly ? <Button accessibilityLabel="Ver las medicinas" onPress={() => onOpenMedication()} title="Ver las medicinas" variant="inverse" /> : null}
 
       {lowStock.length > 0 ? (
-        <PressableScale accessibilityLabel={`${lowStock.length} por agotarse. Ver lo que queda`} accessibilityRole="button" contentStyle={styles.lowStock} onPress={open("inventory")}>
-          <Ionicons color={styles.lowStockText.color} name="alert-circle" size={26} />
-          <Text style={styles.lowStockText}>{`${formatCount(lowStock.length, "medicamento", "medicamentos")} por agotarse`}</Text>
-          {readOnly ? null : <Ionicons color={styles.lowStockText.color} name="chevron-forward" size={22} />}
+        <PressableScale
+          accessibilityLabel={`${lowStockText(lowStock)}${readOnly ? "" : ". Ver"}`}
+          accessibilityRole={readOnly ? "text" : "button"}
+          contentStyle={styles.lowStock}
+          onPress={readOnly ? undefined : () => onOpenMedication(lowStock.length === 1 ? lowStock[0].id : undefined)}
+        >
+          <Ionicons color={theme.colors.alert} name="alert-circle" size={24} />
+          <Text style={styles.lowStockText}>{lowStockText(lowStock)}</Text>
+          {readOnly ? null : <Ionicons color={theme.colors.alert} name="chevron-forward" size={22} />}
         </PressableScale>
-      ) : null}
-
-      {reminders.length > 1 ? (
-        <Section title="Tomas de hoy">
-          <ScrollView contentContainerStyle={styles.row} horizontal showsHorizontalScrollIndicator={false} style={styles.bleed}>
-            {reminders.map((reminder) => <DoseCircle key={reminder.id} onPress={open("reminders")} reminder={reminder} />)}
-          </ScrollView>
-        </Section>
-      ) : null}
-
-      {adherence && adherence.scheduled > 0 ? (
-        <Section title={other ? "Su semana" : "Tu semana"}>
-          <AdherenceWeek adherence={adherence} other={other} />
-        </Section>
-      ) : null}
-
-      {medications.length > 0 ? (
-        <Section title={other ? "Sus medicamentos" : "Tus medicamentos"}>
-          <ScrollView contentContainerStyle={styles.row} horizontal showsHorizontalScrollIndicator={false} style={styles.bleed}>
-            {medications.map((medication) => <MedicationTile key={medication.id} medication={medication} onPress={open("medications")} />)}
-          </ScrollView>
-        </Section>
-      ) : null}
-
-      {isSettingUp ? (
-        <Section title="Empieza aquí">
-          <ScrollView contentContainerStyle={styles.row} horizontal showsHorizontalScrollIndicator={false} style={styles.bleed}>
-            <ActionCard accessibilityLabel="Agregar un medicamento" icon="add-circle-outline" onPress={() => onNavigate("medications")} title="Agregar un medicamento" />
-            <ActionCard accessibilityLabel="Programar un recordatorio" icon="alarm-outline" onPress={() => onNavigate("reminders")} title="Programar un recordatorio" />
-            <ActionCard accessibilityLabel="Hablar con MediVoz" icon="mic-outline" onPress={() => onNavigate("voice")} title="Hablar con MediVoz" />
-          </ScrollView>
-        </Section>
       ) : null}
     </Screen>
   );
 }
 
 const useStyles = makeStyles((theme) => ({
-  person: {
-    alignItems: "center",
-    backgroundColor: theme.colors.tealSoft,
-    borderCurve: "continuous",
-    borderRadius: theme.radius.md,
-    flexDirection: "row",
-    gap: theme.spacing.sm,
-    minHeight: 48,
-    paddingHorizontal: theme.spacing.md
-  },
-  personText: { ...theme.type.bodyStrong, color: theme.colors.teal, flex: 1 },
-  personAction: { ...theme.type.bodyStrong, color: theme.colors.teal, textDecorationLine: "underline" },
-  progress: { gap: theme.spacing.sm },
-  progressText: theme.type.subhead,
-  lowStock: {
-    alignItems: "center",
-    backgroundColor: theme.colors.coral,
-    borderCurve: "continuous",
-    borderRadius: theme.radius.md,
-    flexDirection: "row",
-    gap: theme.spacing.smd,
-    minHeight: 50,
-    padding: theme.spacing.md
-  },
-  lowStockText: { ...theme.type.bodyStrong, color: theme.colors.onInk, flex: 1 },
-  // Las filas horizontales llegan hasta el borde de la pantalla, como en la referencia.
-  bleed: { marginHorizontal: -theme.spacing.mdl },
-  row: { gap: theme.spacing.smd, paddingHorizontal: theme.spacing.mdl, paddingVertical: theme.spacing.xs }
+  text: { ...theme.type.body, textAlign: "center" },
+  person: { alignItems: "center", backgroundColor: theme.colors.brandSoft, borderRadius: theme.radius.sm, flexDirection: "row", gap: theme.spacing.sm, minHeight: 52, paddingHorizontal: theme.spacing.md },
+  personText: { ...theme.type.bodyStrong, color: theme.colors.brand, flex: 1 },
+  personAction: { ...theme.type.bodyStrong, color: theme.colors.brand, textDecorationLine: "underline" },
+  start: { backgroundColor: theme.colors.surface, borderCurve: "continuous", borderRadius: theme.radius.lg, boxShadow: theme.shadows.card, gap: theme.spacing.md, padding: theme.spacing.mdl },
+  startArt: { alignSelf: "center", backgroundColor: theme.colors.morning, borderRadius: theme.radius.md, flexDirection: "row", gap: theme.spacing.md, paddingHorizontal: theme.spacing.lg, paddingVertical: theme.spacing.md },
+  lowStock: { alignItems: "center", backgroundColor: theme.colors.alertSoft, borderColor: theme.isHighContrast ? theme.colors.alert : "transparent", borderCurve: "continuous", borderRadius: theme.radius.md, borderWidth: 2, flexDirection: "row", gap: theme.spacing.smd, minHeight: 60, paddingHorizontal: theme.spacing.md, paddingVertical: theme.spacing.smd },
+  lowStockText: { ...theme.type.bodyStrong, color: theme.colors.alert, flex: 1 }
 }));

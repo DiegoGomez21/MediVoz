@@ -12,6 +12,8 @@ import {
   handleDoseResponse,
   openDose,
   planDoseNotifications,
+  snoozeAlarm,
+  snoozeDose,
   syncDoseNotifications
 } from "./doseNotifications";
 
@@ -206,7 +208,7 @@ describe("spoken dose alerts", () => {
     await handleDoseResponse({ actionIdentifier: Notifications.DEFAULT_ACTION_IDENTIFIER, notification: { request: { content } } }, NOW);
     stop();
 
-    const alarm = { reminderId: 4, text: "Hora de tu Losartán. Toma 1 tableta. ¿Ya la tomaste?" };
+    const alarm = { reminderId: 4, title: "Hora de tu Losartán", body: "Toma 1 tableta.", text: "Hora de tu Losartán. Toma 1 tableta. ¿Ya la tomaste?" };
     expect(calls).toEqual([alarm, alarm]);
     expect(speak).not.toHaveBeenCalled();
   });
@@ -249,12 +251,47 @@ describe("alerts for someone else's medication", () => {
     expect(speak).toHaveBeenCalledWith("Hora del Losartán de María. Le toca 1 tableta.");
   });
 
+  it("schedules a caregiver's alerts for everyone in their care", async () => {
+    setProfile("caregiver", { id: 2, name: "María" });
+    getJson.mockImplementation((path, profileId) => Promise.resolve({
+      "/profiles": [{ id: 2, name: "María" }, { id: 3, name: "José" }],
+      "/reminders": [reminder({ id: profileId * 10, time_of_day: "21:00" })],
+      "/reminders/today": []
+    }[path]));
+
+    expect(await syncDoseNotifications(NOW)).toBe(14);
+
+    const alerts = Notifications.scheduleNotificationAsync.mock.calls.slice(0, 2).map(([{ content: alert }]) => [alert.title, alert.data]);
+    expect(alerts).toEqual([
+      ["Hora del Losartán de María", { reminderId: 20, profileId: 2 }],
+      ["Hora del Losartán de José", { reminderId: 30, profileId: 3 }]
+    ]);
+  });
+
   it("schedules nothing on a family member's phone", async () => {
     setProfile("family", { id: 2, name: "María" });
 
     expect(await syncDoseNotifications(NOW)).toBe(0);
 
     expect(Notifications.cancelAllScheduledNotificationsAsync).toHaveBeenCalled();
+    expect(Notifications.scheduleNotificationAsync).not.toHaveBeenCalled();
+  });
+});
+
+describe("asking for ten more minutes inside the app", () => {
+  it("repeats the alert and records it", async () => {
+    expect(await snoozeDose(reminder({ id: 4 }), NOW)).toBe(true);
+
+    const [{ content, trigger }] = Notifications.scheduleNotificationAsync.mock.calls[0];
+    expect(content).toMatchObject({ title: "Hora de tu Losartán", data: { reminderId: 4, snoozed: true } });
+    expect(trigger.date).toEqual(new Date(2026, 11, 17, 9, 10));
+    expect(postJson.mock.calls[0][0]).toBe("/reminders/4/snoozed");
+  });
+
+  it("says no instead of promising an alert the phone will not show", async () => {
+    Notifications.getPermissionsAsync.mockResolvedValueOnce({ granted: false, canAskAgain: false });
+
+    expect(await snoozeAlarm({ reminderId: 4, title: "Hora de tu Losartán", body: "Toma 1 tableta." }, NOW)).toBe(false);
     expect(Notifications.scheduleNotificationAsync).not.toHaveBeenCalled();
   });
 });

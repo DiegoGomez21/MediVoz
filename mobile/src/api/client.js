@@ -51,11 +51,11 @@ export function onDataChanged(listener) {
 
 /**
  * A public server (MEDIVOZ_API_TOKEN) needs the token baked into the build as EXPO_PUBLIC_API_TOKEN.
- * X-Profile-Id names the person whose medication the request reads or changes.
+ * X-Profile-Id names the person whose medication the request reads or changes: the one chosen
+ * in the app, unless the request names another (a caregiver looks after several people).
  */
-function withHeaders(options) {
+function withHeaders(options, profileId = getProfile().profileId) {
   const token = process.env.EXPO_PUBLIC_API_TOKEN;
-  const { profileId } = getProfile();
   if (!token && !profileId) {
     return options;
   }
@@ -65,8 +65,8 @@ function withHeaders(options) {
   return { ...options, headers };
 }
 
-async function request(path, plainOptions) {
-  const options = withHeaders(plainOptions);
+async function request(path, plainOptions, profileId) {
+  const options = withHeaders(plainOptions, profileId);
   let response;
   try {
     response = options ? await fetch(`${API_URL}${path}`, options) : await fetch(`${API_URL}${path}`);
@@ -83,28 +83,28 @@ async function request(path, plainOptions) {
   return response;
 }
 
-export async function getJson(path) {
-  const response = await request(path);
+export async function getJson(path, profileId) {
+  const response = await request(path, undefined, profileId);
   return response.json();
 }
 
-async function requestJson(path, method, body) {
+async function requestJson(path, method, body, profileId) {
   const response = await request(path, {
     method,
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body)
-  });
+  }, profileId);
   return response.json();
 }
 
-export function postJson(path, body) {
-  return requestJson(path, "POST", body);
+export function postJson(path, body, profileId) {
+  return requestJson(path, "POST", body, profileId);
 }
 
 export function patchJson(path, body) {
   return requestJson(path, "PATCH", body);
 }
 
-export async function deleteRequest(path) {
-  await request(path, { method: "DELETE" });
+export async function deleteRequest(path, profileId) {
+  await request(path, { method: "DELETE" }, profileId);
 }
