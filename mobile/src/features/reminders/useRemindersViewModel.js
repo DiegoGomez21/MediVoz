@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState } from "react-native";
 
 import { onDataChanged } from "../../api/client";
+import { recall, remember, seenKey } from "../../api/lastSeen";
 import { getMedications } from "../medications/medicationsService";
 import {
   getAdherence,
@@ -16,17 +17,19 @@ function messageOf(error, fallback) {
 }
 
 export function useRemindersViewModel() {
-  const [medications, setMedications] = useState([]);
-  const [reminders, setReminders] = useState([]);
-  const [adherence, setAdherence] = useState(null);
+  const [lastSeen] = useState(() => recall("today"));
+  const [medications, setMedications] = useState(lastSeen?.medications ?? []);
+  const [reminders, setReminders] = useState(lastSeen?.reminders ?? []);
+  const [adherence, setAdherence] = useState(lastSeen?.adherence ?? null);
   const [busyReminderIds, setBusyReminderIds] = useState([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState(!lastSeen);
   // Distingue "no hay tomas" de "no se pudieron cargar".
-  const [hasLoaded, setHasLoaded] = useState(false);
+  const [hasLoaded, setHasLoaded] = useState(Boolean(lastSeen));
   const [errorMessage, setErrorMessage] = useState(null);
   const isActing = useRef(false);
 
   const fetchEverything = useCallback(async () => {
+    const key = seenKey();
     const [loadedMedications, todayReminders, adherenceReport] = await Promise.all([
       getMedications(),
       getTodayReminders(),
@@ -36,6 +39,7 @@ export function useRemindersViewModel() {
     setReminders(todayReminders);
     setAdherence(adherenceReport);
     setHasLoaded(true);
+    remember("today", key, { medications: loadedMedications, reminders: todayReminders, adherence: adherenceReport });
   }, []);
 
   const loadReminders = useCallback(async () => {
@@ -101,8 +105,8 @@ export function useRemindersViewModel() {
   );
 
   useEffect(() => {
-    void loadReminders();
-  }, [loadReminders]);
+    void (lastSeen ? refresh() : loadReminders());
+  }, [lastSeen, loadReminders, refresh]);
 
   // Una toma registrada desde la alarma, o abrir la app al otro día, también cambia lo que se ve.
   useEffect(() => {

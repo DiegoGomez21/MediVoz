@@ -1,3 +1,4 @@
+import { forgetSeen } from "./src/api/lastSeen";
 import { clearToastSilently } from "./src/feedback/toastStore";
 import { restoreDefaultsSilently } from "./src/settings/settingsStore";
 
@@ -5,4 +6,5 @@ import { restoreDefaultsSilently } from "./src/settings/settingsStore";
 afterEach(() => {
   restoreDefaultsSilently();
   clearToastSilently();
+  forgetSeen();
 });

@@ -48,6 +48,19 @@ describe("useRemindersViewModel", () => {
     expect(viewModel.isLoading).toBe(false);
   });
 
+  it("shows the last day seen at once when it opens again, while the new one loads", async () => {
+    await open();
+    let answer;
+    getTodayReminders.mockReturnValue(new Promise((resolve) => { answer = resolve; }));
+
+    await open();
+    expect(viewModel.isLoading).toBe(false);
+    expect(viewModel.reminders).toEqual([{ ...reminder, today_status: "pending" }]);
+
+    await act(async () => answer([{ ...reminder, today_status: "taken" }]));
+    expect(viewModel.reminders[0].today_status).toBe("taken");
+  });
+
   it("takes the dose status from the API after confirming", async () => {
     markReminderTaken.mockResolvedValue({ id: 9, reminder_id: 2, status: "taken" });
     await open();
