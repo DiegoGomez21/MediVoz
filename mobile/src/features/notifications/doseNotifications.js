@@ -11,14 +11,20 @@ import { showToast } from "../../feedback/toastStore";
 import { requestAlarmCall } from "./alarmCall";
 import { getReminders, getTodayReminders, markReminderSnoozed, markReminderTaken } from "../reminders/remindersService";
 
-export const CHANNEL_ID = "doses";
+// Android never changes the sound of a channel that exists: a new sound needs a new id.
+export const CHANNEL_ID = "dose-alarm";
+const OLD_CHANNEL_ID = "doses";
+// Seven rounds of the alarm (17 s): the phone may be in another room.
+const ALARM_SOUND = "dose_alarm.wav";
 export const CATEGORY_ID = "dose";
 export const ACTION_TAKE = "take";
 export const ACTION_SNOOZE = "snooze";
 export const SNOOZE_MINUTES = 10;
-export const DAYS_AHEAD = 7;
-// iOS keeps at most 64 pending notifications; Android allows more, but a week is enough.
-export const MAX_SCHEDULED = 60;
+// Alerts keep sounding this long without opening MediVoz.
+export const DAYS_AHEAD = 14;
+// iOS keeps at most 64 pending notifications and Android 500 alarms per app.
+export const MAX_SCHEDULED = Platform.OS === "android" ? 200 : 60;
+export const TEST_ALERT_SECONDS = 15;
 const RESYNC_DELAY_MS = 1000;
 
 function parseIsoDate(text) {
@@ -91,12 +97,17 @@ function isSupported() {
 async function ensureSetup() {
   if (Platform.OS === "android") {
     await Notifications.setNotificationChannelAsync(CHANNEL_ID, {
-      name: "Tomas de medicamentos",
+      name: "Alarma de medicinas",
       // The enum comes through a re-export the import plugin cannot follow; it exists at runtime.
       // eslint-disable-next-line import/namespace
       importance: Notifications.AndroidImportance.MAX,
-      vibrationPattern: [0, 400, 250, 400]
+      vibrationPattern: [0, 400, 250, 400, 800, 400, 250, 400],
+      sound: ALARM_SOUND,
+      // Sounds with the alarm volume, also when the phone is on silent (with modules/dose-alarm, in the installed app).
+      // eslint-disable-next-line import/namespace
+      audioAttributes: { usage: Notifications.AndroidAudioUsage.ALARM, contentType: Notifications.AndroidAudioContentType.SONIFICATION }
     });
+    await Notifications.deleteNotificationChannelAsync(OLD_CHANNEL_ID);
   }
   // Both actions open the app so they also work when Android has stopped it.
   await Notifications.setNotificationCategoryAsync(CATEGORY_ID, [
@@ -110,18 +121,21 @@ async function ensureSetup() {
   return requested.granted;
 }
 
-function schedule({ title, body, ...data }, date, snoozed = false) {
+function schedule({ title, body, ...data }, date) {
   return Notifications.scheduleNotificationAsync({
     content: {
       title,
       body,
-      sound: true,
+      sound: ALARM_SOUND,
       // iPhone: la hora de una medicina suena aunque esté puesto un modo de concentración.
       interruptionLevel: "timeSensitive",
-      categoryIdentifier: CATEGORY_ID,
-      data: snoozed ? { ...data, snoozed } : data
+      // The test alarm has no dose to record or postpone.
+      ...(data.test ? {} : { categoryIdentifier: CATEGORY_ID }),
+      // `at` tells one planned alert from another, so an update only touches what changed.
+      data: { ...data, at: date.getTime() }
     },
-    trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date, channelId: CHANNEL_ID }
+    // "alarmClock": Android wakes the phone at that minute, as its own clock does; battery saving cannot delay it.
+    trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date, channelId: CHANNEL_ID, delivery: "alarmClock" }
   });
 }
 
@@ -137,11 +151,22 @@ async function planFor(person, now) {
 let replacing = Promise.resolve();
 let lastAnswer = null;
 
+function keyOf({ title, body, reminderId, profileId }, at) {
+  return JSON.stringify([title, body, reminderId, profileId ?? null, at]);
+}
+
 async function replaceAlerts(plan, handledToday) {
   const scheduled = await Notifications.getAllScheduledNotificationsAsync();
-  const stale = scheduled.filter(({ content }) => !content.data?.snoozed || handledToday.has(content.data.reminderId));
+  const wanted = new Map(plan.map((item) => [keyOf(item.alert, item.date.getTime()), item]));
+  const stale = scheduled.filter(({ content }) => {
+    const data = content.data ?? {};
+    if (data.test) return false;
+    if (data.snoozed) return handledToday.has(data.reminderId);
+    // Already planned and unchanged: it stays, and is not scheduled again.
+    return !wanted.delete(keyOf({ title: content.title, body: content.body, ...data }, data.at));
+  });
   await Promise.all(stale.map((item) => Notifications.cancelScheduledNotificationAsync(item.identifier)));
-  await Promise.all(plan.map((item) => schedule(item.alert, item.date)));
+  await Promise.all([...wanted.values()].map((item) => schedule(item.alert, item.date)));
 }
 
 /**
@@ -170,7 +195,7 @@ export async function syncDoseNotifications(now = new Date()) {
 
 /**
  * Reads a dose alert aloud, as the original design asks. Only possible while MediVoz is open:
- * with the app closed Android plays the alert sound (a spoken alarm then needs a native build).
+ * with the app closed the phone plays the alarm sound of the alert.
  */
 export function announceDose(content) {
   if (getSettings().speechEnabled && content.data?.reminderId) {
@@ -198,7 +223,7 @@ export function openDose(content) {
 
 /** Repeats an alert ten minutes from now and records it. */
 async function snoozeAlert(alert, now) {
-  await schedule(alert, new Date(now.getTime() + SNOOZE_MINUTES * 60000), true);
+  await schedule({ ...alert, snoozed: true }, new Date(now.getTime() + SNOOZE_MINUTES * 60000));
   try {
     await markReminderSnoozed(alert.reminderId, alert.profileId);
   } catch {
@@ -209,6 +234,13 @@ async function snoozeAlert(alert, now) {
 /** Only a phone can alert again later; the web version has no alarms. */
 export function canSnooze() {
   return isSupported();
+}
+
+/** A real alarm in a few seconds, to hear it with the phone locked. False when the person denied the alerts. */
+export async function scheduleTestAlert(now = new Date()) {
+  if (!(await ensureSetup())) return false;
+  await schedule({ title: "Prueba de la alarma", body: "Así te avisará MediVoz cuando te toque una medicina.", test: true }, new Date(now.getTime() + TEST_ALERT_SECONDS * 1000));
+  return true;
 }
 
 /** "En 10 minutos" from the app. Returns false when the person denied the alerts, so nobody waits for one in vain. */
@@ -277,7 +309,7 @@ export function startDoseNotifications() {
   const stopListeningData = onDataChanged(resync);
   // Otra persona elegida: sus alarmas reemplazan a las anteriores.
   const stopListeningProfile = subscribeProfile(resync);
-  // Coming back to the app refills the week ahead.
+  // Coming back to the app refills the days ahead.
   const appState = AppState.addEventListener("change", (state) => state === "active" && resync());
   syncDoseNotifications().catch(() => {});
 

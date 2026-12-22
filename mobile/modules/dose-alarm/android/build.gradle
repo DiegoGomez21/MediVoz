@@ -1,0 +1,18 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'com.medivoz.dosealarm'
+version = '1.0.0'
+
+android {
+  namespace "com.medivoz.dosealarm"
+}
+
+// The version installed by npm, so both always match.
+def notifications = new groovy.json.JsonSlurper().parse(new File(rootDir, '../node_modules/expo-notifications/package.json'))
+
+dependencies {
+  implementation "host.exp.exponent:expo.modules.notifications:${notifications.version}"
+}

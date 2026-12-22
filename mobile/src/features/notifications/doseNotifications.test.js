@@ -9,10 +9,13 @@ import { onAlarmCall } from "./alarmCall";
 import {
   ACTION_SNOOZE,
   ACTION_TAKE,
+  CHANNEL_ID,
+  DAYS_AHEAD,
   announceDose,
   handleDoseResponse,
   openDose,
   planDoseNotifications,
+  scheduleTestAlert,
   snoozeAlarm,
   snoozeDose,
   startDoseNotifications,
@@ -25,6 +28,9 @@ jest.mock("../voice/voiceService", () => ({ speak: jest.fn() }));
 
 jest.mock("expo-notifications", () => ({
   AndroidImportance: { MAX: 5 },
+  AndroidAudioUsage: { ALARM: 4 },
+  AndroidAudioContentType: { SONIFICATION: 4 },
+  deleteNotificationChannelAsync: jest.fn(() => Promise.resolve()),
   DEFAULT_ACTION_IDENTIFIER: "expo.modules.notifications.actions.DEFAULT",
   SchedulableTriggerInputTypes: { DATE: "date" },
   setNotificationChannelAsync: jest.fn(() => Promise.resolve()),
@@ -126,14 +132,47 @@ test("sync replaces the scheduled alerts with the plan from the server", async (
 
   const count = await syncDoseNotifications(NOW);
 
-  expect(count).toBe(7);
+  expect(count).toBe(DAYS_AHEAD);
   // The postponed alert survives: "Posponer" opens the app, which triggers a sync.
   expect(Notifications.cancelScheduledNotificationAsync.mock.calls).toEqual([["old"]]);
-  expect(Notifications.scheduleNotificationAsync).toHaveBeenCalledTimes(7);
+  expect(Notifications.scheduleNotificationAsync).toHaveBeenCalledTimes(DAYS_AHEAD);
   expect(Notifications.scheduleNotificationAsync.mock.calls[0][0]).toMatchObject({
-    content: { categoryIdentifier: "dose", data: { reminderId: 1 } },
-    trigger: { type: "date", channelId: "doses" }
+    content: { categoryIdentifier: "dose", sound: "dose_alarm.wav", data: { reminderId: 1 } },
+    // Only this delivery wakes a phone with the screen off at the exact minute.
+    trigger: { type: "date", channelId: CHANNEL_ID, delivery: "alarmClock" }
   });
+});
+
+test("sync leaves alone the alerts that did not change", async () => {
+  const stored = new Map();
+  Notifications.getAllScheduledNotificationsAsync.mockImplementation(async () => [...stored].map(([identifier, content]) => ({ identifier, content })));
+  Notifications.cancelScheduledNotificationAsync.mockImplementation(async (identifier) => stored.delete(identifier));
+  Notifications.scheduleNotificationAsync.mockImplementation(async ({ content }) => stored.set(`alert-${Notifications.scheduleNotificationAsync.mock.calls.length}`, content));
+  const serve = (...times) => getJson.mockImplementation(async (path) => (path === "/reminders" ? times.map((time, index) => reminder({ id: index + 1, time_of_day: time })) : []));
+  serve("20:00", "21:00");
+  await scheduleTestAlert(NOW);
+  await syncDoseNotifications(NOW);
+  Notifications.scheduleNotificationAsync.mockClear();
+  Notifications.cancelScheduledNotificationAsync.mockClear();
+
+  await syncDoseNotifications(NOW);
+  expect(Notifications.scheduleNotificationAsync).not.toHaveBeenCalled();
+  expect(Notifications.cancelScheduledNotificationAsync).not.toHaveBeenCalled();
+
+  serve("20:00", "22:00");
+  await syncDoseNotifications(NOW);
+  expect(Notifications.cancelScheduledNotificationAsync).toHaveBeenCalledTimes(DAYS_AHEAD);
+  expect(Notifications.scheduleNotificationAsync).toHaveBeenCalledTimes(DAYS_AHEAD);
+});
+
+test("the test alarm rings in a few seconds, or says no without permission", async () => {
+  expect(await scheduleTestAlert(NOW)).toBe(true);
+  expect(Notifications.scheduleNotificationAsync.mock.calls[0][0].trigger).toMatchObject({ date: new Date(2026, 11, 17, 9, 0, 15), delivery: "alarmClock" });
+  // It is no dose: "Ya la tomé" would have nothing to record.
+  expect(Notifications.scheduleNotificationAsync.mock.calls[0][0].content).not.toHaveProperty("categoryIdentifier");
+
+  Notifications.getPermissionsAsync.mockResolvedValueOnce({ granted: false, canAskAgain: false });
+  expect(await scheduleTestAlert(NOW)).toBe(false);
 });
 
 test("sync drops a postponed alert once that dose was recorded", async () => {
@@ -267,12 +306,12 @@ describe("alerts for someone else's medication", () => {
       "/reminders/today": []
     }[path]));
 
-    expect(await syncDoseNotifications(NOW)).toBe(14);
+    expect(await syncDoseNotifications(NOW)).toBe(2 * DAYS_AHEAD);
 
     const alerts = Notifications.scheduleNotificationAsync.mock.calls.slice(0, 2).map(([{ content: alert }]) => [alert.title, alert.data]);
     expect(alerts).toEqual([
-      ["Hora del Losartán de María", { reminderId: 20, profileId: 2 }],
-      ["Hora del Losartán de José", { reminderId: 30, profileId: 3 }]
+      ["Hora del Losartán de María", expect.objectContaining({ reminderId: 20, profileId: 2 })],
+      ["Hora del Losartán de José", expect.objectContaining({ reminderId: 30, profileId: 3 })]
     ]);
   });
 
@@ -285,7 +324,7 @@ describe("alerts for someone else's medication", () => {
 
     await Promise.all([syncDoseNotifications(NOW), syncDoseNotifications(NOW)]);
 
-    expect(stored.size).toBe(7);
+    expect(stored.size).toBe(DAYS_AHEAD);
   });
 
   it("schedules nothing on a family member's phone", async () => {

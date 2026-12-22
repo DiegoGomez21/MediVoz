@@ -35,3 +35,10 @@ medivoz-config.json
 
 # Built installer
 instalador/
+
+# Recordings of real people for the voice tests
+grabaciones/
+
+# The app's own native module is written by hand, unlike the generated project
+!mobile/modules/*/android/
+mobile/modules/*/android/build/

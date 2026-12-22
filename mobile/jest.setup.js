@@ -9,6 +9,8 @@ jest.mock("react-native-safe-area-context", () => require("react-native-safe-are
 jest.mock("./src/features/notifications/doseNotifications", () => ({
   startDoseNotifications: () => () => {},
   canSnooze: () => true,
+  TEST_ALERT_SECONDS: 15,
+  scheduleTestAlert: jest.fn(() => Promise.resolve(true)),
   snoozeAlarm: jest.fn(() => Promise.resolve(true)),
   snoozeDose: jest.fn(() => Promise.resolve(true))
 }));

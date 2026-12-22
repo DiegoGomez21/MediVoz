@@ -49,3 +49,12 @@ npm test -- --runInBand
 ```
 
 `check:js-only` confirma que el frontend no conserva archivos, configuracion o dependencias directas de TypeScript.
+
+## Alarmas en Android
+
+`modules/dose-alarm` es un modulo nativo propio (una clase en Kotlin) que reemplaza al receptor de `expo-notifications`:
+
+- marca cada aviso como alarma, para que suene con el celular en silencio;
+- al encender el celular, hace sonar las tomas de las ultimas dos horas que pasaron mientras estaba apagado.
+
+Expo lo enlaza solo al ejecutar `npx expo prebuild`. En Expo Go no existe: alli los avisos llegan, pero sin esas dos cosas. Para probarlo hace falta el instalador.
