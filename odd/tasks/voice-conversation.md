@@ -140,3 +140,8 @@ User quotes are verbatim (Spanish). Everything else is the parent's design decis
   - iPhone: identifier, Focus permission for dose alerts, sound with the silent switch on. `expo export -p ios` and `expo-doctor` 20/20 pass. Not compiled: it needs a Mac or EAS and an Apple Developer account.
   - Risk: item 3 (the agent now refuses `registrar_toma` without evidence in the phrase; pinned with tests).
   - Found after deploying: production never had `MEDIVOZ_AGENT_API_KEY`, so every conversation there was answered by the rules. The agent now uses the speech key when both go to the same server.
+- L33 (2026-12-22, user, verbatim): "descarga las voces públicas colombianas y sigue con las pruebas luego yo género también grabaciones o grabo a adultos mayores y sus casos de prueba además mejoremos ese tts con la opción de escoger directamente desde la configuración y poder configurar se r diferentes tonos y volumenes además lo de notificar con el celular apagado es imoortante"
+  - Real voices, the new listening prompt and the alarms: see ADR-017. Version 0.5.0.
+  - The clips are not in the repository. `voice_bench.py --real <folder> [--noise]` measures any folder of recordings; `grabaciones/` is ignored by git because it will hold real people.
+  - Backend 237 passed, mobile 237 passed, lint clean, agent bench 25/25 twice.
+  - Risk: item 5 (new native module and exact alarm permission) and item 4 (alerts rescheduled at boot). Checked on the Android 17 emulator, not on a physical phone nor on older Android versions.

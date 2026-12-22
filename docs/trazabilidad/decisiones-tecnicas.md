@@ -168,3 +168,32 @@ Cada decisión registra el contexto, las alternativas consideradas, lo elegido y
 - `agent_bench.py`, ahora con 24 escenarios: 24/24.
 
 **Consecuencias:** un televisor tan fuerte como la voz sigue sin entenderse (0 de 16): MediVoz pide repetir. Los golpes de cocina seguidos pueden alargar la escucha; queda el botón «Ya terminé». Quitar la lista de medicinas empeoró los nombres (88 de 192) y el modelo grande no fue mejor y rechazó peticiones por límite de uso. Las voces son sintéticas: falta probar con personas mayores.
+
+## ADR-017 · Voces colombianas reales y alarmas con el celular bloqueado (2026-12-22)
+
+**Contexto:** las pruebas de ADR-016 usaban voces sintéticas. Con 19 grabaciones reales de colombianos (`ylacombe/google-colombian-spanish`, 10 mujeres y 9 hombres, frases leídas) apareció un fallo que aquellas escondían: el servidor contestaba «no hay voz» en 7 de 19 grabaciones limpias. Además, las alarmas dependían de que Android no hubiera cerrado la app, no sonaban en silencio y se perdían si el celular estaba apagado a la hora de la toma.
+**Decisión:**
+- La instrucción para transcribir ya no pide juzgar primero si hay alguien cerca. Transcribe la voz más cercana y solo contesta «sin voz» cuando no hay ninguna.
+- Un televisor solo ahora sí se transcribe. Lo descarta el agente: responde «No te entendí», no cambia ningún dato y, a la tercera frase seguida que no es para él, cuelga. Sin ese tope la llamada quedaría abierta gastando turnos.
+- Las alarmas de 14 días (antes 7) se programan como las del reloj de Android, que el ahorro de batería no retrasa, con un sonido de 17 segundos.
+- Un módulo nativo propio, `mobile/modules/dose-alarm`, marca cada aviso como alarma (sin eso, Android 17 lo calla en silencio) y, al encender el celular, hace sonar las tomas de las últimas dos horas. Las más antiguas quedan como atrasadas en la app: avisar tarde podría juntar dos dosis.
+- Ajustes permite elegir la voz, el tono, la velocidad y el volumen, y probar la alarma con el celular bloqueado.
+
+**Medición:**
+
+| Voces reales, mismo audio | Antes (1 corrida) | Ahora (2 corridas) |
+|---|---|---|
+| Limpias | 12 de 19 | 36 de 38 |
+| Limpias y con siete dificultades (volumen bajo, sin aliento, ruidos) | 44 de 152 | 189 de 304 |
+
+- Voces sintéticas: 129 de 192, frente a 133 antes; está dentro de la variación entre corridas.
+- Pedir una segunda transcripción cuando contesta «sin voz» no se usó: gastaba más y terminaba transcribiendo el televisor.
+- `agent_bench.py`, ahora con 25 escenarios: 25/25 en 2 corridas.
+- Emulador con Android 17: la alarma sonó con la pantalla apagada, en silencio y con la app cerrada; volvió a quedar programada tras reiniciar; y una que pasó mientras estaba apagado sonó al encender.
+
+**Consecuencias:**
+- Un celular apagado no puede sonar: avisa al encender. Tras encender, Android tarda cerca de un minuto en devolver las alarmas.
+- Si alguien usa «Forzar detención», Android no avisa hasta abrir la app. En Xiaomi puede hacer falta activar «Inicio automático».
+- `USE_EXACT_ALARM` obliga a justificar en Google Play que la app es de alarmas.
+- Sin aliento y con ventilador a la vez sigue siendo difícil: 6 de 38.
+- Las grabaciones son frases leídas de tema general, no de adultos mayores. `docs/pruebas/grabaciones-adultos-mayores.md` explica cómo grabarlos y medir. No se ha probado en un teléfono físico.
