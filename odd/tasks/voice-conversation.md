@@ -127,3 +127,9 @@ User quotes are verbatim (Spanish). Everything else is the parent's design decis
   - Mobile: `home/HomeParts.jsx` holds the home screen's components (commit afa1d6c, mobile 190 passed, lint clean). `VoiceAssistantScreen.jsx` was left whole: the screen and its parts share the same styles.
   - Local APK (`expo prebuild` + `gradlew assembleRelease`): 4 attempts, all failed on the Windows 260-character path limit in the C++ step (ninja `mkdir ... No such file or directory`), even from `C:\mv`. A `subst` drive breaks Expo's module resolution. Needs Windows long paths enabled (administrator) plus a newer ninja, or a cloud build with the user's Expo account.
   - Uncommitted on purpose: `expo-build-properties` in `mobile/app.json` and `package.json` (only needed if the installer talks to an http server).
+- L31 (2026-12-22, user, verbatim): "Me gusta la pastilla con sonido modifícalo y además mejora el flujo de interacción agentica"
+  - Logo 5 redrawn for small sizes (thicker waves, a single wave under 48 px): `docs/logos/generar.mjs` writes every app and landing file.
+  - Agent flow: see ADR-015. Backend 217 passed, mobile 220 passed, lint clean, bench 57/57.
+  - Seen in Chrome with a recorded voice as the microphone: hears, registers, shows "Toma registrada", and the same phrase again registers nothing.
+  - Risk: item 3 (`listar_medicamentos` and three other read-only tools left the agent; only the model used them. `alarm_reminder_id` is optional, so older apps keep working).
+  - Not checked: a physical phone.

@@ -135,3 +135,17 @@ Cada decisión registra el contexto, las alternativas consideradas, lo elegido y
 - Los umbrales de silencio no se han probado en un cuarto ruidoso. "Enviar ya" y el tope de 60 s son la salida.
 - Los adultos mayores con poco aliento hacen pausas para respirar a mitad de frase. Con 1,4 s de silencio la app cortaba la instrucción, así que la frase ahora termina tras 2,5 s de silencio. El servidor acepta hasta un minuto de audio, que en wav ocupa unos 2,6 MB en base64.
 
+## ADR-015 · El servidor protege la conversación de lo que el modelo olvida o supone (2026-12-22)
+
+**Contexto:** al probar conversaciones largas aparecieron cinco fallos que ponían en riesgo el registro. Decir dos veces "ya me tomé el losartán" a las 8:05 gastaba también la toma de las 8 de la noche. El modelo se confirmaba a sí mismo una toma extra. Al preguntar otra cosa, repetía una compra ya anotada: pasó en 19 de 20 intentos con la misma conversación. Al contestar una alarma, no sabía de qué medicina se hablaba. Y si el proveedor fallaba después de guardar, las reglas volvían a ejecutar la misma frase.
+**Decisión:**
+- Una toma se asigna primero a las que ya tocaban (hasta 60 minutos antes de su hora). Si ya hay una registrada y la siguiente aún no toca, no se registra sin confirmación.
+- Una confirmación solo vale si MediVoz acaba de preguntar y la persona responde que sí. Lo comprueba el servidor.
+- El modelo recibe una sola petición abierta: la última frase. Lo anterior va en las instrucciones como conversación ya atendida.
+- Cada turno incluye la situación de ahora: medicinas, cantidades, horas, tomas de hoy y la alarma que se contesta. Las cuatro herramientas que solo consultaban esos datos se quitaron.
+- Si el proveedor falla después de guardar algo, la respuesta es lo que se guardó.
+- Herramientas nuevas: `omitir_toma`, `deshacer_toma`, `cambiar_horario` y `posponer_alarma` (esta la ejecuta el teléfono).
+- En la llamada, MediVoz pide que le repitan hasta dos veces, insiste una vez si nadie contesta, dice "Dame un momento" a los 4 s, se puede interrumpir y muestra lo que el servidor confirmó que guardó.
+
+**Medición:** `scripts/agent_bench.py`, 19 escenarios, `gpt-6-luna`: 57/57 en 3 corridas, con una mediana de 2,2–2,3 s. La repetición de la compra bajó de 19/20 a 0/20.
+**Consecuencias:** borrar medicinas y cambiar la dosis siguen siendo solo de pantalla, a propósito. Con las reglas (sin permiso de IA o sin proveedor), una frase con dos pedidos puede entenderse a medias.
