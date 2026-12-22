@@ -60,9 +60,9 @@ describe("buildTheme", () => {
     const normal = buildTheme(DEFAULT_SETTINGS);
     const large = buildTheme({ ...DEFAULT_SETTINGS, textSize: "muy-grande" });
 
-    expect(normal.type.body.fontSize).toBe(16);
-    expect(large.type.body.fontSize).toBe(21);
-    expect(large.type.body.lineHeight).toBe(30);
+    expect(normal.type.body.fontSize).toBe(17);
+    expect(large.type.body.fontSize).toBe(22);
+    expect(large.type.body.lineHeight).toBe(31);
     expect(large.font(20)).toBe(26);
   });
 
@@ -70,9 +70,9 @@ describe("buildTheme", () => {
     const normal = buildTheme(DEFAULT_SETTINGS);
     const large = buildTheme({ ...DEFAULT_SETTINGS, textSize: "muy-grande" });
 
-    expect(normal.type.display.fontSize).toBe(30);
-    expect(large.type.display.fontSize).toBe(35);
-    expect(large.type.title.fontSize).toBe(25);
+    expect(normal.type.display.fontSize).toBe(28);
+    expect(large.type.display.fontSize).toBe(32);
+    expect(large.type.title.fontSize).toBe(23);
     expect(large.headingFont(31)).toBe(36);
   });
 

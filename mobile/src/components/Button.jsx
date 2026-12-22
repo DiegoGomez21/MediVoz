@@ -5,25 +5,25 @@ import { Ionicons } from "@expo/vector-icons";
 import { makeStyles, useTheme } from "../theme";
 import { PressableScale } from "./PressableScale";
 
+// `palette` permite un color propio, como los de cada momento del día.
 function paletteOf(variant, colors) {
   const palettes = {
-    primary: { background: colors.ink, foreground: colors.onInk },
+    primary: { background: colors.brand, foreground: colors.onInk },
     secondary: { background: colors.surfaceMuted, foreground: colors.ink },
-    success: { background: colors.teal, foreground: colors.onInk },
-    destructive: { background: colors.coralSoft, foreground: colors.coral },
-    danger: { background: colors.coral, foreground: colors.onInk },
-    // Para botones sobre una superficie oscura.
+    destructive: { background: colors.alertSoft, foreground: colors.alert },
+    danger: { background: colors.alert, foreground: colors.onInk },
+    // Para botones sobre una superficie de color.
     inverse: { background: colors.surface, foreground: colors.ink }
   };
   return palettes[variant];
 }
 
-export function Button({ title, accessibilityLabel, icon, variant = "primary", size = "md", loading, disabled, onPress, style }) {
+export function Button({ title, accessibilityLabel, icon, variant = "primary", size = "md", palette: ownPalette, loading, disabled, onPress, style }) {
   const theme = useTheme();
   const styles = useStyles();
-  const palette = paletteOf(variant, theme.colors);
+  const palette = ownPalette ?? paletteOf(variant, theme.colors);
   const isDisabled = Boolean(disabled || loading);
-  const outlined = theme.isHighContrast && (variant === "secondary" || variant === "destructive");
+  const outlined = theme.isHighContrast && !ownPalette && ["secondary", "destructive", "inverse"].includes(variant);
 
   return (
     <PressableScale
@@ -42,7 +42,7 @@ export function Button({ title, accessibilityLabel, icon, variant = "primary", s
       style={style}
     >
       {loading ? <ActivityIndicator color={palette.foreground} /> : null}
-      {!loading && icon ? <Ionicons color={palette.foreground} name={icon} size={theme.font(18)} /> : null}
+      {!loading && icon ? <Ionicons color={palette.foreground} name={icon} size={theme.font(22)} /> : null}
       <Text style={[size === "lg" ? styles.largeTitle : styles.title, { color: palette.foreground }]}>{title}</Text>
     </PressableScale>
   );
@@ -86,31 +86,31 @@ const useStyles = makeStyles((theme) => ({
   content: {
     alignItems: "center",
     borderCurve: "continuous",
-    borderRadius: theme.radius.full,
+    borderRadius: 18,
     flexDirection: "row",
     gap: theme.spacing.sm,
     justifyContent: "center",
     paddingVertical: theme.spacing.sm
   },
   medium: {
-    minHeight: 44,
+    minHeight: 52,
     paddingHorizontal: theme.spacing.md
   },
   large: {
-    minHeight: 50,
+    minHeight: 58,
     paddingHorizontal: theme.spacing.mdl
   },
   // flexShrink deja que el texto baje de línea en pantallas angostas o con letra grande.
   title: {
     flexShrink: 1,
-    fontSize: theme.font(15),
-    fontWeight: "700",
+    fontSize: theme.font(17),
+    fontFamily: theme.fonts.bold,
     textAlign: "center"
   },
   largeTitle: {
     flexShrink: 1,
-    fontSize: theme.font(16),
-    fontWeight: "700",
+    fontSize: theme.font(19),
+    fontFamily: theme.fonts.bold,
     textAlign: "center"
   },
   disabled: {

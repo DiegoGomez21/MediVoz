@@ -12,19 +12,18 @@ export { spacing } from "./spacing";
 export { fonts, type } from "./typography";
 
 export const radius = {
-  sm: 12,
-  md: 18,
+  sm: 16,
+  md: 22,
   lg: 28,
   full: 9999
 };
 
 export const shadows = {
-  card: "0 1px 2px rgba(22, 33, 31, 0.06)",
-  bar: "0 -4px 20px rgba(22, 33, 31, 0.07)",
-  raised: "0 8px 18px rgba(22, 33, 31, 0.28)"
+  card: "0 10px 24px rgba(19, 32, 74, 0.10)",
+  raised: "0 8px 18px rgba(19, 32, 74, 0.28)"
 };
 
-const NO_SHADOWS = { card: undefined, bar: undefined, raised: undefined };
+const NO_SHADOWS = { card: undefined, raised: undefined };
 
 export const motion = {
   fast: 120,
@@ -32,7 +31,7 @@ export const motion = {
 };
 
 // Espacio que el contenido deja libre para no quedar debajo de la barra inferior.
-export const TAB_BAR_CLEARANCE = 128;
+export const TAB_BAR_CLEARANCE = 124;
 
 // Por debajo de este ancho (celulares de 320 px) los títulos y la barra inferior usan medidas compactas.
 export const COMPACT_WIDTH = 360;

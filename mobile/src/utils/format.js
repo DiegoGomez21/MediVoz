@@ -30,14 +30,40 @@ export function formatDays(days = ALL_DAYS) {
   return [...days].sort((first, second) => first - second).map((day) => DAY_LABELS[day]).join(", ");
 }
 
-export function formatUnits(quantity) {
+// Palabra con la que se cuenta el medicamento, según su forma: "tableta", "cápsula" o "unidad".
+export function unitOf(medication) {
+  const form = `${medication?.pharmaceutical_form ?? ""} ${medication?.dose_label ?? ""}`.toLowerCase();
+  if (/c[aá]psula/.test(form)) {
+    return "cápsula";
+  }
+  return /tableta|comprimido|gragea/.test(form) ? "tableta" : "unidad";
+}
+
+export function pluralUnit(unit) {
+  return unit === "unidad" ? "unidades" : `${unit}s`;
+}
+
+export function formatUnits(quantity, unit = "unidad") {
   if (quantity === 0.5) {
-    return "media unidad";
+    return `media ${unit}`;
   }
   if (!Number.isInteger(quantity)) {
-    return `${Math.floor(quantity)} y media unidades`;
+    return `${Math.floor(quantity)} y media ${pluralUnit(unit)}`;
   }
-  return quantity === 1 ? "1 unidad" : `${quantity} unidades`;
+  return `${quantity} ${quantity === 1 ? unit : pluralUnit(unit)}`;
+}
+
+// "Quedan 4 tabletas", "Queda media tableta", "No quedan tabletas".
+export function leftText(quantity, unit) {
+  if (quantity <= 0) {
+    return `No quedan ${pluralUnit(unit)}`;
+  }
+  return `${quantity <= 1 ? "Queda" : "Quedan"} ${formatUnits(quantity, unit)}`;
+}
+
+// "Metformina, losartán y omeprazol".
+export function joinNames(names) {
+  return names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} y ${names[names.length - 1]}`;
 }
 
 export function formatCount(quantity, singular, plural) {
@@ -48,10 +74,17 @@ export function currentTime(now = new Date()) {
   return `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
 }
 
-// Hora local (HH:MM) de una fecha ISO enviada por la API.
+// "14:05" -> "2:05 p. m.". Los espacios no se parten al bajar de línea.
+export function formatTime(time) {
+  const [hours, minutes] = time.split(":");
+  const hour = Number(hours);
+  return `${hour % 12 || 12}:${minutes}\u00a0${hour < 12 ? "a" : "p"}.\u00a0m.`;
+}
+
+// Hora local ("2:05 p. m.") de una fecha ISO enviada por la API.
 export function formatClock(isoDate) {
   const date = new Date(isoDate);
-  return Number.isNaN(date.getTime()) ? "" : currentTime(date);
+  return Number.isNaN(date.getTime()) ? "" : formatTime(currentTime(date));
 }
 
 export function formatLongDate(isoDate) {
@@ -62,35 +95,4 @@ export function formatLongDate(isoDate) {
 export function formatToday(now = new Date()) {
   const text = now.toLocaleDateString("es-CO", { weekday: "long", day: "numeric", month: "long" });
   return text.charAt(0).toUpperCase() + text.slice(1);
-}
-
-export function greeting(now = new Date()) {
-  const hour = now.getHours();
-  if (hour < 12) {
-    return "Buenos días";
-  }
-  return hour < 19 ? "Buenas tardes" : "Buenas noches";
-}
-
-// Pone los dos puntos mientras se escribe la hora: "0830" -> "08:30", "8:3" -> "8:3".
-export function formatTimeInput(text) {
-  if (text.includes(":")) {
-    const [hours, minutes = ""] = text.split(":");
-    return `${hours.replace(/\D/g, "").slice(0, 2)}:${minutes.replace(/\D/g, "").slice(0, 2)}`;
-  }
-  const digits = text.replace(/\D/g, "").slice(0, 4);
-  return digits.length <= 2 ? digits : `${digits.slice(0, 2)}:${digits.slice(2)}`;
-}
-
-// Completa lo que falta al terminar de escribir: "8:30" -> "08:30", "8" -> "08:00".
-export function completeTime(text) {
-  const [hours, minutes = ""] = text.trim().split(":");
-  if (!/^\d{1,2}$/.test(hours) || !/^\d{0,2}$/.test(minutes)) {
-    return text.trim();
-  }
-  return `${hours.padStart(2, "0")}:${minutes.padEnd(2, "0")}`;
-}
-
-export function isValidTime(text) {
-  return /^([01]\d|2[0-3]):[0-5]\d$/.test(text);
 }

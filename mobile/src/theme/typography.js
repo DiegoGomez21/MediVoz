@@ -1,19 +1,20 @@
 import { colors } from "./colors";
 
-// Bricolage Grotesque da la personalidad en títulos; el cuerpo usa la fuente del sistema
-// para que respete la escala de texto del usuario sin perder legibilidad.
+// Wix Madefor Text: letras abiertas y ceros sin raya, para que "50 mg" no se confunda.
+// En Android cada peso es una familia aparte: se usa `fontFamily`, no `fontWeight`.
 export const fonts = {
-  display: "BricolageGrotesque_800ExtraBold",
-  displayBold: "BricolageGrotesque_700Bold"
+  regular: "WixMadeforText_400Regular",
+  semibold: "WixMadeforText_600SemiBold",
+  bold: "WixMadeforText_700Bold"
 };
 
 export const type = {
-  display: { color: colors.ink, fontFamily: fonts.display, fontSize: 30, lineHeight: 34, letterSpacing: -0.6 },
-  title: { color: colors.ink, fontFamily: fonts.display, fontSize: 22, lineHeight: 27, letterSpacing: -0.3 },
-  headline: { color: colors.ink, fontFamily: fonts.displayBold, fontSize: 17, lineHeight: 22 },
-  body: { color: colors.ink, fontSize: 16, lineHeight: 23 },
-  bodyStrong: { color: colors.ink, fontSize: 16, fontWeight: "700", lineHeight: 23 },
-  subhead: { color: colors.inkMuted, fontSize: 14, lineHeight: 20 },
-  label: { color: colors.ink, fontSize: 15, fontWeight: "700", lineHeight: 20 },
-  caption: { color: colors.inkMuted, fontSize: 12, fontWeight: "600", lineHeight: 16 }
+  display: { color: colors.ink, fontFamily: fonts.bold, fontSize: 28, lineHeight: 34, letterSpacing: -0.4 },
+  title: { color: colors.ink, fontFamily: fonts.bold, fontSize: 20, lineHeight: 26, letterSpacing: -0.1 },
+  headline: { color: colors.ink, fontFamily: fonts.bold, fontSize: 18, lineHeight: 24 },
+  body: { color: colors.ink, fontFamily: fonts.regular, fontSize: 17, lineHeight: 24 },
+  bodyStrong: { color: colors.ink, fontFamily: fonts.bold, fontSize: 17, lineHeight: 24 },
+  subhead: { color: colors.inkMuted, fontFamily: fonts.regular, fontSize: 16, lineHeight: 22 },
+  label: { color: colors.ink, fontFamily: fonts.bold, fontSize: 16, lineHeight: 22 },
+  caption: { color: colors.inkMuted, fontFamily: fonts.semibold, fontSize: 14, lineHeight: 18 }
 };

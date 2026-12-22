@@ -17,7 +17,8 @@ export function IconButton({ icon, accessibilityLabel, onPress }) {
   );
 }
 
-export function Screen({ title, eyebrow, description, onBack, hideSettings, scrollRef, children }) {
+export function Screen({ title, eyebrow, description, onBack, backLabel = "Volver", aside, hideSettings, scrollRef, children }) {
+  const theme = useTheme();
   const styles = useStyles();
   const { openSettings } = useScreenActions();
   const showSettings = Boolean(openSettings) && !hideSettings;
@@ -26,15 +27,25 @@ export function Screen({ title, eyebrow, description, onBack, hideSettings, scro
   return (
     <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={styles.flex}>
       <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled" ref={scrollRef} style={styles.scroll}>
-        {onBack ? <IconButton accessibilityLabel="Volver" icon="arrow-back" onPress={onBack} /> : null}
+        {onBack ? (
+          <PressableScale accessibilityLabel="Volver" accessibilityRole="button" contentStyle={styles.back} onPress={onBack} style={styles.backItem}>
+            <Ionicons color={theme.colors.ink} name="chevron-back" size={24} />
+            <Text style={styles.backText}>{backLabel}</Text>
+          </PressableScale>
+        ) : null}
+        {eyebrow || showSettings ? (
+          <View style={styles.top}>
+            <Text style={styles.eyebrow}>{eyebrow}</Text>
+            {showSettings ? <IconButton accessibilityLabel="Abrir ajustes" icon="options-outline" onPress={openSettings} /> : null}
+          </View>
+        ) : null}
         {title ? (
           <View style={styles.header}>
             <View style={styles.headerText}>
-              {eyebrow ? <Text style={styles.eyebrow}>{eyebrow}</Text> : null}
               <Text accessibilityRole="header" style={[styles.title, isCompact ? styles.titleCompact : null]}>{title}</Text>
               {description ? <Text style={styles.description}>{description}</Text> : null}
             </View>
-            {showSettings ? <IconButton accessibilityLabel="Abrir ajustes" icon="settings-outline" onPress={openSettings} /> : null}
+            {aside}
           </View>
         ) : null}
         {children}
@@ -74,7 +85,7 @@ export function Disclosure({ title, summary, icon, defaultOpen = false, children
         contentStyle={styles.disclosureHeader}
         onPress={() => setOpen((current) => !current)}
       >
-        {icon ? <Ionicons color={theme.colors.teal} name={icon} size={22} /> : null}
+        {icon ? <Ionicons color={theme.colors.brand} name={icon} size={22} /> : null}
         <View style={styles.disclosureText}>
           <Text accessibilityRole="header" style={styles.disclosureTitle}>{title}</Text>
           {summary && !open ? <Text numberOfLines={1} style={styles.disclosureSummary}>{summary}</Text> : null}
@@ -97,10 +108,10 @@ export function Notice({ tone = "danger", onRetry, children }) {
   const theme = useTheme();
   const styles = useStyles();
   const isDanger = tone === "danger";
-  const color = isDanger ? theme.colors.coral : theme.colors.teal;
+  const color = isDanger ? theme.colors.alert : theme.colors.brand;
 
   return (
-    <View accessibilityRole="alert" style={[styles.notice, { backgroundColor: isDanger ? theme.colors.coralSoft : theme.colors.tealSoft }]}>
+    <View accessibilityRole="alert" style={[styles.notice, { backgroundColor: isDanger ? theme.colors.alertSoft : theme.colors.brandSoft }]}>
       <View style={styles.noticeBody}>
         <Ionicons color={color} name={isDanger ? "alert-circle" : "information-circle"} size={22} />
         <Text style={[styles.noticeText, { color }]}>{children}</Text>
@@ -125,23 +136,43 @@ const useStyles = makeStyles((theme) => ({
   },
   container: {
     alignSelf: "center",
-    gap: theme.spacing.xl,
+    gap: theme.spacing.md,
     maxWidth: CONTENT_MAX_WIDTH,
     paddingBottom: TAB_BAR_CLEARANCE,
     paddingHorizontal: theme.spacing.mdl,
     paddingTop: theme.spacing.md,
     width: "100%"
   },
-  header: {
-    alignItems: "flex-start",
+  top: {
+    alignItems: "center",
     flexDirection: "row",
+    gap: theme.spacing.smd,
+    minHeight: 48
+  },
+  backItem: { alignSelf: "flex-start" },
+  back: {
+    alignItems: "center",
+    flexDirection: "row",
+    gap: theme.spacing.xs,
+    marginLeft: -theme.spacing.sm,
+    minHeight: 48,
+    paddingRight: theme.spacing.smd
+  },
+  backText: { ...theme.type.body, fontFamily: theme.fonts.semibold },
+  header: {
+    alignItems: "center",
+    flexDirection: "row",
+    flexWrap: "wrap",
     gap: theme.spacing.smd
   },
+  // Con letra muy grande el botón baja de línea en vez de partir las palabras del título.
   headerText: {
-    flex: 1,
-    gap: theme.spacing.sm
+    flexBasis: theme.headingFont(170),
+    flexGrow: 1,
+    flexShrink: 1,
+    gap: theme.spacing.xs
   },
-  eyebrow: theme.type.subhead,
+  eyebrow: { ...theme.type.subhead, flex: 1, fontFamily: theme.fonts.semibold },
   title: theme.type.display,
   titleCompact: { fontSize: theme.headingFont(26), lineHeight: theme.headingFont(30) },
   description: theme.type.subhead,
@@ -149,7 +180,6 @@ const useStyles = makeStyles((theme) => ({
     alignItems: "center",
     backgroundColor: theme.colors.surface,
     borderRadius: theme.radius.full,
-    boxShadow: theme.shadows.card,
     height: 48,
     justifyContent: "center",
     width: 48
@@ -195,7 +225,6 @@ const useStyles = makeStyles((theme) => ({
     backgroundColor: theme.colors.surface,
     borderCurve: "continuous",
     borderRadius: theme.radius.md,
-    boxShadow: theme.shadows.card,
     gap: theme.spacing.smd,
     padding: theme.spacing.md
   },

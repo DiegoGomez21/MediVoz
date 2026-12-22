@@ -3,5 +3,12 @@
 jest.mock("react-native-worklets", () => require("react-native-worklets/lib/module/mock"));
 jest.mock("@react-native-async-storage/async-storage", () => require("@react-native-async-storage/async-storage/jest/async-storage-mock"));
 require("react-native-reanimated").setUpTests();
+// Sin medición nativa: márgenes del sistema en cero.
+jest.mock("react-native-safe-area-context", () => require("react-native-safe-area-context/jest/mock").default);
 // The dose alerts start with the app; screen tests don't need the native module.
-jest.mock("./src/features/notifications/doseNotifications", () => ({ startDoseNotifications: () => () => {} }));
+jest.mock("./src/features/notifications/doseNotifications", () => ({
+  startDoseNotifications: () => () => {},
+  canSnooze: () => true,
+  snoozeAlarm: jest.fn(() => Promise.resolve(true)),
+  snoozeDose: jest.fn(() => Promise.resolve(true))
+}));

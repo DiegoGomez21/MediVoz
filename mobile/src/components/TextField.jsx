@@ -44,12 +44,13 @@ const useStyles = makeStyles((theme) => ({
     borderRadius: theme.radius.sm,
     borderWidth: 2,
     color: theme.colors.ink,
-    fontSize: theme.font(16),
-    minHeight: 48,
+    fontFamily: theme.fonts.regular,
+    fontSize: theme.font(17),
+    minHeight: 54,
     paddingHorizontal: theme.spacing.md
   },
   inputFocused: {
     backgroundColor: theme.colors.surface,
-    borderColor: theme.colors.ink
+    borderColor: theme.colors.brand
   }
 }));

@@ -1,12 +1,9 @@
 import { Pressable, Switch, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import Animated, { cubicBezier } from "react-native-reanimated";
 
 import { tapLight } from "../feedback/haptics";
-import { makeStyles, motion, useTheme } from "../theme";
+import { makeStyles, useTheme } from "../theme";
 import { PressableScale } from "./PressableScale";
-
-const EASE_OUT = cubicBezier(0.23, 1, 0.32, 1);
 
 // Selector de una opción entre pocas. Las opciones bajan de línea si no caben.
 export function SegmentedControl({ options, value, onChange, accessibilityLabel }) {
@@ -51,10 +48,11 @@ export function SwitchRow({ label, description, value, onValueChange, accessibil
         {description ? <Text style={styles.description}>{description}</Text> : null}
       </View>
       <Switch
+        activeThumbColor={theme.colors.surface} // Solo lo usa la versión web.
         accessibilityLabel={accessibilityLabel ?? label}
         onValueChange={onValueChange}
         thumbColor={theme.colors.surface}
-        trackColor={{ false: theme.colors.inkMuted, true: theme.colors.teal }}
+        trackColor={{ false: theme.colors.control, true: theme.colors.brand }}
         value={value}
       />
     </Pressable>
@@ -89,48 +87,6 @@ export function Stepper({ label, value, onChange, min = 1, max = 99, step = 1, f
   );
 }
 
-export function Badge({ children, tone = "neutral", icon }) {
-  const theme = useTheme();
-  const styles = useStyles();
-  const tones = {
-    neutral: { background: theme.colors.surfaceMuted, foreground: theme.colors.ink },
-    success: { background: theme.colors.tealSoft, foreground: theme.colors.teal },
-    danger: { background: theme.colors.coral, foreground: theme.colors.onInk }
-  };
-  const palette = tones[tone];
-
-  return (
-    <View style={[styles.badge, { backgroundColor: palette.background }]}>
-      {icon ? <Ionicons color={palette.foreground} name={icon} size={theme.font(14)} /> : null}
-      <Text style={[styles.badgeText, { color: palette.foreground }]}>{children}</Text>
-    </View>
-  );
-}
-
-// Barra de progreso. Solo se anima el ancho del relleno, que está fuera del flujo del diseño.
-export function ProgressBar({ value, tone = "success", accessibilityLabel }) {
-  const theme = useTheme();
-  const styles = useStyles();
-  const ratio = Math.min(1, Math.max(0, value));
-
-  return (
-    <View
-      accessibilityLabel={accessibilityLabel}
-      accessibilityRole="progressbar"
-      accessibilityValue={{ min: 0, max: 100, now: Math.round(ratio * 100) }}
-      style={[styles.track, theme.isHighContrast ? styles.trackOutlined : null]}
-    >
-      <Animated.View
-        style={[
-          styles.fill,
-          { backgroundColor: tone === "danger" ? theme.colors.coral : theme.colors.teal, width: `${Math.round(ratio * 100)}%` },
-          theme.motionLevel === "none" ? null : styles.fillAnimated
-        ]}
-      />
-    </View>
-  );
-}
-
 const useStyles = makeStyles((theme) => ({
   label: theme.type.label,
   description: theme.type.subhead,
@@ -152,13 +108,13 @@ const useStyles = makeStyles((theme) => ({
     borderRadius: theme.radius.sm,
     borderWidth: 2,
     justifyContent: "center",
-    minHeight: 46,
+    minHeight: 52,
     paddingHorizontal: theme.spacing.smd,
     paddingVertical: theme.spacing.sm
   },
   segmentSelected: {
-    backgroundColor: theme.colors.ink,
-    borderColor: theme.colors.ink
+    backgroundColor: theme.colors.brand,
+    borderColor: theme.colors.brand
   },
   segmentText: {
     ...theme.type.label,
@@ -203,40 +159,5 @@ const useStyles = makeStyles((theme) => ({
     flexShrink: 1,
     minWidth: 96,
     textAlign: "center"
-  },
-  badge: {
-    alignItems: "center",
-    alignSelf: "flex-start",
-    borderRadius: theme.radius.full,
-    flexDirection: "row",
-    gap: theme.spacing.xs,
-    paddingHorizontal: theme.spacing.smd,
-    paddingVertical: theme.spacing.xs
-  },
-  badgeText: {
-    ...theme.type.caption,
-    fontWeight: "700"
-  },
-  track: {
-    backgroundColor: theme.colors.surfaceMuted,
-    borderRadius: theme.radius.full,
-    height: 12,
-    overflow: "hidden"
-  },
-  trackOutlined: {
-    borderColor: theme.colors.ink,
-    borderWidth: 1
-  },
-  fill: {
-    borderRadius: theme.radius.full,
-    bottom: 0,
-    left: 0,
-    position: "absolute",
-    top: 0
-  },
-  fillAnimated: {
-    transitionDuration: `${motion.base * 2}ms`,
-    transitionProperty: "width",
-    transitionTimingFunction: EASE_OUT
   }
 }));

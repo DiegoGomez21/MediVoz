@@ -1,22 +1,29 @@
-// Paleta MediVoz: lienzo gris salvia, tinta verde profunda y coral para lo que pide atención.
-// Contrastes (WCAG) sobre blanco: ink 16.5:1, inkMuted 7.1:1, coral 5.9:1, teal 6.4:1.
-// El coral también pasa 4.5:1 sobre el lienzo (5.1:1) y sobre coralSoft (4.8:1).
+// Paleta MediVoz, "el pastillero": tinta azul noche, azul para actuar y un color por momento del día.
+// Contrastes (WCAG): ink 14.6:1, inkMuted 7.3:1, brand 6.8:1 y alert 6.4:1 sobre blanco; alert 5.3:1 sobre alertSoft.
 export const colors = {
-  canvas: "#ECEFED",
+  canvas: "#EDF1F8",
   surface: "#FFFFFF",
-  surfaceMuted: "#F4F6F5",
-  ink: "#16211F",
-  inkMuted: "#4E5B57",
+  surfaceMuted: "#EDF1F8",
+  ink: "#13204A",
+  inkMuted: "#4A5577",
   onInk: "#FFFFFF",
-  coral: "#B8352A",
-  coralSoft: "#FBE4E0",
-  teal: "#0F6B5F",
-  tealSoft: "#DCEFEA",
-  separator: "#DDE3E0"
+  alert: "#A83A08",
+  alertSoft: "#FFE5D5",
+  brand: "#1D4FD7",
+  // Azul más hondo para los paneles que van sobre el azul de la marca.
+  brandDeep: "#1740B0",
+  brandSoft: "#E3EBFC",
+  separator: "#D9E0EE",
+  control: "#7F8BAA",
+  morning: "#FFD04F",
+  morningSoft: "#FFE59F",
+  afternoon: "#9AD7F7",
+  afternoonSoft: "#C4E8FB",
+  night: "#24306E",
+  nightSoft: "#3A478C"
 };
 
-// Alto contraste: negro sobre blanco y bordes visibles. Todos los textos superan 7:1 (AAA):
-// inkMuted 15.1:1, coral 9.1:1 y teal 9.8:1 sobre blanco; coral 7.8:1 sobre coralSoft.
+// Alto contraste: negro sobre blanco y bordes visibles. Los textos superan 7:1 (AAA).
 export const highContrastColors = {
   canvas: "#FFFFFF",
   surface: "#FFFFFF",
@@ -24,9 +31,17 @@ export const highContrastColors = {
   ink: "#000000",
   inkMuted: "#262626",
   onInk: "#FFFFFF",
-  coral: "#8C1D14",
-  coralSoft: "#FFE9E5",
-  teal: "#004D43",
-  tealSoft: "#DFF3EE",
-  separator: "#000000"
+  alert: "#7A2600",
+  alertSoft: "#FFEDE2",
+  brand: "#0B2E9E",
+  brandDeep: "#061C66",
+  brandSoft: "#E6ECFF",
+  separator: "#000000",
+  control: "#4A4A4A",
+  morning: "#FFD04F",
+  morningSoft: "#FFF1C7",
+  afternoon: "#B5E3FA",
+  afternoonSoft: "#E2F4FD",
+  night: "#0E1645",
+  nightSoft: "#2C3879"
 };

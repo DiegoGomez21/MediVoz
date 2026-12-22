@@ -1,4 +1,4 @@
-import { completeTime, formatClock, formatCount, formatDays, formatTimeInput, formatUnits, greeting, isValidTime } from "./format";
+import { formatClock, formatCount, formatDays, formatTime, formatUnits, joinNames, leftText, unitOf } from "./format";
 
 describe("format", () => {
   it("summarizes the days of a reminder", () => {
@@ -17,43 +17,27 @@ describe("format", () => {
     expect(formatCount(3, "toma", "tomas")).toBe("3 tomas");
   });
 
-  it("adds the colon while the user types the time", () => {
-    expect(formatTimeInput("0")).toBe("0");
-    expect(formatTimeInput("08")).toBe("08");
-    expect(formatTimeInput("083")).toBe("08:3");
-    expect(formatTimeInput("0830")).toBe("08:30");
-    expect(formatTimeInput("08305")).toBe("08:30");
-    expect(formatTimeInput("8:3")).toBe("8:3");
-    expect(formatTimeInput("08:")).toBe("08:");
-    expect(formatTimeInput("a8h30")).toBe("83:0");
+  it("says the hour the way people do", () => {
+    expect(formatTime("00:15")).toBe("12:15\u00a0a.\u00a0m.");
+    expect(formatTime("12:00")).toBe("12:00\u00a0p.\u00a0m.");
+    expect(formatTime("20:30")).toBe("8:30\u00a0p.\u00a0m.");
   });
 
-  it("completes a partial time when the user finishes", () => {
-    expect(completeTime("8:30")).toBe("08:30");
-    expect(completeTime("8")).toBe("08:00");
-    expect(completeTime("20:3")).toBe("20:30");
-    expect(completeTime("20:00")).toBe("20:00");
-    expect(completeTime("ocho")).toBe("ocho");
-  });
-
-  it("validates 24-hour times", () => {
-    expect(isValidTime("00:00")).toBe(true);
-    expect(isValidTime("23:59")).toBe(true);
-    expect(isValidTime("24:00")).toBe(false);
-    expect(isValidTime("08:60")).toBe(false);
-    expect(isValidTime("8:30")).toBe(false);
-  });
-
-  it("greets according to the time of day", () => {
-    expect(greeting(new Date(2026, 10, 9, 7))).toBe("Buenos días");
-    expect(greeting(new Date(2026, 10, 9, 15))).toBe("Buenas tardes");
-    expect(greeting(new Date(2026, 10, 9, 21))).toBe("Buenas noches");
+  it("counts with the word of each medicine", () => {
+    expect(unitOf({ pharmaceutical_form: "Tableta recubierta" })).toBe("tableta");
+    expect(unitOf({ dose_label: "500 mg · Cápsula dura" })).toBe("cápsula");
+    expect(unitOf({ dose_label: "500 mg" })).toBe("unidad");
+    expect(formatUnits(1.5, "tableta")).toBe("1 y media tabletas");
+    expect(leftText(0, "tableta")).toBe("No quedan tabletas");
+    expect(leftText(0.5, "tableta")).toBe("Queda media tableta");
+    expect(leftText(4, "cápsula")).toBe("Quedan 4 cápsulas");
+    expect(joinNames(["Metformina", "Losartán", "Omeprazol"])).toBe("Metformina, Losartán y Omeprazol");
   });
 
   it("shows the local time of a date sent by the API", () => {
     const local = new Date(2026, 10, 9, 8, 5);
 
-    expect(formatClock(local.toISOString())).toBe("08:05");
+    expect(formatClock(local.toISOString())).toBe("8:05\u00a0a.\u00a0m.");
     expect(formatClock("no es fecha")).toBe("");
   });
 });

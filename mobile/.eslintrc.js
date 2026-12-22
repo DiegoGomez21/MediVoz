@@ -5,7 +5,9 @@ module.exports = {
   // Temporizadores disponibles en React Native y en la web.
   globals: {
     setTimeout: 'readonly',
-    clearTimeout: 'readonly'
+    clearTimeout: 'readonly',
+    setInterval: 'readonly',
+    clearInterval: 'readonly'
   },
   overrides: [
     {
