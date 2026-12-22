@@ -1,4 +1,4 @@
-import { describeSchedule, emptyScheduleForm, scheduleFormOf, schedulePayload, spreadEveryHours, suggestedTimes } from "./schedule";
+import { describeSchedule, emptyScheduleForm, scheduleFormFor, scheduleFormOf, schedulePayload, spreadEveryHours, suggestedTimes, toggleMoment } from "./schedule";
 
 const TODAY = new Date(2026, 11, 17);
 
@@ -34,7 +34,8 @@ describe("schedule helpers", () => {
 
   it("asks for what is missing instead of sending an incomplete regimen", () => {
     const base = emptyScheduleForm(TODAY);
-    expect(schedulePayload({ ...base, times: ["08:00", ""] , timesPerDay: 2 }).error).toMatch(/hora de cada toma/);
+    expect(schedulePayload({ ...base, times: [], timesPerDay: 0 }).error).toMatch(/momento del día/);
+    expect(schedulePayload({ ...base, times: ["08:00", "08:00"], timesPerDay: 2 }).error).toMatch(/misma hora/);
     expect(schedulePayload({ ...base, type: "weekdays", days: [] }).error).toMatch(/día/);
     expect(schedulePayload({ ...base, startText: "31/02/2026", startChoice: "other" }).error).toMatch(/fecha de inicio/);
     expect(schedulePayload({ ...base, duration: "until", endText: "01/12/2026" }).error).toMatch(/fecha final/);
@@ -52,10 +53,31 @@ describe("schedule helpers", () => {
     expect(schedulePayload(form).schedule).toMatchObject(saved);
   });
 
+  it("turns a moment of the day on and off", () => {
+    const base = emptyScheduleForm(TODAY);
+    const withNight = toggleMoment(base, "night");
+    expect(withNight).toMatchObject({ times: ["08:00", "20:00"], timesPerDay: 2 });
+    expect(toggleMoment(withNight, "morning")).toMatchObject({ times: ["20:00"], timesPerDay: 1 });
+  });
+
+  describe("medicines whose reminders were created by voice", () => {
+    const spoken = (overrides) => ({ time_of_day: "08:00", is_active: true, days_of_week: [1, 2, 3, 4, 5, 6, 7], dose_quantity: 1, instructions: null, start_date: null, end_date: null, interval_days: null, ...overrides });
+
+    it("shows equal reminders as one regimen", () => {
+      const form = scheduleFormFor({ schedule: null }, [spoken(), spoken({ time_of_day: "20:00" })], TODAY);
+      expect(form).toMatchObject({ enabled: true, type: "times_per_day", timesPerDay: 2, times: ["08:00", "20:00"] });
+    });
+
+    it("leaves different ones as they are", () => {
+      expect(scheduleFormFor({ schedule: null }, [spoken(), spoken({ dose_quantity: 2 })], TODAY).enabled).toBe(false);
+      expect(scheduleFormFor({ schedule: null }, [], TODAY).enabled).toBe(false);
+    });
+  });
+
   it("describes the regimen in plain Spanish", () => {
-    expect(describeSchedule({ frequency_type: "times_per_day", frequency_value: 2, dose_quantity: 1, end_date: null })).toBe("1 unidad, 2 veces al día");
+    expect(describeSchedule({ frequency_type: "times_per_day", frequency_value: 2, dose_quantity: 1, end_date: null }, "tableta")).toBe("1 tableta, 2 veces al día");
     expect(describeSchedule({ frequency_type: "every_hours", frequency_value: 8, dose_quantity: 0.5, end_date: "2026-12-23" })).toBe("Media unidad cada 8 horas · hasta el 23/12/2026");
-    expect(describeSchedule({ frequency_type: "as_needed", dose_quantity: 2, end_date: null })).toBe("2 unidades, solo cuando lo necesite");
+    expect(describeSchedule({ frequency_type: "as_needed", dose_quantity: 2, end_date: null })).toBe("2 unidades, solo cuando la necesite");
     expect(describeSchedule(null)).toBeNull();
   });
 });

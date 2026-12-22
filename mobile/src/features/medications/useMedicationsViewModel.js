@@ -1,13 +1,26 @@
 import { useCallback, useEffect, useState } from "react";
 
+import { getReminders, updateReminder } from "../reminders/remindersService";
 import { createMedication, deleteMedication, getMedications, updateMedication } from "./medicationsService";
 
 function messageOf(error, fallback) {
   return error instanceof Error ? error.message : fallback;
 }
 
+/**
+ * Recordatorios de una medicina, por hora. Al cambiar la pauta el servidor conserva apagados los que ya
+ * tienen tomas registradas: esos son historia, no horas en pausa.
+ */
+export function timesOf(medication, reminders) {
+  return reminders
+    .filter((reminder) => reminder.medication_id === medication.id)
+    .filter((reminder) => reminder.is_active || !medication.schedule || medication.schedule.times.includes(reminder.time_of_day))
+    .sort((first, second) => first.time_of_day.localeCompare(second.time_of_day));
+}
+
 export function useMedicationsViewModel() {
   const [medications, setMedications] = useState([]);
+  const [reminders, setReminders] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   // Distingue "no hay medicamentos" de "no se pudieron cargar".
   const [hasLoaded, setHasLoaded] = useState(false);
@@ -19,11 +32,12 @@ export function useMedicationsViewModel() {
     setErrorMessage(null);
 
     try {
-      const loadedMedications = await getMedications();
+      const [loadedMedications, loadedReminders] = await Promise.all([getMedications(), getReminders()]);
       setMedications(loadedMedications);
+      setReminders(loadedReminders);
       setHasLoaded(true);
     } catch (error) {
-      setErrorMessage(messageOf(error, "No fue posible cargar los medicamentos."));
+      setErrorMessage(messageOf(error, "No fue posible cargar las medicinas."));
     } finally {
       setIsLoading(false);
     }
@@ -34,7 +48,14 @@ export function useMedicationsViewModel() {
     setErrorMessage(null);
 
     try {
-      return await action();
+      const result = await action();
+      // Las horas y los días que alcanza dependen del cambio. Ya quedó guardado: si esta lectura falla, no es un error.
+      const [freshMedications, freshReminders] = await Promise.all([getMedications(), getReminders()]).catch(() => []);
+      if (freshMedications) {
+        setMedications(freshMedications);
+        setReminders(freshReminders);
+      }
+      return result;
     } catch (error) {
       setErrorMessage(messageOf(error, fallback));
       throw error;
@@ -47,18 +68,27 @@ export function useMedicationsViewModel() {
     const createdMedication = await createMedication(medication);
     setMedications((currentMedications) => [...currentMedications, createdMedication]);
     return createdMedication;
-  }, "No fue posible guardar el medicamento."), [runSaving]);
+  }, "No fue posible guardar la medicina."), [runSaving]);
 
   const updateMedicationRecord = useCallback((medicationId, medication) => runSaving(async () => {
     const updatedMedication = await updateMedication(medicationId, medication);
     setMedications((currentMedications) => currentMedications.map((currentMedication) => currentMedication.id === medicationId ? updatedMedication : currentMedication));
     return updatedMedication;
-  }, "No fue posible actualizar el medicamento."), [runSaving]);
+  }, "No fue posible guardar los cambios."), [runSaving]);
 
   const removeMedication = useCallback((medicationId) => runSaving(async () => {
     await deleteMedication(medicationId);
     setMedications((currentMedications) => currentMedications.filter((medication) => medication.id !== medicationId));
-  }, "No fue posible eliminar el medicamento."), [runSaving]);
+  }, "No fue posible eliminar la medicina."), [runSaving]);
+
+  // Pausar apaga las alarmas de la medicina sin borrar sus horas.
+  const setPaused = useCallback((medication, paused) => runSaving(async () => {
+    for (const reminder of timesOf(medication, reminders)) {
+      if (reminder.is_active === paused) {
+        await updateReminder(reminder.id, { is_active: !paused });
+      }
+    }
+  }, paused ? "No fue posible pausar los avisos." : "No fue posible volver a encender los avisos."), [reminders, runSaving]);
 
   useEffect(() => {
     void loadMedications();
@@ -66,6 +96,7 @@ export function useMedicationsViewModel() {
 
   return {
     medications,
+    reminders,
     isLoading,
     hasLoaded,
     isSaving,
@@ -73,6 +104,7 @@ export function useMedicationsViewModel() {
     loadMedications,
     saveMedication,
     updateMedication: updateMedicationRecord,
-    removeMedication
+    removeMedication,
+    setPaused
   };
 }

@@ -1,4 +1,5 @@
-import { ALL_DAYS, completeTime, formatDays, formatUnits, isValidTime } from "../../utils/format";
+import { ALL_DAYS, formatDays, formatUnits } from "../../utils/format";
+import { MOMENTS, momentOf } from "../../utils/moments";
 
 // Pauta de dosificación: qué guarda el formulario y cómo se envía a la API (`schedule` del medicamento).
 
@@ -7,7 +8,7 @@ export const FREQUENCY_TYPES = [
   { value: "every_hours", label: "Cada cierto número de horas" },
   { value: "weekdays", label: "Algunos días de la semana" },
   { value: "every_days", label: "Cada cierto número de días" },
-  { value: "as_needed", label: "Solo cuando lo necesite" }
+  { value: "as_needed", label: "Solo cuando la necesite" }
 ];
 
 // Intervalos que reparten las tomas de forma pareja en el día, igual que exige la API.
@@ -118,6 +119,48 @@ export function scheduleFormOf(schedule, today = new Date()) {
   };
 }
 
+/**
+ * Formulario de una medicina que ya existe. Los recordatorios creados hablando no tienen pauta: si todos
+ * coinciden en días, cantidad e indicaciones se muestran como una; si no, quedan como están.
+ */
+export function scheduleFormFor(medication, reminders, today = new Date()) {
+  const form = scheduleFormOf(medication.schedule, today);
+  const active = reminders.filter((reminder) => reminder.is_active);
+  const [first] = active;
+  if (medication.schedule || !first || active.length > MAX_TIMES_PER_DAY) {
+    return form;
+  }
+  const isShared = (key) => active.every((reminder) => JSON.stringify(reminder[key] ?? null) === JSON.stringify(first[key] ?? null));
+  if (!["days_of_week", "dose_quantity", "instructions", "start_date", "end_date", "interval_days"].every(isShared)) {
+    return form;
+  }
+  const type = first.interval_days > 1 ? "every_days" : first.days_of_week.length === ALL_DAYS.length ? "times_per_day" : "weekdays";
+  return {
+    ...form,
+    enabled: true,
+    type,
+    timesPerDay: active.length,
+    everyDays: type === "every_days" ? first.interval_days : form.everyDays,
+    times: active.map((reminder) => reminder.time_of_day),
+    days: first.days_of_week,
+    dose: first.dose_quantity,
+    startChoice: first.start_date ? "other" : "today",
+    startText: dayText(first.start_date ?? isoDate(today)),
+    duration: first.end_date ? "until" : "continuous",
+    endText: first.end_date ? dayText(first.end_date) : "",
+    instructions: first.instructions ?? ""
+  };
+}
+
+// Paso sencillo de "Agregar": prende o apaga la toma de un momento del día.
+export function toggleMoment(form, key) {
+  const isInMoment = (time) => momentOf(time) === key;
+  const times = form.times.some(isInMoment)
+    ? form.times.filter((time) => !isInMoment(time))
+    : [...form.times, MOMENTS.find((moment) => moment.key === key).defaultTime].sort();
+  return { ...form, type: "times_per_day", times, timesPerDay: times.length };
+}
+
 function frequencyValue(form) {
   return { times_per_day: form.timesPerDay, every_hours: form.everyHours, every_days: form.everyDays }[form.type] ?? null;
 }
@@ -126,15 +169,14 @@ function frequencyValue(form) {
 export function schedulePayload(form, today = new Date()) {
   let times = [];
   if (form.type === "every_hours") {
-    const first = completeTime(form.firstTime ?? "");
-    if (!isValidTime(first)) {
-      return { error: "Escribe la hora de la primera toma en formato HH:MM, por ejemplo 08:00." };
-    }
-    times = spreadEveryHours(first, form.everyHours);
+    times = spreadEveryHours(form.firstTime, form.everyHours);
   } else if (form.type !== "as_needed") {
-    times = form.times.map((time) => completeTime(time ?? ""));
-    if (times.length === 0 || times.some((time) => !isValidTime(time))) {
-      return { error: "Escribe la hora de cada toma en formato HH:MM, por ejemplo 08:00." };
+    times = form.times;
+    if (times.length === 0) {
+      return { error: "Elige al menos un momento del día." };
+    }
+    if (new Set(times).size < times.length) {
+      return { error: "Dos tomas tienen la misma hora. Cambia una de las dos." };
     }
     if (new Set(times).size !== times.length) {
       return { error: "Hay dos tomas a la misma hora. Cambia una de ellas." };
@@ -178,18 +220,18 @@ function capitalize(text) {
 }
 
 // Resumen corto de la pauta para la lista de medicamentos.
-export function describeSchedule(schedule) {
+export function describeSchedule(schedule, unit) {
   if (!schedule) {
     return null;
   }
-  const dose = capitalize(formatUnits(schedule.dose_quantity));
+  const dose = capitalize(formatUnits(schedule.dose_quantity, unit));
   const value = schedule.frequency_value;
   const frequency = {
     times_per_day: `${dose}, ${value === 1 ? "1 vez" : `${value} veces`} al día`,
     every_hours: `${dose} cada ${value} horas`,
     weekdays: `${dose}, ${formatDays(schedule.days_of_week).toLowerCase()}`,
     every_days: `${dose} cada ${value} días`,
-    as_needed: `${dose}, solo cuando lo necesite`
+    as_needed: `${dose}, solo cuando la necesite`
   }[schedule.frequency_type];
   return schedule.end_date ? `${frequency} · hasta el ${dayText(schedule.end_date)}` : frequency;
 }

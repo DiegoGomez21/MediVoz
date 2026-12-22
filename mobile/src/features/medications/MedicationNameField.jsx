@@ -26,7 +26,7 @@ function Suggestion({ suggestion, onSelect }) {
     >
       <Text style={styles.suggestionTitle}>{title}</Text>
       <Text style={styles.suggestionDetails}>{details}</Text>
-      {mentions(suggestion.active_ingredient, suggestion.name) ? null : <Text numberOfLines={2} style={styles.suggestionDetails}>{`Principio activo: ${suggestion.active_ingredient}`}</Text>}
+      {mentions(suggestion.active_ingredient, suggestion.name) ? null : <Text numberOfLines={2} style={styles.suggestionDetails}>{`Contiene ${suggestion.active_ingredient}`}</Text>}
     </PressableScale>
   );
 }
@@ -42,10 +42,10 @@ export function MedicationNameField({ value, onChangeText, catalogEntry, onSelec
   return (
     <View style={styles.field}>
       <TextField
-        accessibilityLabel="Nombre del medicamento"
+        accessibilityLabel="Nombre de la medicina"
         autoCapitalize="words"
         autoCorrect={false}
-        helper={!catalogEntry && status === "idle" ? `Escribe al menos ${MIN_SEARCH_LENGTH} letras para buscar en el catálogo del INVIMA.` : null}
+        helper={!catalogEntry && status === "idle" ? `Con ${MIN_SEARCH_LENGTH} letras te mostramos opciones.` : null}
         label="Nombre"
         onChangeText={onChangeText}
         placeholder="Ej. Losartan"
@@ -54,7 +54,7 @@ export function MedicationNameField({ value, onChangeText, catalogEntry, onSelec
 
       {catalogEntry ? (
         <View style={styles.linked}>
-          <Ionicons color={theme.colors.teal} name="shield-checkmark" size={22} />
+          <Ionicons color={theme.colors.brand} name="shield-checkmark" size={22} />
           <View style={styles.linkedText}>
             <Text style={styles.linkedTitle}>De la lista del INVIMA</Text>
             <Text numberOfLines={3} style={styles.linkedDetails}>{[`Código ${catalogEntry.cum}`, catalogEntry.active_ingredient, catalogEntry.laboratory].filter(Boolean).join(" · ")}</Text>
@@ -68,14 +68,14 @@ export function MedicationNameField({ value, onChangeText, catalogEntry, onSelec
       {status === "searching" ? (
         <View style={styles.statusRow}>
           <ActivityIndicator color={theme.colors.ink} size="small" />
-          <Text style={styles.statusText}>Buscando en el catálogo...</Text>
+          <Text style={styles.statusText}>Buscando...</Text>
         </View>
       ) : null}
-      {status === "empty" ? <Text style={styles.statusText}>No está en el catálogo. Puedes escribir el nombre y la dosis a mano.</Text> : null}
-      {status === "unavailable" ? <Text style={styles.statusText}>El catálogo no está disponible ahora. Escribe el nombre y la dosis a mano.</Text> : null}
+      {status === "empty" ? <Text style={styles.statusText}>No la encontramos. Puedes escribir el nombre y la dosis a mano.</Text> : null}
+      {status === "unavailable" ? <Text style={styles.statusText}>La lista no está disponible ahora. Escribe el nombre y la dosis a mano.</Text> : null}
 
       {status === "results" ? (
-        <Animated.View accessibilityLabel="Sugerencias del catálogo" entering={motion.fade} style={styles.suggestions}>
+        <Animated.View accessibilityLabel="Opciones encontradas" entering={motion.fade} style={styles.suggestions}>
           {suggestions.map((suggestion) => <Suggestion key={suggestion.cum} onSelect={onSelect} suggestion={suggestion} />)}
         </Animated.View>
       ) : null}
@@ -111,7 +111,7 @@ const useStyles = makeStyles((theme) => ({
   statusText: theme.type.subhead,
   linked: {
     alignItems: "center",
-    backgroundColor: theme.colors.tealSoft,
+    backgroundColor: theme.colors.brandSoft,
     borderCurve: "continuous",
     borderRadius: theme.radius.sm,
     flexDirection: "row",
@@ -124,7 +124,7 @@ const useStyles = makeStyles((theme) => ({
   },
   linkedTitle: {
     ...theme.type.label,
-    color: theme.colors.teal
+    color: theme.colors.brand
   },
   linkedDetails: {
     ...theme.type.caption,
@@ -137,7 +137,7 @@ const useStyles = makeStyles((theme) => ({
   },
   unlinkText: {
     ...theme.type.label,
-    color: theme.colors.teal,
+    color: theme.colors.brand,
     textDecorationLine: "underline"
   }
 }));

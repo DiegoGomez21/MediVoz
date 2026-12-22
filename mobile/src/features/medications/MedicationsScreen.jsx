@@ -1,279 +1,195 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { ActivityIndicator, Text, View } from "react-native";
-import Animated from "react-native-reanimated";
+import { Ionicons } from "@expo/vector-icons";
 
-import { Button, ConfirmButton } from "../../components/Button";
-import { Badge } from "../../components/Controls";
-import { Notice, Screen, Section, Surface } from "../../components/Screen";
-import { TextField } from "../../components/TextField";
+import { Button } from "../../components/Button";
+import { PillArt } from "../../components/PillArt";
+import { PressableScale } from "../../components/PressableScale";
+import { Notice, Screen, Surface } from "../../components/Screen";
 import { notifySuccess } from "../../feedback/haptics";
 import { showToast } from "../../feedback/toastStore";
+import { otherPersonOf, useProfile } from "../../profile/profileStore";
 import { makeStyles, useTheme } from "../../theme";
-import { useMotion } from "../../theme/motion";
-import { formatUnits } from "../../utils/format";
-import { MedicationNameField } from "./MedicationNameField";
-import { describeSchedule, emptyScheduleForm, scheduleFormOf, schedulePayload } from "./schedule";
-import { ScheduleFields } from "./ScheduleFields";
-import { useMedicationsViewModel } from "./useMedicationsViewModel";
+import { unitOf } from "../../utils/format";
+import { MOMENTS, momentOf, momentPalette } from "../../utils/moments";
+import { useHardwareBack } from "../../utils/useHardwareBack";
+import { MedicationDetail, supplyText } from "./MedicationDetail";
+import { MedicationForm } from "./MedicationForm";
+import { timesOf, useMedicationsViewModel } from "./useMedicationsViewModel";
 
-const EMPTY_CATALOG_FIELDS = { catalog_cum: null, active_ingredient: null, pharmaceutical_form: null, laboratory: null };
+const NEW = "new";
 
-function catalogEntryOf(medication) {
-  if (!medication.catalog_cum) {
-    return null;
-  }
-  return {
-    cum: medication.catalog_cum,
-    active_ingredient: medication.active_ingredient,
-    pharmaceutical_form: medication.pharmaceutical_form,
-    laboratory: medication.laboratory
-  };
-}
-
-// Las existencias admiten medias tabletas ("29,5"); el nivel crítico, solo enteros.
-function parseQuantity(text, allowsHalf = false) {
-  const quantity = Number(String(text).trim().replace(",", ".") || "0");
-  const isValid = allowsHalf ? Number.isInteger(quantity * 2) : Number.isInteger(quantity);
-  return isValid && quantity >= 0 ? quantity : null;
-}
-
-function MedicationRow({ medication, isFirst, onEdit, onRemove, disabled }) {
+function MedicationRow({ medication, times, isFirst, onPress }) {
+  const theme = useTheme();
   const styles = useStyles();
-  const showsIngredient = medication.active_ingredient && !medication.active_ingredient.toLowerCase().includes(medication.name.toLowerCase());
+  const active = times.filter((reminder) => reminder.is_active);
+  const moments = MOMENTS.filter((moment) => active.some((reminder) => momentOf(reminder.time_of_day) === moment.key));
+  const noMoments = times.length > 0 ? "En pausa" : "Sin horario fijo";
+  const when = moments.map((moment) => moment.label).join(", ") || noMoments;
 
   return (
-    <View style={[styles.row, isFirst ? null : styles.rowSeparator]}>
-      <View style={styles.rowHeader}>
-        <View style={[styles.initial, medication.is_stock_low ? styles.initialLow : null]}>
-          <Text style={[styles.initialText, medication.is_stock_low ? styles.initialTextLow : null]}>{medication.name.charAt(0).toUpperCase()}</Text>
+    <PressableScale
+      accessibilityLabel={`Ver ${medication.name}`}
+      accessibilityRole="button"
+      accessibilityValue={{ text: `${medication.dose_label}. ${when}. ${supplyText(medication)}` }}
+      contentStyle={[styles.row, isFirst ? null : styles.rowSeparator]}
+      onPress={onPress}
+    >
+      <View style={styles.pill}><PillArt size={48} unit={unitOf(medication)} /></View>
+      <View style={styles.rowText}>
+        <Text style={styles.name}>{medication.name}</Text>
+        <Text style={styles.details}>{medication.dose_label}</Text>
+        <View style={styles.chips}>
+          {moments.map((moment) => {
+            const palette = momentPalette(moment.key, theme.colors);
+            return (
+              <View key={moment.key} style={[styles.chip, { backgroundColor: palette.background }]}>
+                <Ionicons color={palette.foreground} name={moment.icon} size={16} />
+                <Text style={[styles.chipText, { color: palette.foreground }]}>{moment.label}</Text>
+              </View>
+            );
+          })}
+          {moments.length === 0 ? <View style={styles.chip}><Text style={styles.chipText}>{noMoments}</Text></View> : null}
         </View>
-        <View style={styles.rowText}>
-          <Text style={styles.name}>{medication.name}</Text>
-          <Text style={styles.details}>{medication.dose_label}</Text>
-          {showsIngredient ? <Text style={styles.details}>{`Principio activo: ${medication.active_ingredient}`}</Text> : null}
-          {medication.schedule ? <Text style={styles.schedule}>{describeSchedule(medication.schedule)}</Text> : null}
-        </View>
+        <Text style={[styles.details, medication.is_stock_low ? styles.low : null]}>{supplyText(medication)}</Text>
       </View>
-      <View style={styles.badges}>
-        {medication.stock_quantity !== undefined ? (
-          <Badge icon={medication.is_stock_low ? "alert-circle" : "cube-outline"} tone={medication.is_stock_low ? "danger" : "neutral"}>
-            {medication.is_stock_low ? `Queda poco: ${formatUnits(medication.stock_quantity)}` : formatUnits(medication.stock_quantity)}
-          </Badge>
-        ) : null}
-        {medication.catalog_cum ? <Badge icon="shield-checkmark" tone="success">Catálogo INVIMA</Badge> : null}
-      </View>
-      <View style={styles.actions}>
-        <Button accessibilityLabel={`Editar ${medication.name}`} icon="create-outline" onPress={() => onEdit(medication)} style={styles.action} title="Editar" variant="secondary" />
-        <ConfirmButton accessibilityLabel={`Eliminar ${medication.name}`} disabled={disabled} icon="trash-outline" onConfirm={() => onRemove(medication)} style={styles.action} title="Eliminar" />
-      </View>
-    </View>
+      <Ionicons color={theme.colors.inkMuted} name="chevron-forward" size={24} />
+    </PressableScale>
   );
 }
 
-export function MedicationsScreen() {
+/**
+ * Lista, detalle y formulario de las medicinas. `initialView` abre directo una medicina (su id) o "new";
+ * en ese caso "atrás" vuelve con `onExit` a la pantalla de donde venía la persona.
+ */
+export function MedicationsScreen({ initialView = null, onExit, onVoice }) {
   const viewModel = useMedicationsViewModel();
   const theme = useTheme();
   const styles = useStyles();
-  const motion = useMotion();
-  const [isFormOpen, setIsFormOpen] = useState(false);
-  const [name, setName] = useState("");
-  const [doseLabel, setDoseLabel] = useState("");
-  const [stockQuantity, setStockQuantity] = useState("0");
-  const [criticalStockQuantity, setCriticalStockQuantity] = useState("0");
-  const [catalogEntry, setCatalogEntry] = useState(null);
-  const [schedule, setSchedule] = useState(() => emptyScheduleForm());
-  const [formError, setFormError] = useState(null);
-  const [editingMedication, setEditingMedication] = useState(null);
+  const other = otherPersonOf(useProfile());
+  // null es la lista, "new" es agregar y un número es el detalle de esa medicina.
+  const [view, setView] = useState(initialView);
+  const [isEditing, setIsEditing] = useState(false);
+  const listTitle = other ? `Medicinas de ${other}` : "Tus medicinas";
+  const cameFromHome = view !== null && view === initialView && Boolean(onExit);
+  const backLabel = cameFromHome ? "Hoy" : listTitle;
+  const medication = viewModel.medications.find((current) => current.id === view);
+  const times = medication ? timesOf(medication, viewModel.reminders) : [];
 
-  const scrollRef = useRef(null);
-
-  // Las filas solo se animan cuando el usuario agrega o quita una, no al abrir la pantalla.
-  const animatesRows = useRef(false);
-  useEffect(() => {
-    if (!viewModel.isLoading) {
-      animatesRows.current = true;
+  const goBack = () => {
+    if (isEditing) {
+      setIsEditing(false);
+    } else if (cameFromHome) {
+      onExit();
+    } else {
+      setView(null);
     }
-  }, [viewModel.isLoading]);
+  };
+
+  // El botón "atrás" de Android sale primero del formulario o del detalle.
+  useHardwareBack(view !== null, goBack);
+
+  // Devuelve true si se guardó; cuando algo falla el ViewModel deja el mensaje en pantalla.
+  const attempt = async (action, message, tone = "success") => {
+    try {
+      await action();
+      notifySuccess();
+      showToast({ message, tone });
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  const save = async (values) => {
+    if (medication) {
+      if (await attempt(() => viewModel.updateMedication(medication.id, values), "Cambios guardados")) {
+        setIsEditing(false);
+      }
+    } else if (await attempt(() => viewModel.saveMedication(values), `${values.name} quedó guardada`)) {
+      goBack();
+    }
+  };
+
+  const remove = async () => {
+    if (await attempt(() => viewModel.removeMedication(medication.id), `${medication.name} se eliminó`, undefined)) {
+      goBack();
+    }
+  };
+
+  if (view === NEW || (medication && isEditing)) {
+    return (
+      <MedicationForm
+        backLabel={backLabel}
+        errorMessage={viewModel.errorMessage}
+        isSaving={viewModel.isSaving}
+        medication={medication}
+        onBack={goBack}
+        onSave={save}
+        onVoice={onVoice}
+        times={times}
+      />
+    );
+  }
+
+  if (medication) {
+    return (
+      <MedicationDetail
+        backLabel={backLabel}
+        errorMessage={viewModel.errorMessage}
+        isSaving={viewModel.isSaving}
+        medication={medication}
+        onBack={goBack}
+        onEdit={() => setIsEditing(true)}
+        onPause={(paused) => attempt(() => viewModel.setPaused(medication, paused), paused ? "Avisos en pausa" : "Avisos encendidos")}
+        onRemove={remove}
+        onRestock={(amount) => attempt(() => viewModel.updateMedication(medication.id, { stock_quantity: medication.stock_quantity + amount }), "Compra guardada")}
+        times={times}
+      />
+    );
+  }
 
   const hasMedications = viewModel.medications.length > 0;
-  // Sin medicamentos el formulario es la pantalla: la lista vacía invita a registrar el primero.
-  const showsForm = isFormOpen || (viewModel.hasLoaded && !hasMedications);
-
-  const resetForm = () => {
-    setEditingMedication(null);
-    setName("");
-    setDoseLabel("");
-    setStockQuantity("0");
-    setCriticalStockQuantity("0");
-    setCatalogEntry(null);
-    setSchedule(emptyScheduleForm());
-    setFormError(null);
-    setIsFormOpen(false);
-  };
-
-  const selectSuggestion = (suggestion) => {
-    setName(suggestion.name);
-    setDoseLabel(suggestion.dose_label);
-    setCatalogEntry(suggestion);
-    setFormError(null);
-  };
-
-  const handleSave = async () => {
-    const medicationName = name.trim();
-    const medicationDoseLabel = doseLabel.trim();
-    const stock = parseQuantity(stockQuantity, true);
-    const criticalStock = parseQuantity(criticalStockQuantity);
-
-    if (!medicationName || !medicationDoseLabel) {
-      setFormError("Escribe el nombre y la dosis del medicamento.");
-      return;
-    }
-    if (stock === null || criticalStock === null) {
-      setFormError("Escribe las existencias en unidades o medias, por ejemplo 30 o 29,5, y el nivel crítico en unidades enteras.");
-      return;
-    }
-
-    const medication = { name: medicationName, dose_label: medicationDoseLabel, stock_quantity: stock, critical_stock_quantity: criticalStock };
-    if (schedule.enabled) {
-      const result = schedulePayload(schedule);
-      if (result.error) {
-        setFormError(result.error);
-        return;
-      }
-      medication.schedule = result.schedule;
-    } else if (editingMedication?.schedule) {
-      medication.schedule = null;
-    }
-
-    setFormError(null);
-    if (catalogEntry) {
-      Object.assign(medication, {
-        catalog_cum: catalogEntry.cum,
-        active_ingredient: catalogEntry.active_ingredient,
-        pharmaceutical_form: catalogEntry.pharmaceutical_form,
-        laboratory: catalogEntry.laboratory
-      });
-    } else if (editingMedication?.catalog_cum) {
-      Object.assign(medication, EMPTY_CATALOG_FIELDS);
-    }
-
-    try {
-      if (editingMedication) {
-        await viewModel.updateMedication(editingMedication.id, medication);
-      } else {
-        await viewModel.saveMedication(medication);
-      }
-      notifySuccess();
-      showToast({ message: editingMedication ? `${medicationName} actualizado` : `${medicationName} guardado`, tone: "success" });
-      resetForm();
-    } catch {
-      // El ViewModel expone el mensaje de la API para presentarlo en la pantalla.
-    }
-  };
-
-  const startEditing = (medication) => {
-    setEditingMedication(medication);
-    setName(medication.name);
-    setDoseLabel(medication.dose_label);
-    setStockQuantity(String(medication.stock_quantity ?? 0).replace(".", ","));
-    setCriticalStockQuantity(String(medication.critical_stock_quantity ?? 0));
-    setCatalogEntry(catalogEntryOf(medication));
-    setSchedule(scheduleFormOf(medication.schedule));
-    setFormError(null);
-    setIsFormOpen(true);
-    // El formulario está arriba de la lista: se sube para que el usuario vea lo que va a editar.
-    scrollRef.current?.scrollTo?.({ y: 0, animated: motion.level !== "none" });
-  };
-
-  const removeMedication = async (medication) => {
-    try {
-      await viewModel.removeMedication(medication.id);
-      showToast({ message: `${medication.name} eliminado` });
-      if (editingMedication?.id === medication.id) {
-        resetForm();
-      }
-    } catch {
-      // El ViewModel conserva el mensaje producido por la API.
-    }
-  };
-
   return (
-    <Screen description="Registra tus medicamentos para preparar los próximos recordatorios." scrollRef={scrollRef} title="Mis medicamentos">
+    <Screen aside={hasMedications ? <Button accessibilityLabel="Agregar una medicina" icon="add" onPress={() => setView(NEW)} title="Agregar" /> : null} hideSettings title={listTitle}>
       {viewModel.errorMessage ? <Notice onRetry={viewModel.hasLoaded ? null : viewModel.loadMedications}>{viewModel.errorMessage}</Notice> : null}
-
-      {showsForm ? (
-        <Section title={editingMedication ? "Editar medicamento" : "Agregar medicamento"}>
-          <Surface style={styles.form}>
-            <MedicationNameField catalogEntry={catalogEntry} onChangeText={setName} onClearCatalog={() => setCatalogEntry(null)} onSelect={selectSuggestion} value={name} />
-            <TextField accessibilityLabel="Dosis o presentación del medicamento" label="Dosis o presentación" onChangeText={setDoseLabel} placeholder="Ej. 50 mg" value={doseLabel} />
-            <View style={styles.quantities}>
-              <View style={styles.quantity}>
-                <TextField accessibilityLabel="Cuántas tienes" helper="Unidades que tienes hoy." keyboardType="decimal-pad" label="Cuántas tienes" onChangeText={setStockQuantity} value={stockQuantity} />
-              </View>
-              <View style={styles.quantity}>
-                <TextField accessibilityLabel="Avisar cuando queden" helper="Te avisamos para comprar más." keyboardType="number-pad" label="Avisar cuando queden" onChangeText={setCriticalStockQuantity} value={criticalStockQuantity} />
-              </View>
-            </View>
-            <Text accessibilityRole="header" style={styles.formHeading}>¿Cómo lo tomas?</Text>
-            <ScheduleFields onChange={setSchedule} value={schedule} />
-            {formError ? <Notice>{formError}</Notice> : null}
-            <Button
-              accessibilityLabel={editingMedication ? "Guardar cambios del medicamento" : "Guardar medicamento"}
-              loading={viewModel.isSaving}
-              onPress={handleSave}
-              size="lg"
-              title={viewModel.isSaving ? "Guardando..." : editingMedication ? "Guardar cambios" : "Guardar medicamento"}
-            />
-            {hasMedications ? <Button accessibilityLabel="Cancelar" onPress={resetForm} title="Cancelar" variant="secondary" /> : null}
-          </Surface>
-        </Section>
+      {viewModel.isLoading ? (
+        <View style={styles.loading}>
+          <ActivityIndicator color={theme.colors.brand} />
+          <Text style={styles.details}>Cargando las medicinas...</Text>
+        </View>
       ) : null}
-
-      <Section
-        action={hasMedications && !showsForm ? <Button accessibilityLabel="Agregar medicamento" icon="add" onPress={() => setIsFormOpen(true)} title="Agregar" /> : null}
-        title="Registrados"
-      >
-        {viewModel.isLoading ? (
-          <View style={styles.loadingRow}>
-            <ActivityIndicator color={theme.colors.ink} />
-            <Text style={styles.details}>Cargando medicamentos...</Text>
-          </View>
-        ) : null}
-        {viewModel.hasLoaded && !hasMedications ? <Text style={styles.details}>Aún no hay medicamentos registrados.</Text> : null}
-        {hasMedications ? (
-          <Surface style={styles.list}>
-            {viewModel.medications.map((medication, index) => (
-              <Animated.View entering={animatesRows.current ? motion.enter : undefined} exiting={motion.exit} key={medication.id} layout={motion.layout}>
-                <MedicationRow disabled={viewModel.isSaving} isFirst={index === 0} medication={medication} onEdit={startEditing} onRemove={removeMedication} />
-              </Animated.View>
-            ))}
-          </Surface>
-        ) : null}
-      </Section>
+      {hasMedications ? (
+        <Surface style={styles.list}>
+          {viewModel.medications.map((current, index) => (
+            <MedicationRow isFirst={index === 0} key={current.id} medication={current} onPress={() => setView(current.id)} times={timesOf(current, viewModel.reminders)} />
+          ))}
+        </Surface>
+      ) : null}
+      {viewModel.hasLoaded && !hasMedications ? (
+        <Surface style={styles.empty}>
+          <PillArt size={72} />
+          <Text style={styles.emptyText}>Aún no hay medicinas. Agrega la primera: son tres pasos.</Text>
+          <Button accessibilityLabel="Agregar una medicina" icon="add" onPress={() => setView(NEW)} size="lg" title="Agregar una medicina" />
+        </Surface>
+      ) : null}
     </Screen>
   );
 }
 
 const useStyles = makeStyles((theme) => ({
-  loadingRow: { alignItems: "center", flexDirection: "row", gap: theme.spacing.sm },
-  list: { gap: 0, paddingVertical: theme.spacing.xs },
-  row: { gap: theme.spacing.smd, paddingVertical: theme.spacing.md },
+  loading: { alignItems: "center", flexDirection: "row", gap: theme.spacing.sm },
+  list: { boxShadow: theme.shadows.card, gap: 0, paddingVertical: theme.spacing.xs },
+  row: { alignItems: "center", flexDirection: "row", gap: theme.spacing.smd, paddingVertical: theme.spacing.md },
   rowSeparator: { borderTopColor: theme.colors.separator, borderTopWidth: theme.isHighContrast ? 2 : 1 },
-  rowHeader: { alignItems: "center", flexDirection: "row", gap: theme.spacing.smd },
+  pill: { alignItems: "center", backgroundColor: theme.colors.brandSoft, borderCurve: "continuous", borderRadius: theme.radius.sm, height: 64, justifyContent: "center", width: 64 },
   rowText: { flex: 1, gap: 2 },
   name: theme.type.headline,
   details: theme.type.subhead,
-  schedule: { ...theme.type.subhead, color: theme.colors.teal },
-  formHeading: { ...theme.type.headline, marginTop: theme.spacing.sm },
-  initial: { alignItems: "center", backgroundColor: theme.colors.tealSoft, borderRadius: theme.radius.full, height: 48, justifyContent: "center", width: 48 },
-  initialLow: { backgroundColor: theme.colors.coralSoft },
-  initialText: { color: theme.colors.teal, fontFamily: theme.fonts.display, fontSize: 22 },
-  initialTextLow: { color: theme.colors.coral },
-  badges: { flexDirection: "row", flexWrap: "wrap", gap: theme.spacing.sm },
-  // Los botones se reparten el ancho y bajan de línea cuando el texto es grande o la pantalla angosta.
-  actions: { flexDirection: "row", flexWrap: "wrap", gap: theme.spacing.sm },
-  action: { flexBasis: 120, flexGrow: 1 },
-  form: { gap: theme.spacing.md, padding: theme.spacing.mdl },
-  quantities: { flexDirection: "row", flexWrap: "wrap", gap: theme.spacing.smd },
-  quantity: { flexBasis: 132, flexGrow: 1 }
+  low: { color: theme.colors.alert, fontFamily: theme.fonts.bold },
+  chips: { flexDirection: "row", flexWrap: "wrap", gap: 6, paddingVertical: theme.spacing.xs },
+  chip: { alignItems: "center", backgroundColor: theme.colors.surfaceMuted, borderRadius: theme.radius.full, flexDirection: "row", gap: theme.spacing.xs, paddingHorizontal: 10, paddingVertical: 4 },
+  chipText: { ...theme.type.caption, color: theme.colors.ink },
+  empty: { gap: theme.spacing.md, padding: theme.spacing.mdl },
+  emptyText: theme.type.body
 }));

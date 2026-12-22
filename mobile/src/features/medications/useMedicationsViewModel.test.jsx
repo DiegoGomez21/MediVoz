@@ -2,7 +2,8 @@ import React from "react";
 import { act, create } from "react-test-renderer";
 
 import { createMedication, deleteMedication, getMedications, updateMedication } from "./medicationsService";
-import { useMedicationsViewModel } from "./useMedicationsViewModel";
+import { getReminders, updateReminder } from "../reminders/remindersService";
+import { timesOf, useMedicationsViewModel } from "./useMedicationsViewModel";
 
 jest.mock("./medicationsService", () => ({
   createMedication: jest.fn(),
@@ -10,6 +11,8 @@ jest.mock("./medicationsService", () => ({
   getMedications: jest.fn(),
   updateMedication: jest.fn()
 }));
+
+jest.mock("../reminders/remindersService", () => ({ getReminders: jest.fn(), updateReminder: jest.fn() }));
 
 function ViewModelHarness({ onChange }) {
   onChange(useMedicationsViewModel());
@@ -21,6 +24,7 @@ describe("useMedicationsViewModel", () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    getReminders.mockResolvedValue([]);
   });
 
   it("loads medications when the screen is opened", async () => {
@@ -46,6 +50,8 @@ describe("useMedicationsViewModel", () => {
     });
 
     await act(async () => {
+      // La medicina quedó guardada aunque la lectura siguiente falle.
+      getMedications.mockRejectedValue(new Error("sin conexión"));
       await viewModel.saveMedication({ name: "Losartan", dose_label: "50 mg" });
     });
 
@@ -63,6 +69,7 @@ describe("useMedicationsViewModel", () => {
     await act(async () => {
       create(<ViewModelHarness onChange={(nextViewModel) => { viewModel = nextViewModel; }} />);
     });
+    getMedications.mockResolvedValue([updatedMedication]);
     await act(async () => {
       await viewModel.updateMedication(2, { name: "Losartan", dose_label: "100 mg" });
     });
@@ -77,10 +84,29 @@ describe("useMedicationsViewModel", () => {
     await act(async () => {
       create(<ViewModelHarness onChange={(nextViewModel) => { viewModel = nextViewModel; }} />);
     });
+    getMedications.mockResolvedValue([]);
     await act(async () => {
       await viewModel.removeMedication(2);
     });
 
     expect(viewModel.medications).toEqual([]);
+  });
+
+  it("pauses every hour of a medicine without touching the ones already removed", async () => {
+    const medication = { id: 2, name: "Losartan", schedule: { times: ["08:00", "20:00"] } };
+    const hour = (id, time_of_day, is_active) => ({ id, medication_id: 2, time_of_day, is_active });
+    const reminders = [hour(6, "20:00", true), hour(5, "08:00", true), hour(4, "13:00", false), { ...hour(9, "08:00", true), medication_id: 3 }];
+    getMedications.mockResolvedValue([medication]);
+    getReminders.mockResolvedValue(reminders);
+    await act(async () => {
+      create(<ViewModelHarness onChange={(nextViewModel) => { viewModel = nextViewModel; }} />);
+    });
+
+    expect(timesOf(medication, reminders).map((reminder) => reminder.id)).toEqual([5, 6]);
+    await act(async () => {
+      await viewModel.setPaused(medication, true);
+    });
+
+    expect(updateReminder.mock.calls).toEqual([[5, { is_active: false }], [6, { is_active: false }]]);
   });
 });

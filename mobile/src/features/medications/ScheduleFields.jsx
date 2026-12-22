@@ -4,9 +4,10 @@ import { Button } from "../../components/Button";
 import { SegmentedControl, Stepper, SwitchRow } from "../../components/Controls";
 import { PressableScale } from "../../components/PressableScale";
 import { TextField } from "../../components/TextField";
+import { TimeField } from "../../components/TimeField";
 import { tapLight } from "../../feedback/haptics";
 import { makeStyles } from "../../theme";
-import { completeTime, formatTimeInput, formatUnits, isValidTime, WEEK_DAYS } from "../../utils/format";
+import { formatTime, formatUnits, WEEK_DAYS } from "../../utils/format";
 import { EVERY_HOURS_OPTIONS, FREQUENCY_TYPES, MAX_TIMES_PER_DAY, spreadEveryHours, suggestedTimes } from "./schedule";
 
 const INSTRUCTION_PRESETS = ["Con comida", "En ayunas", "Antes de dormir"];
@@ -22,30 +23,19 @@ const DURATION_OPTIONS = [
 ];
 const HOURS_OPTIONS = EVERY_HOURS_OPTIONS.map((hours) => ({ value: hours, label: `${hours} h`, accessibilityLabel: `Cada ${hours} horas` }));
 
-function TimeField({ label, value, onChange }) {
-  return (
-    <TextField
-      accessibilityLabel={label}
-      autoCapitalize="none"
-      keyboardType="number-pad"
-      label={label}
-      maxLength={5}
-      onBlur={() => value && onChange(completeTime(value))}
-      onChangeText={(text) => onChange(formatTimeInput(text))}
-      placeholder="08:00"
-      value={value}
-    />
-  );
+// Una hora nueva cuatro horas después de la última, para no repetir ninguna.
+function nextTime(times) {
+  const hour = (Number(times[times.length - 1]?.slice(0, 2) ?? 4) + 4) % 24;
+  return `${String(hour).padStart(2, "0")}:00`;
 }
 
-// Sección "¿Cómo lo tomas?": frecuencia, horas, cantidad, inicio, duración e indicaciones.
-export function ScheduleFields({ value, onChange }) {
+// Sección "¿Cuándo la tomas?": frecuencia, horas, cantidad, inicio, duración e indicaciones.
+export function ScheduleFields({ value, onChange, unit, hideSwitch }) {
   const styles = useStyles();
   const update = (patch) => onChange({ ...value, ...patch });
   const setTime = (index, time) => update({ times: value.times.map((current, position) => position === index ? time : current) });
   const usesTimeList = ["times_per_day", "weekdays", "every_days"].includes(value.type);
   const canAddTime = value.type !== "times_per_day" && value.times.length < MAX_TIMES_PER_DAY;
-  const firstTime = completeTime(value.firstTime);
 
   const toggleDay = (day) => {
     tapLight();
@@ -54,16 +44,13 @@ export function ScheduleFields({ value, onChange }) {
 
   return (
     <View style={styles.section}>
-      <SwitchRow
-        description="MediVoz creará los recordatorios de cada toma."
-        label="Programar las tomas"
-        onValueChange={(enabled) => update({ enabled })}
-        value={value.enabled}
-      />
+      {hideSwitch ? null : (
+        <SwitchRow description="MediVoz te avisa a la hora de cada toma." label="Avisarme cada toma" onValueChange={(enabled) => update({ enabled })} value={value.enabled} />
+      )}
       {value.enabled ? (
         <>
-          <View accessibilityLabel="¿Cada cuánto lo tomas?" accessibilityRole="radiogroup" style={styles.group}>
-            <Text style={styles.label}>¿Cada cuánto lo tomas?</Text>
+          <View accessibilityLabel="¿Cada cuánto la tomas?" accessibilityRole="radiogroup" style={styles.group}>
+            <Text style={styles.label}>¿Cada cuánto la tomas?</Text>
             {FREQUENCY_TYPES.map((option) => {
               const isSelected = option.value === value.type;
               return (
@@ -90,7 +77,7 @@ export function ScheduleFields({ value, onChange }) {
               <Text style={styles.label}>Cada cuántas horas</Text>
               <SegmentedControl accessibilityLabel="Cada cuántas horas" onChange={(everyHours) => update({ everyHours })} options={HOURS_OPTIONS} value={value.everyHours} />
               <TimeField label="Primera toma" onChange={(firstTime) => update({ firstTime })} value={value.firstTime} />
-              {isValidTime(firstTime) ? <Text style={styles.helper}>{`Tomas: ${spreadEveryHours(firstTime, value.everyHours).join(", ")}`}</Text> : null}
+              <Text style={styles.helper}>{`Tomas: ${spreadEveryHours(value.firstTime, value.everyHours).map(formatTime).join(", ")}`}</Text>
             </View>
           ) : null}
 
@@ -125,19 +112,17 @@ export function ScheduleFields({ value, onChange }) {
             <View style={styles.group}>
               {value.times.map((time, index) => (
                 <View key={index} style={styles.timeRow}>
-                  <View style={styles.timeField}>
-                    <TimeField label={value.times.length === 1 ? "Hora de la toma" : `Toma ${index + 1}`} onChange={(text) => setTime(index, text)} value={time} />
-                  </View>
+                  <TimeField label={value.times.length === 1 ? "Hora de la toma" : `Toma ${index + 1}`} onChange={(next) => setTime(index, next)} value={time} />
                   {value.type !== "times_per_day" && value.times.length > 1 ? (
                     <Button accessibilityLabel={`Quitar la toma ${index + 1}`} icon="close" onPress={() => update({ times: value.times.filter((_, position) => position !== index) })} title="Quitar" variant="secondary" />
                   ) : null}
                 </View>
               ))}
-              {canAddTime ? <Button accessibilityLabel="Agregar otra hora" icon="add" onPress={() => update({ times: [...value.times, ""] })} title="Agregar otra hora" variant="secondary" /> : null}
+              {canAddTime ? <Button accessibilityLabel="Agregar otra hora" icon="add" onPress={() => update({ times: [...value.times, nextTime(value.times)] })} title="Agregar otra hora" variant="secondary" /> : null}
             </View>
           ) : null}
 
-          <Stepper formatValue={formatUnits} label="Cantidad por toma" max={20} min={0.5} onChange={(dose) => update({ dose })} step={0.5} value={value.dose} />
+          <Stepper formatValue={(dose) => formatUnits(dose, unit)} label="Cuánto en cada toma" max={20} min={0.5} onChange={(dose) => update({ dose })} step={0.5} value={value.dose} />
 
           <View style={styles.group}>
             <Text style={styles.label}>Inicio</Text>
@@ -197,13 +182,12 @@ const useStyles = makeStyles((theme) => {
     label: theme.type.label,
     helper: theme.type.subhead,
     wrap: { flexDirection: "row", flexWrap: "wrap", gap: theme.spacing.sm },
-    option: { ...option, borderRadius: theme.radius.sm, justifyContent: "center", minHeight: 46, paddingHorizontal: theme.spacing.md, paddingVertical: theme.spacing.smd },
+    option: { ...option, borderRadius: theme.radius.sm, justifyContent: "center", minHeight: 52, paddingHorizontal: theme.spacing.md, paddingVertical: theme.spacing.smd },
     optionText: theme.type.label,
     chip: { ...option, borderRadius: theme.radius.full, justifyContent: "center", minHeight: 48, paddingHorizontal: theme.spacing.md },
     day: { ...option, alignItems: "center", borderRadius: theme.radius.full, height: 48, justifyContent: "center", width: 48 },
-    timeRow: { alignItems: "flex-end", flexDirection: "row", flexWrap: "wrap", gap: theme.spacing.sm },
-    timeField: { flexBasis: 140, flexGrow: 1 },
-    selected: { backgroundColor: theme.colors.ink, borderColor: theme.colors.ink },
+    timeRow: { gap: theme.spacing.sm },
+    selected: { backgroundColor: theme.colors.brand, borderColor: theme.colors.brand },
     selectedText: { color: theme.colors.onInk }
   };
 });
