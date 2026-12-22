@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioRecorder, useAudioRecorderState } from "expo-audio";
+import { RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioRecorder } from "expo-audio";
+import { useSharedValue } from "react-native-reanimated";
 
 import { ApiError } from "../../api/client";
 import { getSettings, updateSetting, useSettings } from "../../settings/settingsStore";
 import { snoozeAlarm } from "../notifications/doseNotifications";
 import { createSpeechDetector, NO_SPEECH_MS } from "./speechDetector";
-import { playAlarm, runVoiceChat, runVoiceCommand, speak, stopSpeaking, transcribeRecording } from "./voiceService";
+import { discardRecording, playAlarm, runVoiceChat, runVoiceCommand, speak, stopSpeaking, transcribeRecording } from "./voiceService";
 
 export const SUGGESTED_COMMANDS = [
   "¿Qué me toca ahora?",
@@ -18,7 +19,7 @@ export const SUGGESTED_COMMANDS = [
 // El nivel del micrófono (metering) mueve el icono que muestra que MediVoz te escucha.
 export const SPEECH_RECORDING = { ...RecordingPresets.HIGH_QUALITY, sampleRate: 16000, numberOfChannels: 1, bitRate: 32000, isMeteringEnabled: true };
 
-const LEVEL_POLL_MS = 120;
+export const LEVEL_POLL_MS = 120;
 // El micrófono reporta decibeles de -160 (silencio) a 0; la voz cercana ronda -30 a -10.
 const QUIET_DB = -50;
 // El servidor acepta hasta 12 mensajes de 500 caracteres por turno.
@@ -63,7 +64,8 @@ function canRepeat(error) {
 
 export function useVoiceAssistantViewModel() {
   const recorder = useAudioRecorder(SPEECH_RECORDING);
-  const recorderState = useAudioRecorderState(recorder, LEVEL_POLL_MS);
+  // El volumen cambia 8 veces por segundo: va directo a las barras, sin volver a dibujar la pantalla.
+  const audioLevel = useSharedValue(0);
   const [isListening, setIsListening] = useState(false);
   const [isTranscribing, setIsTranscribing] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
@@ -93,8 +95,6 @@ export function useVoiceAssistantViewModel() {
   const hasSpoken = useRef(false);
   const wasNudged = useRef(false);
   const repeats = useRef(0);
-  const recorderStateRef = useRef(recorderState);
-  recorderStateRef.current = recorderState;
 
   const changeMessages = useCallback((change) => {
     messagesRef.current = change(messagesRef.current);
@@ -136,9 +136,11 @@ export function useVoiceAssistantViewModel() {
     setIsSpeaking(false);
     setIsListening(false);
     if (wasListening) {
-      finishRecording().catch((error) => console.warn("MediVoz: could not stop recording", error));
+      finishRecording()
+        .catch((error) => console.warn("MediVoz: could not stop recording", error))
+        .finally(() => discardRecording(recorder.uri));
     }
-  }, [finishRecording]);
+  }, [finishRecording, recorder]);
 
   // Termina la llamada por un problema y lo dice en voz alta: quien no mira la pantalla también se entera.
   const failCall = useCallback((message) => {
@@ -172,6 +174,7 @@ export function useVoiceAssistantViewModel() {
     }
     if (id !== callId.current) {
       await recorder.stop();
+      discardRecording(recorder.uri);
       return;
     }
     detector.current = createSpeechDetector({ noSpeechMs: noSpeechMs.current });
@@ -355,6 +358,7 @@ export function useVoiceAssistantViewModel() {
     wasNudged.current = true;
     listeningRef.current = false;
     await finishRecording();
+    discardRecording(recorder.uri);
     const alarm = hasSpoken.current ? null : alarmRef.current;
     if (alarm?.text && id === callId.current) {
       setIsSpeaking(true);
@@ -363,7 +367,7 @@ export function useVoiceAssistantViewModel() {
     if (id === callId.current) {
       continueCall(alarm?.text ?? (hasSpoken.current ? `Sigo aquí. ${question}` : FIRST_NUDGE_TEXT), false, id);
     }
-  }, [addMessage, continueCall, endConversation, finishRecording]);
+  }, [addMessage, continueCall, endConversation, finishRecording, recorder]);
 
   // Cada ~120 ms el detector mira el nivel del micrófono y decide si la persona ya terminó.
   useEffect(() => {
@@ -371,7 +375,9 @@ export function useVoiceAssistantViewModel() {
       return undefined;
     }
     const timer = globalThis.setInterval(() => {
-      const state = detector.current.update(recorderStateRef.current?.metering, Date.now() - startedAt.current);
+      const { metering } = recorder.getStatus();
+      audioLevel.value = audioLevelOf(metering);
+      const state = detector.current.update(metering, Date.now() - startedAt.current);
       if (state === "ended" || state === "max_reached") {
         stopListening();
       } else if (state === "no_speech") {
@@ -379,7 +385,7 @@ export function useVoiceAssistantViewModel() {
       }
     }, LEVEL_POLL_MS);
     return () => globalThis.clearInterval(timer);
-  }, [handleSilence, isListening, stopListening]);
+  }, [audioLevel, handleSilence, isListening, recorder, stopListening]);
 
   const cancelPending = useCallback(() => {
     stopSpeaking();
@@ -413,8 +419,7 @@ export function useVoiceAssistantViewModel() {
     isProcessing,
     isListening,
     isTranscribing,
-    audioLevel: isListening ? audioLevelOf(recorderState?.metering) : 0,
-    listeningSeconds: isListening ? Math.floor((recorderState?.durationMillis ?? 0) / 1000) : 0,
+    audioLevel,
     inCall,
     callState,
     startConversation,

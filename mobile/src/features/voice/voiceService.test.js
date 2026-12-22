@@ -1,8 +1,9 @@
 /* eslint-env node */
 import * as Speech from "expo-speech";
 
+import { onDataChanged } from "../../api/client";
 import { updateSetting } from "../../settings/settingsStore";
-import { ALARM_MS, ALARM_PAUSE_MS, encodeWav, playAlarm, runVoiceChat, runVoiceCommand, speak, stopSpeaking, transcribeRecording } from "./voiceService";
+import { ALARM_MS, ALARM_PAUSE_MS, discardOldRecordings, encodeWav, playAlarm, runVoiceChat, runVoiceCommand, speak, stopSpeaking, transcribeRecording } from "./voiceService";
 
 jest.mock("expo-audio", () => {
   const player = { play: jest.fn(), remove: jest.fn() };
@@ -13,9 +14,22 @@ jest.mock("expo-speech", () => ({ speak: jest.fn(), stop: jest.fn(), getAvailabl
 
 const mockFiles = {};
 jest.mock("expo-file-system", () => ({
+  Paths: { cache: "file:///cache" },
   File: class {
     constructor(uri) {
       Object.assign(this, { uri, exists: false, size: 0, extension: "" }, mockFiles[uri]);
+    }
+    delete() {
+      delete mockFiles[this.uri];
+    }
+  },
+  Directory: class {
+    constructor(...parts) {
+      this.uri = parts.join("/");
+      this.exists = this.list().length > 0;
+    }
+    list() {
+      return Object.keys(mockFiles).filter((uri) => uri.startsWith(`${this.uri}/`)).map((uri) => ({ delete: () => delete mockFiles[uri] }));
     }
   }
 }));
@@ -47,11 +61,11 @@ describe("voiceService", () => {
     global.fetch.mockResolvedValue({ ok: true, json: async () => result });
 
     await expect(runVoiceCommand("¿Qué medicamento sigue?")).resolves.toEqual(result);
-    expect(global.fetch).toHaveBeenCalledWith("http://10.0.2.2:8000/voice/command", {
+    expect(global.fetch).toHaveBeenCalledWith("http://10.0.2.2:8000/voice/command", expect.objectContaining({
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ text: "¿Qué medicamento sigue?" })
-    });
+    }));
   });
 
   it("sends back the pending question with the next answer", async () => {
@@ -180,6 +194,41 @@ describe("voiceService", () => {
     const [url, options] = global.fetch.mock.calls[0];
     expect(url).toMatch(/\/voice\/transcribe$/);
     expect(JSON.parse(options.body)).toEqual({ audio_base64: "QUJD", format: "m4a" });
+  });
+
+  it("deletes each recording after sending it, also when the server fails", async () => {
+    const recording = { exists: true, size: 24000, extension: ".m4a", base64: async () => "QUJD" };
+    mockFiles["file:///cache/Audio/a.m4a"] = recording;
+    mockFiles["file:///cache/Audio/b.m4a"] = recording;
+    global.fetch.mockResolvedValueOnce({ ok: true, json: async () => ({ text: "hola" }) }).mockRejectedValueOnce(new TypeError("offline"));
+
+    await transcribeRecording("file:///cache/Audio/a.m4a");
+    await expect(transcribeRecording("file:///cache/Audio/b.m4a")).rejects.toThrow("no tiene conexión");
+
+    expect(Object.keys(mockFiles).filter((uri) => /\/[ab]\.m4a$/.test(uri))).toEqual([]);
+  });
+
+  it("clears the recordings left behind on Android and iPhone, and nothing else", () => {
+    mockFiles["file:///cache/Audio/old.m4a"] = {};
+    mockFiles["file:///cache/ExpoAudio/old.m4a"] = {};
+    mockFiles["file:///cache/other/photo.png"] = {};
+
+    discardOldRecordings();
+
+    expect(Object.keys(mockFiles)).toEqual(["file:///cache/other/photo.png"]);
+    delete mockFiles["file:///cache/other/photo.png"];
+  });
+
+  it("refreshes the other screens only when the conversation changed something", async () => {
+    const listener = jest.fn();
+    const stop = onDataChanged(listener);
+    global.fetch.mockResolvedValueOnce({ ok: true, json: async () => ({ actions: [] }) }).mockResolvedValueOnce({ ok: true, json: async () => ({ actions: ["registrar_toma"] }) });
+
+    await runVoiceChat([{ role: "user", text: "hola" }]);
+    expect(listener).not.toHaveBeenCalled();
+    await runVoiceChat([{ role: "user", text: "ya me la tomé" }]);
+    expect(listener).toHaveBeenCalledTimes(1);
+    stop();
   });
 
   it("says it heard nothing when the recording is empty, without calling the server", async () => {

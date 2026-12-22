@@ -1,5 +1,5 @@
 import { forgetProfile, getProfile, setProfile } from "../profile/profileStore";
-import { ApiError, deleteRequest, getJson, onDataChanged, postJson } from "./client";
+import { ApiError, askJson, deleteRequest, getJson, onDataChanged, postJson } from "./client";
 
 describe("API client", () => {
   beforeEach(() => {
@@ -38,6 +38,30 @@ describe("API client", () => {
 
     await expect(request).rejects.toBeInstanceOf(ApiError);
     await expect(request).rejects.toThrow("MediVoz no tiene conexión. Revisa el Wi-Fi o los datos del celular e inténtalo de nuevo.");
+  });
+
+  it("stops waiting for a server that never answers", async () => {
+    jest.useFakeTimers();
+    global.fetch.mockImplementation((_url, { signal }) => new Promise((_resolve, reject) => {
+      signal.addEventListener("abort", () => reject(new Error("Aborted")));
+    }));
+
+    const request = expect(getJson("/medications")).rejects.toThrow("La conexión está muy lenta. Inténtalo de nuevo en un momento.");
+    await jest.advanceTimersByTimeAsync(20000);
+
+    await request;
+    jest.useRealTimers();
+  });
+
+  it("does not make the screens load again after a question that changes nothing", async () => {
+    const listener = jest.fn();
+    const stop = onDataChanged(listener);
+    global.fetch.mockResolvedValue({ ok: true, json: async () => ({ text: "hola" }) });
+
+    await expect(askJson("/voice/transcribe", {}, 1000)).resolves.toEqual({ text: "hola" });
+
+    expect(listener).not.toHaveBeenCalled();
+    stop();
   });
 
   it("shows the explanation the API gives when an external service fails", async () => {
@@ -80,7 +104,7 @@ describe("API client", () => {
     await getJson("/medications");
     await postJson("/reminders/1/taken", { note: "x" });
 
-    expect(global.fetch.mock.calls[0][1]).toEqual({ headers: { Authorization: "Bearer s3creto" } });
+    expect(global.fetch.mock.calls[0][1].headers).toEqual({ Authorization: "Bearer s3creto" });
     expect(global.fetch.mock.calls[1][1].headers).toMatchObject({ Authorization: "Bearer s3creto", "Content-Type": "application/json" });
     delete process.env.EXPO_PUBLIC_API_TOKEN;
   });

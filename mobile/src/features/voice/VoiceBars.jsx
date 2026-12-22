@@ -1,5 +1,5 @@
 import { View } from "react-native";
-import Animated from "react-native-reanimated";
+import Animated, { useAnimatedStyle, withTiming } from "react-native-reanimated";
 
 import { useTheme } from "../../theme";
 
@@ -22,15 +22,23 @@ export function Pulse({ children, style }) {
   return <Animated.View style={[style, theme.motionLevel === "full" ? PULSE_STYLE : null]}>{children}</Animated.View>;
 }
 
-/** Barras que suben con la voz; mientras MediVoz piensa o habla, laten. */
+// Cada barra crece con `scaleY`, que no obliga a recalcular el diseño, y sigue al micrófono sin pasar por React.
+function LevelBar({ color, level, shape }) {
+  const style = useAnimatedStyle(() => ({ transform: [{ scaleY: withTiming((12 + level.value * 40 * shape) / 52, { duration: 120 }) }] }));
+  return <Animated.View style={[{ backgroundColor: color, borderRadius: 9999, height: 52, width: 8 }, style]} />;
+}
+
+/** Barras que suben con la voz (`level` es un valor compartido de 0 a 1); mientras MediVoz piensa o habla, laten. */
 export function VoiceBars({ level, color, isListening }) {
   const theme = useTheme();
   const isAnimated = theme.motionLevel !== "none";
   const bars = (
     <View style={{ alignItems: "center", alignSelf: "center", flexDirection: "row", gap: 8, height: 56 }}>
-      {BAR_SHAPE.map((shape, index) => (
-        <View key={index} style={{ backgroundColor: color, borderRadius: 9999, height: 12 + Math.round((isListening && isAnimated ? level * 40 : 14) * shape), width: 8 }} />
-      ))}
+      {BAR_SHAPE.map((shape, index) => (isListening && isAnimated ? (
+        <LevelBar color={color} key={index} level={level} shape={shape} />
+      ) : (
+        <View key={index} style={{ backgroundColor: color, borderRadius: 9999, height: 12 + Math.round(14 * shape), width: 8 }} />
+      )))}
     </View>
   );
   return isListening ? bars : <Pulse>{bars}</Pulse>;

@@ -14,7 +14,7 @@ describe("remindersService: doses and adherence", () => {
     global.fetch.mockResolvedValue({ ok: true, json: async () => reminders });
 
     await expect(getReminders()).resolves.toEqual(reminders);
-    expect(global.fetch).toHaveBeenCalledWith("http://10.0.2.2:8000/reminders");
+    expect(global.fetch).toHaveBeenCalledWith("http://10.0.2.2:8000/reminders", expect.anything());
   });
 
   it("records a skipped dose", async () => {
@@ -31,7 +31,7 @@ describe("remindersService: doses and adherence", () => {
 
     await undoReminderDose(2);
 
-    expect(global.fetch).toHaveBeenCalledWith("http://10.0.2.2:8000/reminders/2/today", { method: "DELETE" });
+    expect(global.fetch).toHaveBeenCalledWith("http://10.0.2.2:8000/reminders/2/today", expect.objectContaining({ method: "DELETE" }));
   });
 
   it("asks for the adherence of the last days", async () => {
@@ -39,6 +39,6 @@ describe("remindersService: doses and adherence", () => {
     global.fetch.mockResolvedValue({ ok: true, json: async () => report });
 
     await expect(getAdherence(7)).resolves.toEqual(report);
-    expect(global.fetch).toHaveBeenCalledWith("http://10.0.2.2:8000/reminders/adherence?days=7");
+    expect(global.fetch).toHaveBeenCalledWith("http://10.0.2.2:8000/reminders/adherence?days=7", expect.anything());
   });
 });

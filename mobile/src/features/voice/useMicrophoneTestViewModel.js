@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { requestRecordingPermissionsAsync, setAudioModeAsync, useAudioRecorder, useAudioRecorderState } from "expo-audio";
+import { requestRecordingPermissionsAsync, setAudioModeAsync, useAudioRecorder } from "expo-audio";
 
-import { audioLevelOf, SPEECH_RECORDING } from "./useVoiceAssistantViewModel";
-import { stopSpeaking, transcribeRecording } from "./voiceService";
+import { audioLevelOf, LEVEL_POLL_MS, SPEECH_RECORDING } from "./useVoiceAssistantViewModel";
+import { discardRecording, stopSpeaking, transcribeRecording } from "./voiceService";
 
 // Prueba de punta a punta: permiso, grabación, volumen y transcripción en el servidor, igual que la llamada.
 export const MIC_TEST_MS = 6000;
@@ -24,7 +24,7 @@ function levelOf(peak) {
 
 export function useMicrophoneTestViewModel() {
   const recorder = useAudioRecorder(SPEECH_RECORDING);
-  const recorderState = useAudioRecorderState(recorder, 120);
+  const [audioLevel, setAudioLevel] = useState(0);
   // idle → listening → transcribing → done
   const [phase, setPhase] = useState("idle");
   const [result, setResult] = useState(null);
@@ -33,10 +33,18 @@ export function useMicrophoneTestViewModel() {
   const listening = useRef(false);
 
   useEffect(() => {
-    if (phase === "listening" && typeof recorderState.metering === "number") {
-      peak.current = Math.max(peak.current, recorderState.metering);
+    if (phase !== "listening") {
+      return undefined;
     }
-  }, [phase, recorderState.metering]);
+    const poll = globalThis.setInterval(() => {
+      const { metering } = recorder.getStatus();
+      setAudioLevel(audioLevelOf(metering));
+      if (typeof metering === "number") {
+        peak.current = Math.max(peak.current, metering);
+      }
+    }, LEVEL_POLL_MS);
+    return () => globalThis.clearInterval(poll);
+  }, [phase, recorder]);
 
   const finish = useCallback(async () => {
     if (!listening.current) {
@@ -87,10 +95,10 @@ export function useMicrophoneTestViewModel() {
     clearTimeout(timer.current);
     if (listening.current) {
       listening.current = false;
-      recorder.stop().catch(() => {});
+      recorder.stop().catch(() => {}).finally(() => discardRecording(recorder.uri));
     }
   }, [recorder]);
 
   const ok = Boolean(result && result.permission && result.text && result.level !== "low" && result.level !== "silent");
-  return { phase, result, ok, audioLevel: phase === "listening" ? audioLevelOf(recorderState.metering) : 0, start, finish };
+  return { phase, result, ok, audioLevel, start, finish };
 }

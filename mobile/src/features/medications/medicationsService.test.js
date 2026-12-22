@@ -14,7 +14,7 @@ describe("medicationsService", () => {
     global.fetch.mockResolvedValue({ ok: true, json: async () => medications });
 
     await expect(getMedications()).resolves.toEqual(medications);
-    expect(global.fetch).toHaveBeenCalledWith("http://10.0.2.2:8000/medications");
+    expect(global.fetch).toHaveBeenCalledWith("http://10.0.2.2:8000/medications", expect.anything());
   });
 
   it("sends a new medication as JSON", async () => {
@@ -22,11 +22,11 @@ describe("medicationsService", () => {
     global.fetch.mockResolvedValue({ ok: true, json: async () => medication });
 
     await expect(createMedication({ name: "Losartan", dose_label: "50 mg" })).resolves.toEqual(medication);
-    expect(global.fetch).toHaveBeenCalledWith("http://10.0.2.2:8000/medications", {
+    expect(global.fetch).toHaveBeenCalledWith("http://10.0.2.2:8000/medications", expect.objectContaining({
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ name: "Losartan", dose_label: "50 mg" })
-    });
+    }));
   });
 
   it("updates a medication with JSON", async () => {
@@ -34,17 +34,17 @@ describe("medicationsService", () => {
 
     await updateMedication(4, { name: "Losartan", dose_label: "100 mg" });
 
-    expect(global.fetch).toHaveBeenCalledWith("http://10.0.2.2:8000/medications/4", {
+    expect(global.fetch).toHaveBeenCalledWith("http://10.0.2.2:8000/medications/4", expect.objectContaining({
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ name: "Losartan", dose_label: "100 mg" })
-    });
+    }));
   });
 
   it("deletes a medication", async () => {
     global.fetch.mockResolvedValue({ ok: true });
 
     await expect(deleteMedication(4)).resolves.toBeUndefined();
-    expect(global.fetch).toHaveBeenCalledWith("http://10.0.2.2:8000/medications/4", { method: "DELETE" });
+    expect(global.fetch).toHaveBeenCalledWith("http://10.0.2.2:8000/medications/4", expect.objectContaining({ method: "DELETE" }));
   });
 });

@@ -7,6 +7,7 @@ import { press } from "./src/testUtils";
 
 import App from "./App";
 
+jest.mock("./src/features/voice/voiceService", () => ({ discardOldRecordings: jest.fn(), prepareSound: jest.fn() }));
 jest.mock("./src/features/home/HomeScreen", () => ({
   HomeScreen: ({ onOpenMedication }) => {
     const { Pressable, Text: MockText } = require("react-native");

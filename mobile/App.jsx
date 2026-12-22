@@ -16,6 +16,7 @@ import { onAlarmCall } from "./src/features/notifications/alarmCall";
 import { startDoseNotifications } from "./src/features/notifications/doseNotifications";
 import { ProfileScreen } from "./src/features/profiles/ProfileScreen";
 import { SettingsScreen } from "./src/features/settings/SettingsScreen";
+import { discardOldRecordings, prepareSound } from "./src/features/voice/voiceService";
 import { VoiceAssistantScreen } from "./src/features/voice/VoiceAssistantScreen";
 import { ScreenActionsProvider } from "./src/navigation/ScreenActions";
 import { TabBar } from "./src/navigation/TabBar";
@@ -118,6 +119,10 @@ function AppContent() {
     return () => subscription.remove();
   }, []);
 
+  useEffect(() => {
+    prepareSound();
+    discardOldRecordings();
+  }, []);
   useEffect(() => startDoseNotifications(), []);
   // La alarma de una toma abre la pantalla de voz y arranca la llamada con el anuncio.
   useEffect(() => onAlarmCall((alarm) => {

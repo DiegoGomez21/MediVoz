@@ -4,7 +4,10 @@ const DEFAULT_API_URL = "http://10.0.2.2:8000";
 
 export const API_URL = process.env.EXPO_PUBLIC_API_URL ?? DEFAULT_API_URL;
 
+// Sin esto, con mala señal la pantalla se quedaría cargando sin fin.
+const TIMEOUT_MS = 20000;
 const OFFLINE_MESSAGE = "MediVoz no tiene conexión. Revisa el Wi-Fi o los datos del celular e inténtalo de nuevo.";
+const SLOW_MESSAGE = "La conexión está muy lenta. Inténtalo de nuevo en un momento.";
 
 export class ApiError extends Error {
   constructor(message, status) {
@@ -49,6 +52,10 @@ export function onDataChanged(listener) {
   return () => dataListeners.delete(listener);
 }
 
+export function notifyDataChanged() {
+  dataListeners.forEach((listener) => listener());
+}
+
 /**
  * A public server (MEDIVOZ_API_TOKEN) needs the token baked into the build as EXPO_PUBLIC_API_TOKEN.
  * X-Profile-Id names the person whose medication the request reads or changes: the one chosen
@@ -65,40 +72,48 @@ function withHeaders(options, profileId = getProfile().profileId) {
   return { ...options, headers };
 }
 
-async function request(path, plainOptions, profileId) {
-  const options = withHeaders(plainOptions, profileId);
+async function request(path, plainOptions, { profileId, timeoutMs = TIMEOUT_MS, changesData = Boolean(plainOptions?.method) } = {}) {
+  const abort = new globalThis.AbortController();
+  const timer = setTimeout(() => abort.abort(), timeoutMs);
   let response;
   try {
-    response = options ? await fetch(`${API_URL}${path}`, options) : await fetch(`${API_URL}${path}`);
+    response = await fetch(`${API_URL}${path}`, { ...withHeaders(plainOptions, profileId), signal: abort.signal });
   } catch {
-    throw new ApiError(OFFLINE_MESSAGE, 0);
+    throw new ApiError(abort.signal.aborted ? SLOW_MESSAGE : OFFLINE_MESSAGE, 0);
+  } finally {
+    clearTimeout(timer);
   }
 
   if (!response.ok) {
     throw await errorFromResponse(response);
   }
-  if (options?.method) {
-    dataListeners.forEach((listener) => listener());
+  if (changesData) {
+    notifyDataChanged();
   }
   return response;
 }
 
 export async function getJson(path, profileId) {
-  const response = await request(path, undefined, profileId);
+  const response = await request(path, undefined, { profileId });
   return response.json();
 }
 
-async function requestJson(path, method, body, profileId) {
+async function requestJson(path, method, body, settings) {
   const response = await request(path, {
     method,
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body)
-  }, profileId);
+  }, settings);
   return response.json();
 }
 
 export function postJson(path, body, profileId) {
-  return requestJson(path, "POST", body, profileId);
+  return requestJson(path, "POST", body, { profileId });
+}
+
+/** A POST that only asks (a conversation, a transcription): it must not make every screen load again. */
+export function askJson(path, body, timeoutMs) {
+  return requestJson(path, "POST", body, { timeoutMs, changesData: false });
 }
 
 export function patchJson(path, body) {
@@ -106,5 +121,5 @@ export function patchJson(path, body) {
 }
 
 export async function deleteRequest(path, profileId) {
-  await request(path, { method: "DELETE" }, profileId);
+  await request(path, { method: "DELETE" }, { profileId });
 }

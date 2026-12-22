@@ -14,11 +14,11 @@ describe("catalogService", () => {
     global.fetch.mockResolvedValue({ ok: true, json: async () => suggestions });
 
     await expect(searchCatalog("losar")).resolves.toEqual(suggestions);
-    expect(global.fetch).toHaveBeenCalledWith("http://10.0.2.2:8000/catalog/search", {
+    expect(global.fetch).toHaveBeenCalledWith("http://10.0.2.2:8000/catalog/search", expect.objectContaining({
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ query: "losar", limit: 5 })
-    });
+    }));
   });
 
   it("reads the catalog status", async () => {
@@ -26,7 +26,7 @@ describe("catalogService", () => {
     global.fetch.mockResolvedValue({ ok: true, json: async () => status });
 
     await expect(getCatalogStatus()).resolves.toEqual(status);
-    expect(global.fetch).toHaveBeenCalledWith("http://10.0.2.2:8000/catalog/status");
+    expect(global.fetch).toHaveBeenCalledWith("http://10.0.2.2:8000/catalog/status", expect.anything());
   });
 
   it("asks the API to update the catalog from the official source", async () => {

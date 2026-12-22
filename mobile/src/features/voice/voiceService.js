@@ -1,10 +1,14 @@
-import { createAudioPlayer } from "expo-audio";
-import { File } from "expo-file-system";
+import { Platform } from "react-native";
+import { createAudioPlayer, setAudioModeAsync } from "expo-audio";
+import { Directory, File, Paths } from "expo-file-system";
 import * as Speech from "expo-speech";
 
-import { postJson } from "../../api/client";
+import { askJson, notifyDataChanged, postJson } from "../../api/client";
 import { getSettings, speechRateOf } from "../../settings/settingsStore";
 
+// El servidor puede tardar varias rondas en contestar o en escuchar una grabación de un minuto.
+const CHAT_TIMEOUT_MS = 60000;
+const TRANSCRIBE_TIMEOUT_MS = 45000;
 const FALLBACK_LANGUAGE = "es-US";
 // Español latinoamericano, de más a menos cercano a Colombia.
 const LANGUAGE_ORDER = ["es-co", "es-419", "es-us", "es-mx"];
@@ -18,8 +22,13 @@ export function runVoiceCommand(text, pending) {
 
 // Conversación con el agente: el historial viaja en cada turno porque el servidor no lo guarda (RNF-02).
 // `alarmReminderId`: la toma cuya alarma se contesta, para que «ya me la tomé» no necesite el nombre.
-export function runVoiceChat(messages, alarmReminderId) {
-  return postJson("/voice/chat", { messages, allow_ai: true, ...(alarmReminderId ? { alarm_reminder_id: alarmReminderId } : {}) });
+export async function runVoiceChat(messages, alarmReminderId) {
+  const result = await askJson("/voice/chat", { messages, allow_ai: true, ...(alarmReminderId ? { alarm_reminder_id: alarmReminderId } : {}) }, CHAT_TIMEOUT_MS);
+  // Las demás pantallas y las alarmas solo se actualizan si la conversación cambió algo.
+  if (result.actions?.length) {
+    notifyDataChanged();
+  }
+  return result;
 }
 
 function chooseVoice(voices) {
@@ -71,6 +80,11 @@ export async function speak(text, { onDone, afterCurrent = false } = {}) {
 // Tres pares de pitidos (2,4 s) y un silencio antes de que MediVoz hable.
 export const ALARM_MS = 2400;
 export const ALARM_PAUSE_MS = 700;
+
+/** Al abrir la app: sin esto, un iPhone con el interruptor en silencio no deja oír la alarma ni la voz. */
+export function prepareSound() {
+  setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }).catch((error) => console.warn("MediVoz: could not set the audio mode", error));
+}
 
 /** Suena la alarma de una toma; termina después del silencio. Si el sonido falla, la llamada sigue. */
 export async function playAlarm() {
@@ -166,9 +180,52 @@ async function readWebRecording(uri) {
   return { audio_base64: await readAsBase64(blob), format };
 }
 
-// El teléfono graba y el servidor transcribe; la grabación no se guarda (RNF-02).
+// Borra una grabación. expo-audio deja un archivo por frase y no los borra nunca (RNF-02).
+export function discardRecording(uri) {
+  if (!uri) {
+    return;
+  }
+  try {
+    if (uri.startsWith("file:")) {
+      const file = new File(uri);
+      if (file.exists) {
+        file.delete();
+      }
+    } else {
+      globalThis.URL?.revokeObjectURL?.(uri);
+    }
+  } catch (error) {
+    console.warn("MediVoz: could not delete a recording", error);
+  }
+}
+
+// Carpetas donde expo-audio graba en Android y en iPhone.
+const RECORDING_FOLDERS = ["Audio", "ExpoAudio"];
+
+/** Al abrir la app: borra las grabaciones que quedaron si el teléfono la cerró a mitad de una frase. */
+export function discardOldRecordings() {
+  if (Platform.OS === "web") {
+    return;
+  }
+  RECORDING_FOLDERS.forEach((name) => {
+    try {
+      const folder = new Directory(Paths.cache, name);
+      if (folder.exists) {
+        folder.list().forEach((file) => file.delete());
+      }
+    } catch (error) {
+      console.warn("MediVoz: could not delete old recordings", error);
+    }
+  });
+}
+
+// El teléfono graba y el servidor transcribe; la grabación se borra aunque falle el envío (RNF-02).
 export async function transcribeRecording(uri) {
-  const audio = uri.startsWith("file:") ? await readPhoneRecording(uri) : await readWebRecording(uri);
-  const { text } = await postJson("/voice/transcribe", audio);
-  return text;
+  try {
+    const audio = uri.startsWith("file:") ? await readPhoneRecording(uri) : await readWebRecording(uri);
+    const { text } = await askJson("/voice/transcribe", audio, TRANSCRIBE_TIMEOUT_MS);
+    return text;
+  } finally {
+    discardRecording(uri);
+  }
 }

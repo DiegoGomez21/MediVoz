@@ -14,7 +14,7 @@ describe("remindersService", () => {
     global.fetch.mockResolvedValue({ ok: true, json: async () => reminders });
 
     await expect(getTodayReminders()).resolves.toEqual(reminders);
-    expect(global.fetch).toHaveBeenCalledWith("http://10.0.2.2:8000/reminders/today");
+    expect(global.fetch).toHaveBeenCalledWith("http://10.0.2.2:8000/reminders/today", expect.anything());
   });
 
   it("records a completed dose", async () => {
@@ -22,11 +22,11 @@ describe("remindersService", () => {
     global.fetch.mockResolvedValue({ ok: true, json: async () => doseLog });
 
     await expect(markReminderTaken(2)).resolves.toEqual(doseLog);
-    expect(global.fetch).toHaveBeenCalledWith("http://10.0.2.2:8000/reminders/2/taken", {
+    expect(global.fetch).toHaveBeenCalledWith("http://10.0.2.2:8000/reminders/2/taken", expect.objectContaining({
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: undefined
-    });
+    }));
   });
 
   it("updates or deactivates a reminder", async () => {
@@ -34,11 +34,11 @@ describe("remindersService", () => {
 
     await updateReminder(2, { is_active: false });
 
-    expect(global.fetch).toHaveBeenCalledWith("http://10.0.2.2:8000/reminders/2", {
+    expect(global.fetch).toHaveBeenCalledWith("http://10.0.2.2:8000/reminders/2", expect.objectContaining({
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ is_active: false })
-    });
+    }));
   });
 
   it("asks for the doses of another person in the care of the caregiver", async () => {

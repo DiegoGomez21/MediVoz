@@ -15,16 +15,15 @@ import { SettingsScreen } from "./SettingsScreen";
 
 jest.mock("../catalog/catalogService", () => ({ getCatalogStatus: jest.fn(), updateCatalog: jest.fn() }));
 jest.mock("../health/healthService", () => ({ getHealthStatus: jest.fn() }));
-jest.mock("../voice/voiceService", () => ({ speak: jest.fn(), stopSpeaking: jest.fn(), transcribeRecording: jest.fn() }));
+jest.mock("../voice/voiceService", () => ({ discardRecording: jest.fn(), speak: jest.fn(), stopSpeaking: jest.fn(), transcribeRecording: jest.fn() }));
 
-const mockRecorder = { prepareToRecordAsync: jest.fn(), record: jest.fn(), stop: jest.fn(), uri: "file:///cache/mic-test.m4a" };
+const mockRecorder = { prepareToRecordAsync: jest.fn(), record: jest.fn(), stop: jest.fn(), getStatus: () => mockRecorderState, uri: "file:///cache/mic-test.m4a" };
 const mockRecorderState = { metering: -20 };
 jest.mock("expo-audio", () => ({
   RecordingPresets: { HIGH_QUALITY: {} },
   requestRecordingPermissionsAsync: jest.fn(),
   setAudioModeAsync: jest.fn(),
-  useAudioRecorder: () => mockRecorder,
-  useAudioRecorderState: () => mockRecorderState
+  useAudioRecorder: () => mockRecorder
 }));
 
 let mounted = [];

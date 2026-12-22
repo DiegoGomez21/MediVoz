@@ -10,13 +10,14 @@ import { requestRecordingPermissionsAsync } from "expo-audio";
 
 import { snoozeAlarm } from "../notifications/doseNotifications";
 import { markReminderTaken } from "../reminders/remindersService";
-import { playAlarm, runVoiceChat, runVoiceCommand, speak, stopSpeaking, transcribeRecording } from "./voiceService";
+import { discardRecording, playAlarm, runVoiceChat, runVoiceCommand, speak, stopSpeaking, transcribeRecording } from "./voiceService";
 import { VoiceAssistantScreen } from "./VoiceAssistantScreen";
 import { audioLevelOf } from "./useVoiceAssistantViewModel";
 import { SILENCE_END_MS } from "./speechDetector";
 
 jest.mock("../reminders/remindersService", () => ({ markReminderTaken: jest.fn() }));
 jest.mock("./voiceService", () => ({
+  discardRecording: jest.fn(),
   playAlarm: jest.fn(() => Promise.resolve()),
   runVoiceChat: jest.fn(),
   runVoiceCommand: jest.fn(),
@@ -25,15 +26,14 @@ jest.mock("./voiceService", () => ({
   transcribeRecording: jest.fn()
 }));
 
-const mockRecorder = { prepareToRecordAsync: jest.fn(), record: jest.fn(), stop: jest.fn(), uri: "file:///cache/recording-1.m4a" };
-const mockRecorderState = { metering: -20, durationMillis: 4000 };
+const mockRecorder = { prepareToRecordAsync: jest.fn(), record: jest.fn(), stop: jest.fn(), getStatus: () => mockRecorderState, uri: "file:///cache/recording-1.m4a" };
+const mockRecorderState = { metering: -20 };
 const DEFAULT_METERING = -20;
 jest.mock("expo-audio", () => ({
   RecordingPresets: { HIGH_QUALITY: {} },
   requestRecordingPermissionsAsync: jest.fn(),
   setAudioModeAsync: jest.fn(),
-  useAudioRecorder: () => mockRecorder,
-  useAudioRecorderState: () => mockRecorderState
+  useAudioRecorder: () => mockRecorder
 }));
 
 // Every screen is unmounted after its test so a live call never leaks timers into the next one.
@@ -338,6 +338,16 @@ describe("VoiceAssistantScreen", () => {
       expect(findButton(screen, "Terminar la conversación")).toBeTruthy();
       expect(findButton(screen, "Ya terminé")).toBeTruthy();
       expect(screen.root.findAllByType(TextInput)).toHaveLength(0);
+    });
+
+    it("deletes the recording when nobody spoke or the call ends before sending it", async () => {
+      const screen = await openCall();
+      await act(async () => {
+        findButton(screen, "Terminar la conversación").props.onPress();
+      });
+
+      expect(transcribeRecording).not.toHaveBeenCalled();
+      expect(discardRecording).toHaveBeenCalledWith(mockRecorder.uri);
     });
 
     it("stops, transcribes and sends when the person falls silent, then speaks and listens again", async () => {
