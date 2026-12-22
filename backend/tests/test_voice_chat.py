@@ -523,6 +523,18 @@ def test_falls_back_to_rules_when_not_configured(client: TestClient, provider, m
     assert_answered_by_rules(chat(client, "¿qué medicamento sigue?"), requests)
 
 
+@pytest.mark.parametrize(("speech_url", "resolved_by"), [("https://agent.example/v1", "ai"), ("https://other.example/v1", "rules")])
+def test_uses_the_speech_key_only_with_the_same_provider(client: TestClient, provider, monkeypatch: pytest.MonkeyPatch, speech_url: str, resolved_by: str):
+    replies, requests = provider
+    replies += [say("Hola.")]
+    monkeypatch.delenv("MEDIVOZ_AGENT_API_KEY")
+    monkeypatch.setenv("MEDIVOZ_STT_BASE_URL", speech_url)
+    monkeypatch.setenv("MEDIVOZ_STT_API_KEY", "speech-key")
+
+    assert chat(client, "hola").json()["resolved_by"] == resolved_by
+    assert [request["headers"]["Authorization"] for request in requests] == (["Bearer speech-key"] if resolved_by == "ai" else [])
+
+
 @pytest.mark.parametrize(
     "failure",
     [

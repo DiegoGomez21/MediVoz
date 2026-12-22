@@ -131,7 +131,7 @@ Conversación con herramientas que usan los mismos servicios de la app (tomas, i
 | Variable | Significado |
 |---|---|
 | `MEDIVOZ_AGENT_PROVIDER` | `openai` (por defecto: OpenCode Go u otro servidor con formato OpenAI) o `anthropic` (usa `ANTHROPIC_API_KEY`) |
-| `MEDIVOZ_AGENT_API_KEY` | Clave de OpenCode Go; basta con ella para usar los valores por defecto |
+| `MEDIVOZ_AGENT_API_KEY` | Clave de OpenCode Go; basta con ella para usar los valores por defecto. Si falta, usa `MEDIVOZ_STT_API_KEY` cuando los dos van al mismo servidor |
 | `MEDIVOZ_AGENT_MODEL` | Por defecto `gpt-6-luna` en OpenCode Go (`claude-sonnet-5-5` con `anthropic`); obligatorio con otro `MEDIVOZ_AGENT_BASE_URL` |
 | `MEDIVOZ_AGENT_EFFORT` | Esfuerzo de razonamiento, `low` por defecto |
 | `MEDIVOZ_AGENT_THINKING` | `off` por defecto (responde antes en la llamada); `adaptive` deja pensar al modelo |

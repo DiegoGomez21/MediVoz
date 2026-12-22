@@ -2,8 +2,8 @@
 
 Configured only by environment variables (keys never reach the app):
 - MEDIVOZ_AGENT_PROVIDER=openai (default) | anthropic. openai talks to OpenCode Go (gpt-6-luna) with
-  MEDIVOZ_AGENT_API_KEY; MEDIVOZ_AGENT_BASE_URL and MEDIVOZ_AGENT_MODEL point it at any other OpenAI-compatible
-  server. anthropic needs ANTHROPIC_API_KEY (default model claude-sonnet-5-5).
+  MEDIVOZ_AGENT_API_KEY (or MEDIVOZ_STT_API_KEY when both use the same server); MEDIVOZ_AGENT_BASE_URL and
+  MEDIVOZ_AGENT_MODEL point it at any other OpenAI-compatible server. anthropic needs ANTHROPIC_API_KEY (default model claude-sonnet-5-5).
 - MEDIVOZ_AGENT_MODEL, MEDIVOZ_AGENT_EFFORT (default low), MEDIVOZ_AGENT_THINKING (default off), MEDIVOZ_AGENT_DAILY_LIMIT.
 The server is stateless (RNF-02): the app sends the whole conversation, nothing of it is stored or logged.
 Any failure (consent off, not configured, limit, timeout, provider error, refusal) hands the last phrase to the
@@ -104,12 +104,16 @@ class AgentConfig:
             # Another OpenAI-compatible server has no sensible default model; OpenCode Go does.
             default_model = None if base_url else DEFAULT_MODEL
             base_url = base_url or OPENCODE_GO_URL
+        key = os.getenv("MEDIVOZ_AGENT_API_KEY")
+        if not key and base_url and base_url.rstrip("/") == os.getenv("MEDIVOZ_STT_BASE_URL", "").rstrip("/"):
+            # Same provider, same subscription: production had only the speech key and always answered with the rules.
+            key = os.getenv("MEDIVOZ_STT_API_KEY")
         return cls(
             provider=provider,
             model=os.getenv("MEDIVOZ_AGENT_MODEL") or default_model,
             effort=os.getenv("MEDIVOZ_AGENT_EFFORT", "low"),
             base_url=base_url,
-            api_key=os.getenv("MEDIVOZ_AGENT_API_KEY"),
+            api_key=key,
             thinking=os.getenv("MEDIVOZ_AGENT_THINKING", "off"),
         )
 

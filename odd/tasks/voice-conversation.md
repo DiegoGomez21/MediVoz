@@ -139,3 +139,4 @@ User quotes are verbatim (Spanish). Everything else is the parent's design decis
   - Performance: the level no longer redraws the voice screen 8 times a second; asking something no longer reloads every screen nor reschedules the alarms; time limits on requests; screens show the last data at once; one icon font instead of 20; the server keeps its connection to the models open.
   - iPhone: identifier, Focus permission for dose alerts, sound with the silent switch on. `expo export -p ios` and `expo-doctor` 20/20 pass. Not compiled: it needs a Mac or EAS and an Apple Developer account.
   - Risk: item 3 (the agent now refuses `registrar_toma` without evidence in the phrase; pinned with tests).
+  - Found after deploying: production never had `MEDIVOZ_AGENT_API_KEY`, so every conversation there was answered by the rules. The agent now uses the speech key when both go to the same server.
