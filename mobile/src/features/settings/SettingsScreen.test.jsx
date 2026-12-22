@@ -8,14 +8,15 @@ import { findButton, press, visibleText } from "../../testUtils";
 import { getCatalogStatus, updateCatalog } from "../catalog/catalogService";
 import { getHealthStatus } from "../health/healthService";
 import { requestRecordingPermissionsAsync } from "expo-audio";
-import { speak, transcribeRecording } from "../voice/voiceService";
+import { listSpanishVoices, speak, transcribeRecording } from "../voice/voiceService";
 import { MIC_TEST_MS } from "../voice/useMicrophoneTestViewModel";
 import { onAlarmCall } from "../notifications/alarmCall";
+import { scheduleTestAlert } from "../notifications/doseNotifications";
 import { SettingsScreen } from "./SettingsScreen";
 
 jest.mock("../catalog/catalogService", () => ({ getCatalogStatus: jest.fn(), updateCatalog: jest.fn() }));
 jest.mock("../health/healthService", () => ({ getHealthStatus: jest.fn() }));
-jest.mock("../voice/voiceService", () => ({ discardRecording: jest.fn(), speak: jest.fn(), stopSpeaking: jest.fn(), transcribeRecording: jest.fn() }));
+jest.mock("../voice/voiceService", () => ({ discardRecording: jest.fn(), listSpanishVoices: jest.fn(), speak: jest.fn(), stopSpeaking: jest.fn(), transcribeRecording: jest.fn() }));
 
 const mockRecorder = { prepareToRecordAsync: jest.fn(), record: jest.fn(), stop: jest.fn(), getStatus: () => mockRecorderState, uri: "file:///cache/mic-test.m4a" };
 const mockRecorderState = { metering: -20 };
@@ -52,6 +53,10 @@ describe("SettingsScreen", () => {
     jest.clearAllMocks();
     getCatalogStatus.mockResolvedValue({ total: 1525, source: "bundled", updated_at: "2026-11-09T21:00:00Z" });
     getHealthStatus.mockResolvedValue({ status: "ok", service: "medivoz-api" });
+    listSpanishVoices.mockResolvedValue([
+      { value: "es-us-x-esc-local", label: "Voz 1", region: "Latinoamérica" },
+      { value: "es-mx-x-abc-local", label: "Voz 2", region: "México" }
+    ]);
   });
 
   // Los ajustes avisan a todas las pantallas montadas: se desmontan para que no reaccionen a la prueba siguiente.
@@ -86,7 +91,7 @@ describe("SettingsScreen", () => {
 
   it("uses the AI by default and lets the person turn it off", async () => {
     const screen = await render();
-    await openSection(screen, "Voz de MediVoz");
+    await press(screen, "Voz de MediVoz");
 
     expect(getSettings().aiEnabled).toBe(true);
     expect(visibleText(screen)).toContain("Para entenderte mejor, MediVoz envía lo que dices a un servicio de inteligencia artificial (OpenCode). No se guarda tu voz ni lo que dices.");
@@ -207,15 +212,29 @@ describe("SettingsScreen", () => {
     expect(visibleText(screen)).toContain("Sin animaciones ni sombras. Ideal para celulares lentos.");
   });
 
-  it("changes the voice speed and plays a sample", async () => {
+  it("chooses the voice, its pitch, speed and volume, and plays each change", async () => {
     const screen = await render();
-    await openSection(screen, "Voz de MediVoz");
+    await press(screen, "Voz de MediVoz");
+    expect(findButton(screen, "La recomendada").props.accessibilityState).toEqual({ selected: true });
 
-    await press(screen, "Lenta");
-    await press(screen, "Probar la voz");
+    await press(screen, "Voz 2");
+    await press(screen, "Tono: Grave");
+    await press(screen, "Velocidad: Lenta");
+    await press(screen, "Volumen: Medio");
 
-    expect(getSettings().speechRate).toBe("lenta");
-    expect(speak).toHaveBeenCalledWith("Hola, soy MediVoz. Así sonarán mis respuestas.");
+    expect(getSettings()).toMatchObject({ speechVoice: "es-mx-x-abc-local", speechPitch: "grave", speechRate: "lenta", speechVolume: "medio" });
+    expect(speak).toHaveBeenCalledTimes(4);
+
+    await press(screen, "La recomendada");
+    expect(getSettings().speechVoice).toBeNull();
+  });
+
+  it("explains how to get voices when the phone has none in Spanish", async () => {
+    listSpanishVoices.mockResolvedValue([]);
+    const screen = await render();
+    await press(screen, "Voz de MediVoz");
+
+    expect(visibleText(screen)).toContain("Este celular no tiene voces en español para elegir. Se instalan en los ajustes del celular, en «Salida de texto a voz».");
   });
 
   it("shows the catalog and updates it from the official source", async () => {
@@ -282,6 +301,17 @@ describe("SettingsScreen", () => {
 
     expect(calls).toEqual([expect.objectContaining({ title: "Hora de tu medicina" })]);
     expect(calls[0].reminderId).toBeUndefined();
+  });
+
+  it("schedules a real alarm to hear it with the phone locked", async () => {
+    const screen = await render();
+
+    await press(screen, "Probar con el celular bloqueado");
+    expect(visibleText(screen)).toContain("Bloquea el celular ya. La alarma suena en 15 segundos.");
+
+    scheduleTestAlert.mockResolvedValueOnce(false);
+    await press(screen, "Probar con el celular bloqueado");
+    expect(visibleText(screen)).toContain("MediVoz no tiene permiso para avisarte. Activa las notificaciones en los ajustes del celular.");
   });
 
   it("goes back to the previous screen", async () => {

@@ -144,6 +144,43 @@ describe("voiceService", () => {
     expect(await speakWithVoices(new Error("no voices"))).toMatchObject({ language: "es-US", rate: 0.9 });
   });
 
+  it("uses the voice, pitch and volume chosen in the settings, and the automatic voice if that one is gone", async () => {
+    const voices = [{ identifier: "co", language: "es-CO" }, { identifier: "mx", language: "es-MX" }];
+    Speech.getAvailableVoicesAsync.mockResolvedValue(voices);
+    let fresh;
+    jest.isolateModules(() => {
+      fresh = { speak: require("./voiceService").speak, updateSetting: require("../../settings/settingsStore").updateSetting };
+    });
+    fresh.updateSetting("speechVoice", "mx");
+    fresh.updateSetting("speechPitch", "grave");
+    fresh.updateSetting("speechVolume", "medio");
+
+    await fresh.speak("Hola");
+    fresh.updateSetting("speechVoice", "uninstalled");
+    await fresh.speak("Hola");
+
+    expect(Speech.speak.mock.calls[0][1]).toMatchObject({ voice: "mx", language: "es-MX", pitch: 0.8, volume: 0.65 });
+    expect(Speech.speak.mock.calls[1][1]).toMatchObject({ voice: "co" });
+  });
+
+  it("lists the Spanish voices once each, with readable names and the closest first", async () => {
+    Speech.getAvailableVoicesAsync.mockResolvedValue(
+      ["en-us-x-tpf-local", "es-es-x-eea-local", "es-US-language", "es-us-x-esc-network", "es-us-x-esc-local", "es-us-x-esd-network"].map((id) => ({ identifier: id, name: id, language: id.slice(0, 5) }))
+        .concat({ identifier: "com.apple.Paulina", name: "Paulina", language: "es-MX" })
+    );
+    let list;
+    jest.isolateModules(() => {
+      list = require("./voiceService").listSpanishVoices;
+    });
+
+    expect(await list()).toEqual([
+      { value: "es-us-x-esc-local", label: "Voz 1", region: "Latinoamérica" },
+      { value: "es-us-x-esd-network", label: "Voz 2", region: "Latinoamérica" },
+      { value: "com.apple.Paulina", label: "Paulina", region: "México" },
+      { value: "es-es-x-eea-local", label: "Voz 4", region: "España" }
+    ]);
+  });
+
   it("tells when the speech is over, stopped or failed", async () => {
     const onDone = jest.fn();
     const options = await speakWithVoices([], { onDone });

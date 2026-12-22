@@ -35,6 +35,7 @@ describe("settingsStore", () => {
   it("ignores values that are not valid options", () => {
     updateSetting("textSize", "enorme");
     updateSetting("desconocido", true);
+    updateSetting("speechVoice", 7);
 
     expect(getSettings()).toEqual(DEFAULT_SETTINGS);
   });

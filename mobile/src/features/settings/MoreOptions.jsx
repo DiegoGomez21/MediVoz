@@ -6,16 +6,14 @@ import { SegmentedControl, SwitchRow } from "../../components/Controls";
 import { Disclosure, Notice, Screen } from "../../components/Screen";
 import { notifySuccess } from "../../feedback/haptics";
 import { showToast } from "../../feedback/toastStore";
-import { ALARM_WAITS, PERFORMANCE_PROFILES, resetSettings, SPEECH_RATES, updateSetting, useSettings } from "../../settings/settingsStore";
+import { ALARM_WAITS, PERFORMANCE_PROFILES, resetSettings, updateSetting, useSettings } from "../../settings/settingsStore";
 import { makeStyles, useTheme } from "../../theme";
 import { formatCount, formatLongDate } from "../../utils/format";
 import { useCatalogStatusViewModel } from "../catalog/useCatalogStatusViewModel";
 import { useHealthViewModel } from "../health/useHealthViewModel";
-import { speak } from "../voice/voiceService";
 import appConfig from "../../../app.json";
 
 const APP_VERSION = appConfig.expo.version;
-const VOICE_SAMPLE = "Hola, soy MediVoz. Así sonarán mis respuestas.";
 
 function catalogSummary(status) {
   if (!status || status.total === 0) {
@@ -36,7 +34,6 @@ export function MoreOptions({ onBack }) {
   const catalog = useCatalogStatusViewModel();
   const health = useHealthViewModel();
   const profile = PERFORMANCE_PROFILES.find((option) => option.value === settings.performance);
-  const speechRate = SPEECH_RATES.find((option) => option.value === settings.speechRate);
   const alarmWait = ALARM_WAITS.find((option) => option.value === settings.alarmWaitSeconds);
   const connectionText = health.isChecking ? "Verificando la conexión..." : health.isConnected ? "MediVoz está conectado" : "MediVoz no tiene conexión";
 
@@ -56,20 +53,6 @@ export function MoreOptions({ onBack }) {
   return (
     <Screen backLabel="Ajustes" hideSettings onBack={onBack} title="Más opciones">
       <View style={styles.list}>
-        <Disclosure icon="volume-high-outline" summary={`Velocidad ${speechRate?.label.toLowerCase()}`} title="Voz de MediVoz">
-          <View style={styles.group}>
-            <Text style={styles.label}>Velocidad de la voz</Text>
-            <SegmentedControl accessibilityLabel="Velocidad de la voz" onChange={(value) => updateSetting("speechRate", value)} options={SPEECH_RATES} value={settings.speechRate} />
-          </View>
-          <Button accessibilityLabel="Probar la voz" icon="volume-high" onPress={() => speak(VOICE_SAMPLE)} title="Probar la voz" variant="secondary" />
-          <SwitchRow
-            description="Para entenderte mejor, MediVoz envía lo que dices a un servicio de inteligencia artificial (OpenCode). No se guarda tu voz ni lo que dices."
-            label="Entender mejor con inteligencia artificial"
-            onValueChange={(value) => updateSetting("aiEnabled", value)}
-            value={settings.aiEnabled}
-          />
-        </Disclosure>
-
         <Disclosure icon="alarm-outline" summary={`Te espera ${alarmWait?.label}`} title="Espera de la alarma">
           <SegmentedControl accessibilityLabel="Tiempo de espera del micrófono" onChange={(value) => updateSetting("alarmWaitSeconds", value)} options={ALARM_WAITS} value={settings.alarmWaitSeconds} />
           <Text style={styles.helper}>Si nadie responde en ese tiempo, el micrófono se apaga solo.</Text>

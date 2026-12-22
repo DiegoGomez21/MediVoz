@@ -4,7 +4,7 @@ import { Directory, File, Paths } from "expo-file-system";
 import * as Speech from "expo-speech";
 
 import { askJson, notifyDataChanged, postJson } from "../../api/client";
-import { getSettings, speechRateOf } from "../../settings/settingsStore";
+import { getSettings, speechPitchOf, speechRateOf, speechVolumeOf } from "../../settings/settingsStore";
 
 // El servidor puede tardar varias rondas en contestar o en escuchar una grabación de un minuto.
 const CHAT_TIMEOUT_MS = 60000;
@@ -31,9 +31,11 @@ export async function runVoiceChat(messages, alarmReminderId) {
   return result;
 }
 
+const languageOf = (voice) => String(voice.language).toLowerCase().replace("_", "-");
+
 function chooseVoice(voices) {
   for (const language of LANGUAGE_ORDER) {
-    const matches = voices.filter((voice) => String(voice.language).toLowerCase().replace("_", "-") === language);
+    const matches = voices.filter((voice) => languageOf(voice) === language);
     if (matches.length > 0) {
       return matches.find((voice) => voice.quality === "Enhanced") ?? matches[0];
     }
@@ -41,22 +43,54 @@ function chooseVoice(voices) {
   return null;
 }
 
-// La voz instalada no cambia mientras corre la app: se elige una sola vez.
-let voiceOptions;
-function loadVoiceOptions() {
-  voiceOptions ??= Speech.getAvailableVoicesAsync()
-    .then((voices) => {
-      const voice = chooseVoice(voices);
-      return voice ? { voice: voice.identifier, language: voice.language } : { language: FALLBACK_LANGUAGE };
-    })
-    .catch(() => ({ language: FALLBACK_LANGUAGE }));
-  return voiceOptions;
+// Las voces instaladas no cambian mientras corre la app: se piden una sola vez, salvo que aún no estén listas.
+let installedVoices = null;
+async function loadVoices() {
+  if (!installedVoices?.length) {
+    installedVoices = await Speech.getAvailableVoicesAsync().catch(() => []);
+  }
+  return installedVoices;
+}
+
+async function voiceToUse() {
+  const voices = await loadVoices();
+  const chosen = voices.find((voice) => voice.identifier === getSettings().speechVoice) ?? chooseVoice(voices);
+  return chosen ? { voice: chosen.identifier, language: chosen.language } : { language: FALLBACK_LANGUAGE };
+}
+
+const REGIONS = { "es-co": "Colombia", "es-419": "Latinoamérica", "es-us": "Latinoamérica", "es-mx": "México", "es-ar": "Argentina", "es-cl": "Chile", "es-es": "España" };
+
+function rankOf(voice) {
+  const place = LANGUAGE_ORDER.indexOf(languageOf(voice));
+  return place === -1 ? LANGUAGE_ORDER.length : place;
+}
+
+/** Las voces en español de este celular, de más a menos cercanas a Colombia: [{ value, label, region }]. */
+export async function listSpanishVoices() {
+  const voices = (await loadVoices()).filter((voice) => /^es\b/.test(languageOf(voice)));
+  const unique = new Map();
+  voices.forEach((voice) => {
+    // Android repite cada voz: «-local», «-network» (necesita internet) y «-language», que es otra vez la primera.
+    if (/-language$/i.test(voice.identifier) && voices.length > 1) return;
+    const key = voice.identifier.replace(/-(local|network)$/i, "");
+    if (!unique.has(key) || /-local$/i.test(voice.identifier)) {
+      unique.set(key, voice);
+    }
+  });
+  return [...unique.values()]
+    .sort((a, b) => rankOf(a) - rankOf(b))
+    .map((voice, index) => ({
+      value: voice.identifier,
+      // En Android el nombre es un código interno («es-us-x-esc-local»); en iPhone es un nombre propio.
+      label: voice.name && voice.name !== voice.identifier ? voice.name : `Voz ${index + 1}`,
+      region: REGIONS[languageOf(voice)] ?? "Español"
+    }));
 }
 
 let latestUtterance = 0;
 let stoppedUpTo = 0;
 
-// Lee el texto con la velocidad elegida en Ajustes. `onDone` avisa cuando termina, se corta o falla.
+// Lee el texto con la voz, el tono, la velocidad y el volumen elegidos en Ajustes. `onDone` avisa cuando termina, se corta o falla.
 // `afterCurrent`: espera a que termine la frase que suena («Dame un momento») en vez de cortarla.
 export async function speak(text, { onDone, afterCurrent = false } = {}) {
   latestUtterance += 1;
@@ -64,7 +98,7 @@ export async function speak(text, { onDone, afterCurrent = false } = {}) {
   if (!afterCurrent) {
     Speech.stop();
   }
-  const voice = await loadVoiceOptions();
+  const voice = await voiceToUse();
   if (mine !== latestUtterance || mine <= stoppedUpTo) {
     return;
   }
@@ -74,7 +108,8 @@ export async function speak(text, { onDone, afterCurrent = false } = {}) {
       onDone?.();
     }
   };
-  Speech.speak(text, { ...voice, rate: speechRateOf(getSettings()), onDone: done, onStopped: done, onError: done });
+  const settings = getSettings();
+  Speech.speak(text, { ...voice, rate: speechRateOf(settings), pitch: speechPitchOf(settings), volume: speechVolumeOf(settings), onDone: done, onStopped: done, onError: done });
 }
 
 // Tres pares de pitidos (2,4 s) y un silencio antes de que MediVoz hable.

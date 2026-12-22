@@ -22,6 +22,19 @@ export const SPEECH_RATES = [
   { value: "rapida", label: "Rápida", rate: 1.05 }
 ];
 
+export const SPEECH_PITCHES = [
+  { value: "grave", label: "Grave", pitch: 0.8 },
+  { value: "normal", label: "Normal", pitch: 1 },
+  { value: "aguda", label: "Aguda", pitch: 1.2 }
+];
+
+// Parte del volumen del celular: «Alto» lo usa todo; una app no puede sonar más fuerte.
+export const SPEECH_VOLUMES = [
+  { value: "bajo", label: "Bajo", volume: 0.35 },
+  { value: "medio", label: "Medio", volume: 0.65 },
+  { value: "alto", label: "Alto", volume: 1 }
+];
+
 // Cuánto espera el micrófono abierto después de una alarma antes de colgar.
 export const ALARM_WAITS = [
   { value: 15, label: "15 s" },
@@ -36,6 +49,10 @@ export const DEFAULT_SETTINGS = Object.freeze({
   hapticsEnabled: true,
   speechEnabled: true,
   speechRate: "normal",
+  speechPitch: "normal",
+  speechVolume: "alto",
+  // Identificador de una voz del celular; null deja que MediVoz elija.
+  speechVoice: null,
   // Off by default: the conversation only goes to the AI provider with explicit consent.
   // On by default so voice works when the app opens; Ajustes explains it and turns it off.
   aiEnabled: true,
@@ -50,10 +67,20 @@ const ALLOWED_VALUES = {
   hapticsEnabled: [true, false],
   speechEnabled: [true, false],
   speechRate: SPEECH_RATES.map((option) => option.value),
+  speechPitch: SPEECH_PITCHES.map((option) => option.value),
+  speechVolume: SPEECH_VOLUMES.map((option) => option.value),
   aiEnabled: [true, false],
   alarmCallEnabled: [true, false],
   alarmWaitSeconds: ALARM_WAITS.map((option) => option.value)
 };
+
+function isValid(key, value) {
+  // Las voces dependen de cada celular: si la guardada ya no está, `speak` usa la automática.
+  if (key === "speechVoice") {
+    return value === null || (typeof value === "string" && value.length > 0);
+  }
+  return Boolean(ALLOWED_VALUES[key]?.includes(value));
+}
 
 let settings = DEFAULT_SETTINGS;
 const listeners = new Set();
@@ -72,8 +99,8 @@ function persist() {
 
 function sanitize(stored) {
   const clean = { ...DEFAULT_SETTINGS };
-  Object.keys(ALLOWED_VALUES).forEach((key) => {
-    if (stored && ALLOWED_VALUES[key].includes(stored[key])) {
+  Object.keys(DEFAULT_SETTINGS).forEach((key) => {
+    if (stored && isValid(key, stored[key])) {
       clean[key] = stored[key];
     }
   });
@@ -90,7 +117,7 @@ export function subscribe(listener) {
 }
 
 export function updateSetting(key, value) {
-  if (!ALLOWED_VALUES[key]?.includes(value) || settings[key] === value) {
+  if (!isValid(key, value) || settings[key] === value) {
     return;
   }
   setSettings({ ...settings, [key]: value });
@@ -129,4 +156,12 @@ export function textScaleOf(currentSettings) {
 
 export function speechRateOf(currentSettings) {
   return SPEECH_RATES.find((option) => option.value === currentSettings.speechRate)?.rate ?? 0.9;
+}
+
+export function speechPitchOf(currentSettings) {
+  return SPEECH_PITCHES.find((option) => option.value === currentSettings.speechPitch)?.pitch ?? 1;
+}
+
+export function speechVolumeOf(currentSettings) {
+  return SPEECH_VOLUMES.find((option) => option.value === currentSettings.speechVolume)?.volume ?? 1;
 }

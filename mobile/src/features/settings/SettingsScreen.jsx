@@ -12,8 +12,10 @@ import { TEXT_SIZES, updateSetting, useSettings } from "../../settings/settingsS
 import { makeStyles, useTheme } from "../../theme";
 import { useHardwareBack } from "../../utils/useHardwareBack";
 import { requestAlarmCall } from "../notifications/alarmCall";
+import { LockedAlarmTest } from "./LockedAlarmTest";
 import { MicrophoneTest } from "./MicrophoneTest";
 import { MoreOptions } from "./MoreOptions";
+import { VoiceOptions } from "./VoiceOptions";
 
 const ALARM_SAMPLE = { title: "Hora de tu medicina", body: "Esta es una prueba", text: "Esta es una prueba de la alarma. Hora de tu medicina. ¿Ya la tomaste?" };
 
@@ -71,12 +73,13 @@ export function SettingsScreen({ onBack, onChangeProfile }) {
   const settings = useSettings();
   const person = useProfile();
   const styles = useStyles();
-  const [showsMore, setShowsMore] = useState(false);
+  const [Page, setPage] = useState(null);
+  const closePage = () => setPage(null);
   const role = ROLES.find((option) => option.value === person.role);
-  useHardwareBack(showsMore, () => setShowsMore(false));
+  useHardwareBack(Boolean(Page), closePage);
 
-  if (showsMore) {
-    return <MoreOptions onBack={() => setShowsMore(false)} />;
+  if (Page) {
+    return <Page onBack={closePage} />;
   }
 
   return (
@@ -87,6 +90,7 @@ export function SettingsScreen({ onBack, onChangeProfile }) {
       </Surface>
 
       <Surface style={styles.list}>
+        <LinkRow label="Voz de MediVoz" onPress={() => setPage(() => VoiceOptions)} value="Voz, tono, velocidad y volumen" />
         {SWITCHES.map((option, index) => (
           <View key={option.key} style={[styles.row, index === SWITCHES.length - 1 ? null : styles.separator]}>
             <View style={styles.rowText}>
@@ -100,11 +104,12 @@ export function SettingsScreen({ onBack, onChangeProfile }) {
         <Text accessibilityRole="header" style={styles.label}>Comprobar que todo funciona</Text>
         <MicrophoneTest />
         <Button accessibilityLabel="Probar la alarma" icon="alarm-outline" onPress={() => requestAlarmCall(ALARM_SAMPLE)} title="Probar la alarma" variant="secondary" />
+        <LockedAlarmTest />
       </Surface>
 
       <Surface style={styles.list}>
         {role ? <LinkRow label="Quién usa este celular" onPress={onChangeProfile} value={`${role.summary} ${person.name}`} /> : null}
-        <LinkRow isLast label="Más opciones" onPress={() => setShowsMore(true)} />
+        <LinkRow isLast label="Más opciones" onPress={() => setPage(() => MoreOptions)} />
       </Surface>
     </Screen>
   );
