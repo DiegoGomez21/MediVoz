@@ -5,9 +5,9 @@ const STORAGE_KEY = "medivoz.profile.v1";
 
 // Quién usa este celular. El cuidador y el familiar atienden los medicamentos de otra persona.
 export const ROLES = [
-  { value: "patient", label: "Yo tomo los medicamentos", description: "MediVoz me avisa cada toma y me escucha.", icon: "person-outline", question: "¿Cómo te llamas?", summary: "Este celular lo usa" },
-  { value: "caregiver", label: "Soy cuidador", description: "Organizo los medicamentos y las alarmas de otra persona.", icon: "heart-outline", question: "¿A quién cuidas?", summary: "Cuidas a" },
-  { value: "family", label: "Soy familiar", description: "Quiero ver si se tomó sus medicamentos, sin cambiar nada.", icon: "people-outline", question: "¿De quién quieres estar pendiente?", summary: "Estás pendiente de" }
+  { value: "patient", label: "Yo tomo las medicinas", description: "MediVoz me avisa cada toma y me escucha.", icon: "person-outline", question: "¿Cómo te llamas?", summary: "Este celular lo usa" },
+  { value: "caregiver", label: "Soy cuidador", description: "Organizo las medicinas y las alarmas de otras personas.", icon: "heart-outline", question: "¿A quién cuidas?", summary: "Cuidas a" },
+  { value: "family", label: "Soy familiar", description: "Quiero ver si se tomó sus medicinas, sin cambiar nada.", icon: "people-outline", question: "¿De quién quieres estar pendiente?", summary: "Estás pendiente de" }
 ];
 
 // `profileId` y `name` son de la persona que toma los medicamentos, no de quien sostiene el celular.

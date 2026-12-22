@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
-import { Text, View } from "react-native";
+import { Image, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 
 import { Button } from "../../components/Button";
 import { PressableScale } from "../../components/PressableScale";
-import { Notice, Screen } from "../../components/Screen";
+import { Notice, Screen, Surface } from "../../components/Screen";
 import { TextField } from "../../components/TextField";
 import { getProfile, ROLES, setProfile } from "../../profile/profileStore";
 import { makeStyles, useTheme } from "../../theme";
@@ -19,7 +19,7 @@ function Choice({ icon, title, description, accessibilityLabel, onPress }) {
 
   return (
     <PressableScale accessibilityLabel={accessibilityLabel} accessibilityRole="button" contentStyle={[styles.choice, theme.surfaceBorder]} onPress={onPress}>
-      <Ionicons color={theme.colors.teal} name={icon} size={28} />
+      <Ionicons color={theme.colors.brand} name={icon} size={28} />
       <View style={styles.choiceText}>
         <Text style={styles.choiceTitle}>{title}</Text>
         {description ? <Text style={styles.choiceDescription}>{description}</Text> : null}
@@ -69,7 +69,17 @@ export function ProfileScreen({ onDone, onBack, startAtPeople = false }) {
 
   if (!role) {
     return (
-      <Screen description="Así MediVoz te muestra lo que necesitas." hideSettings onBack={onBack} title="¿Quién usa este celular?">
+      <Screen hideSettings onBack={onBack}>
+        {onBack ? null : (
+          <View style={styles.brand}>
+            <Image accessibilityIgnoresInvertColors alt="" source={require("../../../assets/logo.png")} style={styles.logo} />
+            <Text style={styles.brandName}>MediVoz</Text>
+          </View>
+        )}
+        <View style={styles.heading}>
+          <Text accessibilityRole="header" style={styles.title}>¿Quién usa este celular?</Text>
+          <Text style={styles.choiceDescription}>Así MediVoz te muestra lo que necesitas.</Text>
+        </View>
         <View style={styles.list}>
           {ROLES.map((option) => (
             <Choice accessibilityLabel={option.label} description={option.description} icon={option.icon} key={option.value} onPress={() => setRole(option.value)} title={option.label} />
@@ -92,10 +102,10 @@ export function ProfileScreen({ onDone, onBack, startAtPeople = false }) {
         ))}
       </View>
       {people ? (
-        <View style={styles.list}>
+        <Surface style={styles.list}>
           <TextField autoCapitalize="words" label={listed.length > 0 ? "Otra persona" : "Nombre"} accessibilityLabel="Nombre" maxLength={80} onChangeText={setName} placeholder="Por ejemplo, María" value={name} />
           <Button accessibilityLabel={addLabel} disabled={isSaving} icon={listed.length > 0 ? "add" : "arrow-forward"} onPress={add} title={isSaving ? "Guardando..." : addLabel} />
-        </View>
+        </Surface>
       ) : null}
     </Screen>
   );
@@ -103,6 +113,11 @@ export function ProfileScreen({ onDone, onBack, startAtPeople = false }) {
 
 const useStyles = makeStyles((theme) => ({
   list: { gap: theme.spacing.smd },
+  brand: { alignItems: "center", flexDirection: "row", gap: theme.spacing.smd, paddingVertical: theme.spacing.md },
+  logo: { borderRadius: 18, height: 64, width: 64 },
+  brandName: theme.type.display,
+  heading: { gap: theme.spacing.xs },
+  title: theme.type.display,
   choice: {
     alignItems: "center",
     backgroundColor: theme.colors.surface,
@@ -110,7 +125,7 @@ const useStyles = makeStyles((theme) => ({
     borderRadius: theme.radius.md,
     flexDirection: "row",
     gap: theme.spacing.smd,
-    minHeight: 64,
+    minHeight: 76,
     padding: theme.spacing.md
   },
   choiceText: { flex: 1, gap: theme.spacing.xs },

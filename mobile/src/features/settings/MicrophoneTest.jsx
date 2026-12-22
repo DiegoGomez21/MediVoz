@@ -9,7 +9,7 @@ const LEVEL_TEXT = {
   ok: "Se oyó tu voz con buen volumen.",
   low: "Se oyó muy bajo. Habla más cerca del teléfono.",
   silent: "El micrófono no está captando sonido. Desliza desde arriba y revisa que «Acceso al micrófono» esté activado, y cierra otras apps que lo usen.",
-  unmeasured: "Este teléfono no informa el volumen. La llamada escuchará unos segundos y tendrás el botón «Enviar ya»."
+  unmeasured: "Este teléfono no informa el volumen. La llamada escuchará unos segundos y tendrás el botón «Ya terminé»."
 };
 
 function Check({ passed, warning, children }) {
@@ -18,7 +18,7 @@ function Check({ passed, warning, children }) {
   return (
     <View style={styles.check}>
       <Ionicons
-        color={passed ? theme.colors.teal : warning ? theme.colors.inkMuted : theme.colors.coral}
+        color={passed ? theme.colors.brand : warning ? theme.colors.inkMuted : theme.colors.alert}
         name={passed ? "checkmark-circle" : warning ? "information-circle" : "alert-circle"}
         size={24}
       />
@@ -34,7 +34,6 @@ export function MicrophoneTest() {
 
   return (
     <View style={styles.group}>
-      <Text style={styles.label}>Prueba del micrófono</Text>
       {test.phase === "listening" ? (
         <>
           <Text style={styles.prompt}>Di en voz alta: «Ya me tomé el losartán».</Text>
@@ -83,12 +82,11 @@ export function MicrophoneTest() {
 
 const useStyles = makeStyles((theme) => ({
   group: { gap: theme.spacing.smd },
-  label: theme.type.label,
   helper: theme.type.subhead,
   prompt: theme.type.bodyStrong,
-  summary: { ...theme.type.bodyStrong, color: theme.colors.teal },
+  summary: { ...theme.type.bodyStrong, color: theme.colors.brand },
   check: { alignItems: "flex-start", flexDirection: "row", gap: theme.spacing.sm },
   checkText: { ...theme.type.body, flex: 1 },
   meter: { backgroundColor: theme.colors.surfaceMuted, borderRadius: theme.radius.sm, height: 14, overflow: "hidden" },
-  meterFill: { backgroundColor: theme.colors.teal, height: "100%" }
+  meterFill: { backgroundColor: theme.colors.brand, height: "100%" }
 }));

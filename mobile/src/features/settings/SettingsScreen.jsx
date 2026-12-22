@@ -1,181 +1,139 @@
+import { useState } from "react";
 import { Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 
-import { Button, ConfirmButton } from "../../components/Button";
-import { SegmentedControl, SwitchRow } from "../../components/Controls";
-import { Disclosure, Notice, Screen } from "../../components/Screen";
-import { notifySuccess } from "../../feedback/haptics";
-import { showToast } from "../../feedback/toastStore";
+import { Button } from "../../components/Button";
+import { SwitchRow } from "../../components/Controls";
+import { PressableScale } from "../../components/PressableScale";
+import { Screen, Surface } from "../../components/Screen";
+import { tapLight } from "../../feedback/haptics";
 import { ROLES, useProfile } from "../../profile/profileStore";
-import { ALARM_WAITS, PERFORMANCE_PROFILES, resetSettings, SPEECH_RATES, TEXT_SIZES, updateSetting, useSettings } from "../../settings/settingsStore";
+import { TEXT_SIZES, updateSetting, useSettings } from "../../settings/settingsStore";
 import { makeStyles, useTheme } from "../../theme";
-import { formatCount, formatLongDate } from "../../utils/format";
-import { useCatalogStatusViewModel } from "../catalog/useCatalogStatusViewModel";
-import { useHealthViewModel } from "../health/useHealthViewModel";
+import { useHardwareBack } from "../../utils/useHardwareBack";
 import { requestAlarmCall } from "../notifications/alarmCall";
-import { speak } from "../voice/voiceService";
 import { MicrophoneTest } from "./MicrophoneTest";
+import { MoreOptions } from "./MoreOptions";
 
-const APP_VERSION = "0.1.0";
-const VOICE_SAMPLE = "Hola, soy MediVoz. Así sonarán mis respuestas.";
-const ALARM_SAMPLE = { text: "Esta es una prueba de la alarma. Hora de tu medicamento. ¿Ya lo tomaste?" };
+const ALARM_SAMPLE = { title: "Hora de tu medicina", body: "Esta es una prueba", text: "Esta es una prueba de la alarma. Hora de tu medicina. ¿Ya la tomaste?" };
 
-function catalogSummary(status) {
-  if (!status || status.total === 0) {
-    return "La lista está vacía.";
-  }
-  const count = `${formatCount(status.total, "medicamento", "medicamentos")} del INVIMA.`;
-  if (status.source !== "official") {
-    return `${count} Es la lista que viene con MediVoz.`;
-  }
-  return `${count} Lista actualizada${status.updated_at ? ` el ${formatLongDate(status.updated_at)}` : ""}.`;
+const SWITCHES = [
+  { key: "speechEnabled", label: "MediVoz habla", description: "Lee en voz alta sus respuestas." },
+  { key: "alarmCallEnabled", label: "Responder a la alarma hablando", description: "El micrófono se abre cuando suena." },
+  { key: "highContrast", label: "Colores más fuertes", description: "Negro sobre blanco y bordes marcados." }
+];
+
+// La "A" de cada opción muestra el tamaño real: se elige viendo, no leyendo.
+function TextSizePicker({ value }) {
+  const styles = useStyles();
+  return (
+    <View accessibilityLabel="Tamaño de la letra" accessibilityRole="radiogroup" style={styles.sizes}>
+      {TEXT_SIZES.map((option) => {
+        const isSelected = option.value === value;
+        const color = isSelected ? styles.selectedText : null;
+        return (
+          <PressableScale
+            accessibilityLabel={option.label}
+            accessibilityRole="radio"
+            accessibilityState={{ selected: isSelected }}
+            contentStyle={[styles.size, isSelected ? styles.selected : null]}
+            key={option.value}
+            onPress={() => {
+              tapLight();
+              updateSetting("textSize", option.value);
+            }}
+            style={styles.sizeItem}
+          >
+            <Text allowFontScaling={false} style={[styles.letter, { fontSize: 28 * option.scale }, color]}>A</Text>
+            <Text style={[styles.sizeLabel, color]}>{option.label}</Text>
+          </PressableScale>
+        );
+      })}
+    </View>
+  );
+}
+
+function LinkRow({ label, value, isLast, onPress }) {
+  const theme = useTheme();
+  const styles = useStyles();
+  return (
+    <PressableScale accessibilityLabel={label} accessibilityRole="button" accessibilityValue={value ? { text: value } : undefined} contentStyle={[styles.row, isLast ? null : styles.separator]} onPress={onPress}>
+      <View style={styles.rowText}>
+        <Text style={styles.label}>{label}</Text>
+        {value ? <Text style={styles.helper}>{value}</Text> : null}
+      </View>
+      <Ionicons color={theme.colors.inkMuted} name="chevron-forward" size={22} />
+    </PressableScale>
+  );
 }
 
 export function SettingsScreen({ onBack, onChangeProfile }) {
   const settings = useSettings();
   const person = useProfile();
-  const role = ROLES.find((option) => option.value === person.role);
-  const theme = useTheme();
   const styles = useStyles();
-  const catalog = useCatalogStatusViewModel();
-  const health = useHealthViewModel();
-  const profile = PERFORMANCE_PROFILES.find((option) => option.value === settings.performance);
-  const alarmWait = ALARM_WAITS.find((option) => option.value === settings.alarmWaitSeconds);
-  const textSize = TEXT_SIZES.find((option) => option.value === settings.textSize);
-  const connectionText = health.isChecking ? "Verificando la conexión..." : health.isConnected ? "MediVoz está conectado" : "MediVoz no tiene conexión";
+  const [showsMore, setShowsMore] = useState(false);
+  const role = ROLES.find((option) => option.value === person.role);
+  useHardwareBack(showsMore, () => setShowsMore(false));
 
-  const updateCatalog = async () => {
-    const status = await catalog.updateFromOfficialSource();
-    if (status) {
-      notifySuccess();
-      showToast({ message: `Lista actualizada: ${formatCount(status.total, "medicamento", "medicamentos")}`, tone: "success" });
-    }
-  };
-
-  const restoreDefaults = () => {
-    resetSettings();
-    showToast({ message: "Ajustes restablecidos" });
-  };
+  if (showsMore) {
+    return <MoreOptions onBack={() => setShowsMore(false)} />;
+  }
 
   return (
-    <Screen description="Adapta MediVoz a tu vista, tu oído y tu celular." hideSettings onBack={onBack} title="Ajustes">
-      <View style={styles.list}>
-        {role ? (
-          <View style={styles.group}>
-            <Text style={styles.label}>{`${role.summary} ${person.name}`}</Text>
-            <Button accessibilityLabel="Cambiar quién usa MediVoz" icon="people-outline" onPress={onChangeProfile} title="Cambiar quién usa MediVoz" variant="secondary" />
-          </View>
-        ) : null}
-        <Disclosure defaultOpen icon="mic-outline" title="Voz y micrófono">
-          <MicrophoneTest />
-          <SwitchRow
-            description="MediVoz lee en voz alta sus respuestas."
-            label="Respuestas habladas"
-            onValueChange={(value) => updateSetting("speechEnabled", value)}
-            value={settings.speechEnabled}
-          />
-          <View style={styles.group}>
-            <Text style={styles.label}>Velocidad de la voz</Text>
-            <SegmentedControl accessibilityLabel="Velocidad de la voz" onChange={(value) => updateSetting("speechRate", value)} options={SPEECH_RATES} value={settings.speechRate} />
-          </View>
-          <Button accessibilityLabel="Probar la voz" icon="volume-high" onPress={() => speak(VOICE_SAMPLE)} title="Probar la voz" variant="secondary" />
-          <SwitchRow
-            description="Para entenderte mejor, MediVoz envía lo que dices a un servicio de inteligencia artificial (OpenCode). No se guarda tu voz ni lo que dices."
-            label="Entender mejor con inteligencia artificial"
-            onValueChange={(value) => updateSetting("aiEnabled", value)}
-            value={settings.aiEnabled}
-          />
-        </Disclosure>
+    <Screen backLabel="Hoy" hideSettings onBack={onBack} title="Ajustes">
+      <Surface style={styles.card}>
+        <Text accessibilityRole="header" style={styles.label}>Tamaño de la letra</Text>
+        <TextSizePicker value={settings.textSize} />
+      </Surface>
 
-        <Disclosure icon="alarm-outline" summary={settings.alarmCallEnabled ? `Abre el micrófono · espera ${alarmWait?.label}` : "Solo avisa"} title="Alarmas">
-          <SwitchRow
-            description="Suena la alarma, MediVoz dice la toma y abre el micrófono para que respondas «ya me la tomé»."
-            label="Hablar después de la alarma"
-            onValueChange={(value) => updateSetting("alarmCallEnabled", value)}
-            value={settings.alarmCallEnabled}
-          />
-          <View style={styles.group}>
-            <Text style={styles.label}>Tiempo de espera del micrófono</Text>
-            <SegmentedControl accessibilityLabel="Tiempo de espera del micrófono" onChange={(value) => updateSetting("alarmWaitSeconds", value)} options={ALARM_WAITS} value={settings.alarmWaitSeconds} />
-            <Text style={styles.helper}>Si nadie responde en ese tiempo, la llamada se cierra sola.</Text>
+      <Surface style={styles.list}>
+        {SWITCHES.map((option, index) => (
+          <View key={option.key} style={[styles.row, index === SWITCHES.length - 1 ? null : styles.separator]}>
+            <View style={styles.rowText}>
+              <SwitchRow description={option.description} label={option.label} onValueChange={(value) => updateSetting(option.key, value)} value={settings[option.key]} />
+            </View>
           </View>
-          <Button accessibilityLabel="Probar la alarma" icon="notifications-outline" onPress={() => requestAlarmCall(ALARM_SAMPLE)} title="Probar la alarma" variant="secondary" />
-        </Disclosure>
+        ))}
+      </Surface>
 
-        <Disclosure icon="text-outline" summary={`Texto ${textSize?.label.toLowerCase()} · ${profile?.label}`} title="Pantalla">
-          <View style={styles.group}>
-            <Text style={styles.label}>Tamaño del texto</Text>
-            <SegmentedControl accessibilityLabel="Tamaño del texto" onChange={(value) => updateSetting("textSize", value)} options={TEXT_SIZES} value={settings.textSize} />
-            <Text style={styles.preview}>Así se verá el texto de tus medicamentos.</Text>
-          </View>
-          <SwitchRow
-            description="Negro sobre blanco y bordes marcados."
-            label="Alto contraste"
-            onValueChange={(value) => updateSetting("highContrast", value)}
-            value={settings.highContrast}
-          />
-          <View style={styles.group}>
-            <Text style={styles.label}>Animaciones</Text>
-            <SegmentedControl accessibilityLabel="Animaciones" onChange={(value) => updateSetting("performance", value)} options={PERFORMANCE_PROFILES} value={settings.performance} />
-            <Text style={styles.helper}>{profile?.description}</Text>
-            {settings.performance === "fluido" && theme.motionLevel === "reduced" ? (
-              <Text style={styles.helper}>Tu celular pide reducir el movimiento, así que MediVoz solo usa transiciones suaves.</Text>
-            ) : null}
-          </View>
-          <SwitchRow
-            description="Vibra al confirmar una toma o guardar."
-            label="Vibración"
-            onValueChange={(value) => updateSetting("hapticsEnabled", value)}
-            value={settings.hapticsEnabled}
-          />
-        </Disclosure>
+      <Surface style={styles.card}>
+        <Text accessibilityRole="header" style={styles.label}>Comprobar que todo funciona</Text>
+        <MicrophoneTest />
+        <Button accessibilityLabel="Probar la alarma" icon="alarm-outline" onPress={() => requestAlarmCall(ALARM_SAMPLE)} title="Probar la alarma" variant="secondary" />
+      </Surface>
 
-        <Disclosure icon="library-outline" summary={catalog.isLoading ? "Consultando..." : catalogSummary(catalog.status)} title="Lista de medicamentos">
-          <Text style={styles.body}>{catalog.isLoading ? "Consultando la lista..." : catalogSummary(catalog.status)}</Text>
-          <Text style={styles.helper}>Los nombres vienen de la lista oficial del INVIMA. Sirven para reconocer el medicamento; no reemplazan la fórmula médica.</Text>
-          {catalog.errorMessage ? <Notice>{catalog.errorMessage}</Notice> : null}
-          <Button
-            accessibilityLabel="Actualizar la lista de medicamentos"
-            icon="cloud-download-outline"
-            loading={catalog.isUpdating}
-            onPress={updateCatalog}
-            title={catalog.isUpdating ? "Actualizando..." : "Actualizar la lista"}
-            variant="secondary"
-          />
-          {catalog.isUpdating ? <Text style={styles.helper}>La descarga puede tardar cerca de un minuto. Necesita internet.</Text> : null}
-        </Disclosure>
-
-        <Disclosure icon="cloud-outline" summary={connectionText} title="Conexión">
-          <View style={styles.status}>
-            <Ionicons
-              color={health.isConnected ? theme.colors.teal : health.isChecking ? theme.colors.inkMuted : theme.colors.coral}
-              name={health.isConnected ? "checkmark-circle" : health.isChecking ? "ellipsis-horizontal-circle" : "alert-circle"}
-              size={24}
-            />
-            <Text style={styles.statusText}>{connectionText}</Text>
-          </View>
-          <Text selectable style={styles.helper}>{`Dirección: ${health.apiUrl}`}</Text>
-          {health.errorMessage ? <Notice>{health.errorMessage}</Notice> : null}
-          <Button accessibilityLabel="Probar la conexión" disabled={health.isChecking} icon="refresh" onPress={health.checkConnection} title="Probar conexión" variant="secondary" />
-        </Disclosure>
-
-        <Disclosure icon="information-circle-outline" summary={`MediVoz ${APP_VERSION}`} title="Acerca de">
-          <Text style={styles.body}>{`MediVoz ${APP_VERSION}`}</Text>
-          <Text style={styles.helper}>Te ayuda con tus medicamentos en casa. Proyecto de grado, Universidad Industrial de Santander.</Text>
-          <ConfirmButton accessibilityLabel="Restablecer ajustes" confirmTitle="Confirmar restablecer" icon="refresh-circle-outline" onConfirm={restoreDefaults} title="Restablecer ajustes" />
-        </Disclosure>
-      </View>
+      <Surface style={styles.list}>
+        {role ? <LinkRow label="Quién usa este celular" onPress={onChangeProfile} value={`${role.summary} ${person.name}`} /> : null}
+        <LinkRow isLast label="Más opciones" onPress={() => setShowsMore(true)} />
+      </Surface>
     </Screen>
   );
 }
 
 const useStyles = makeStyles((theme) => ({
-  list: { gap: theme.spacing.smd },
-  group: { gap: theme.spacing.smd },
-  label: theme.type.label,
+  card: { boxShadow: theme.shadows.card, gap: theme.spacing.md },
+  list: { boxShadow: theme.shadows.card, gap: 0, paddingVertical: theme.spacing.xs },
+  label: theme.type.bodyStrong,
   helper: theme.type.subhead,
-  body: theme.type.body,
-  preview: { ...theme.type.body, backgroundColor: theme.colors.surfaceMuted, borderRadius: theme.radius.sm, padding: theme.spacing.smd },
-  status: { alignItems: "center", flexDirection: "row", gap: theme.spacing.sm },
-  statusText: { ...theme.type.bodyStrong, flex: 1 }
+  sizes: { flexDirection: "row", flexWrap: "wrap", gap: theme.spacing.sm },
+  sizeItem: { flexBasis: 84, flexGrow: 1 },
+  size: {
+    alignItems: "center",
+    backgroundColor: theme.colors.surfaceMuted,
+    borderColor: theme.isHighContrast ? theme.colors.ink : "transparent",
+    borderCurve: "continuous",
+    borderRadius: theme.radius.sm,
+    borderWidth: 2,
+    justifyContent: "flex-end",
+    minHeight: 88,
+    paddingHorizontal: theme.spacing.xs,
+    paddingVertical: theme.spacing.sm
+  },
+  selected: { backgroundColor: theme.colors.brand, borderColor: theme.colors.brand },
+  selectedText: { color: theme.colors.onInk },
+  letter: { color: theme.colors.ink, fontFamily: theme.fonts.bold, lineHeight: 46 },
+  sizeLabel: { ...theme.type.label, textAlign: "center" },
+  row: { alignItems: "center", flexDirection: "row", gap: theme.spacing.sm, minHeight: 64, paddingVertical: theme.spacing.smd },
+  rowText: { flex: 1, gap: 2 },
+  separator: { borderBottomColor: theme.colors.separator, borderBottomWidth: theme.isHighContrast ? 2 : 1 }
 }));

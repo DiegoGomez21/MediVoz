@@ -10,6 +10,7 @@ import { getHealthStatus } from "../health/healthService";
 import { requestRecordingPermissionsAsync } from "expo-audio";
 import { speak, transcribeRecording } from "../voice/voiceService";
 import { MIC_TEST_MS } from "../voice/useMicrophoneTestViewModel";
+import { onAlarmCall } from "../notifications/alarmCall";
 import { SettingsScreen } from "./SettingsScreen";
 
 jest.mock("../catalog/catalogService", () => ({ getCatalogStatus: jest.fn(), updateCatalog: jest.fn() }));
@@ -37,8 +38,9 @@ async function render(onBack = jest.fn()) {
   return screen;
 }
 
-// Ajustes agrupa las opciones en secciones plegables; solo "Voz y micrófono" empieza abierta.
+// Lo que casi nadie cambia está en "Más opciones", en secciones plegables.
 async function openSection(screen, title) {
+  await press(screen, "Más opciones");
   await press(screen, title);
 }
 
@@ -61,7 +63,6 @@ describe("SettingsScreen", () => {
 
   it("changes the text size for the whole app", async () => {
     const screen = await render();
-    await openSection(screen, "Pantalla");
 
     await press(screen, "Muy grande");
 
@@ -71,10 +72,12 @@ describe("SettingsScreen", () => {
 
   it("turns on high contrast and turns off vibration", async () => {
     const screen = await render();
-    await openSection(screen, "Pantalla");
 
     await act(async () => {
-      findSwitch(screen, "Alto contraste").props.onValueChange(true);
+      findSwitch(screen, "Colores más fuertes").props.onValueChange(true);
+    });
+    await openSection(screen, "Movimiento y vibración");
+    await act(async () => {
       findSwitch(screen, "Vibración").props.onValueChange(false);
     });
 
@@ -84,6 +87,7 @@ describe("SettingsScreen", () => {
 
   it("uses the AI by default and lets the person turn it off", async () => {
     const screen = await render();
+    await openSection(screen, "Voz de MediVoz");
 
     expect(getSettings().aiEnabled).toBe(true);
     expect(visibleText(screen)).toContain("Para entenderte mejor, MediVoz envía lo que dices a un servicio de inteligencia artificial (OpenCode). No se guarda tu voz ni lo que dices.");
@@ -190,13 +194,13 @@ describe("SettingsScreen", () => {
 
       await runTest(screen);
 
-      expect(visibleText(screen)).toContain("Este teléfono no informa el volumen. La llamada escuchará unos segundos y tendrás el botón «Enviar ya».");
+      expect(visibleText(screen)).toContain("Este teléfono no informa el volumen. La llamada escuchará unos segundos y tendrás el botón «Ya terminé».");
     });
   });
 
   it("explains the selected performance profile", async () => {
     const screen = await render();
-    await openSection(screen, "Pantalla");
+    await openSection(screen, "Movimiento y vibración");
 
     await press(screen, "Ahorro");
 
@@ -206,6 +210,7 @@ describe("SettingsScreen", () => {
 
   it("changes the voice speed and plays a sample", async () => {
     const screen = await render();
+    await openSection(screen, "Voz de MediVoz");
 
     await press(screen, "Lenta");
     await press(screen, "Probar la voz");
@@ -217,25 +222,25 @@ describe("SettingsScreen", () => {
   it("shows the catalog and updates it from the official source", async () => {
     updateCatalog.mockResolvedValue({ total: 1600, source: "official", updated_at: "2026-11-10T15:00:00Z" });
     const screen = await render();
-    await openSection(screen, "Lista de medicamentos");
+    await openSection(screen, "Lista de medicinas");
 
-    expect(visibleText(screen).some((text) => typeof text === "string" && text.startsWith("1525 medicamentos del INVIMA. Es la lista que viene con MediVoz"))).toBe(true);
+    expect(visibleText(screen).some((text) => typeof text === "string" && text.startsWith("1525 medicinas del INVIMA. Es la lista que viene con MediVoz"))).toBe(true);
 
-    await press(screen, "Actualizar la lista de medicamentos");
+    await press(screen, "Actualizar la lista de medicinas");
 
     expect(updateCatalog).toHaveBeenCalledTimes(1);
-    expect(visibleText(screen).some((text) => typeof text === "string" && text.startsWith("1600 medicamentos del INVIMA. Lista actualizada"))).toBe(true);
+    expect(visibleText(screen).some((text) => typeof text === "string" && text.startsWith("1600 medicinas del INVIMA. Lista actualizada"))).toBe(true);
   });
 
   it("keeps the catalog and explains when the official source fails", async () => {
     updateCatalog.mockRejectedValue(new Error("No fue posible consultar la fuente oficial del INVIMA. Se conserva el catálogo actual."));
     const screen = await render();
-    await openSection(screen, "Lista de medicamentos");
+    await openSection(screen, "Lista de medicinas");
 
-    await press(screen, "Actualizar la lista de medicamentos");
+    await press(screen, "Actualizar la lista de medicinas");
 
     expect(visibleText(screen)).toContain("No fue posible consultar la fuente oficial del INVIMA. Se conserva el catálogo actual.");
-    expect(visibleText(screen).some((text) => typeof text === "string" && text.startsWith("1525 medicamentos del INVIMA."))).toBe(true);
+    expect(visibleText(screen).some((text) => typeof text === "string" && text.startsWith("1525 medicinas del INVIMA."))).toBe(true);
   });
 
   it("reports the connection with the server and lets the user retry", async () => {
@@ -268,10 +273,25 @@ describe("SettingsScreen", () => {
     expect(getSettings().highContrast).toBe(false);
   });
 
+  it("tries the alarm without a real dose", async () => {
+    const calls = [];
+    const stop = onAlarmCall((alarm) => calls.push(alarm));
+    const screen = await render();
+
+    await press(screen, "Probar la alarma");
+    stop();
+
+    expect(calls).toEqual([expect.objectContaining({ title: "Hora de tu medicina" })]);
+    expect(calls[0].reminderId).toBeUndefined();
+  });
+
   it("goes back to the previous screen", async () => {
     const onBack = jest.fn();
     const screen = await render(onBack);
 
+    await press(screen, "Más opciones");
+    await press(screen, "Volver");
+    expect(onBack).not.toHaveBeenCalled();
     await press(screen, "Volver");
 
     expect(onBack).toHaveBeenCalledTimes(1);

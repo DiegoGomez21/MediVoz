@@ -1,34 +1,40 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BackHandler, Keyboard, View } from "react-native";
 import { StatusBar } from "expo-status-bar";
-import { BricolageGrotesque_700Bold, BricolageGrotesque_800ExtraBold, useFonts } from "@expo-google-fonts/bricolage-grotesque";
+import * as SplashScreen from "expo-splash-screen";
+import { useFonts } from "@expo-google-fonts/wix-madefor-text/useFonts";
+import { WixMadeforText_400Regular } from "@expo-google-fonts/wix-madefor-text/400Regular";
+import { WixMadeforText_600SemiBold } from "@expo-google-fonts/wix-madefor-text/600SemiBold";
+import { WixMadeforText_700Bold } from "@expo-google-fonts/wix-madefor-text/700Bold";
 import { initialWindowMetrics, SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { ToastHost } from "./src/components/Toast";
+import { CaregiverScreen } from "./src/features/home/CaregiverScreen";
 import { HomeScreen } from "./src/features/home/HomeScreen";
-import { InventoryScreen } from "./src/features/inventory/InventoryScreen";
 import { MedicationsScreen } from "./src/features/medications/MedicationsScreen";
 import { onAlarmCall } from "./src/features/notifications/alarmCall";
 import { startDoseNotifications } from "./src/features/notifications/doseNotifications";
 import { ProfileScreen } from "./src/features/profiles/ProfileScreen";
-import { RemindersScreen } from "./src/features/reminders/RemindersScreen";
 import { SettingsScreen } from "./src/features/settings/SettingsScreen";
 import { VoiceAssistantScreen } from "./src/features/voice/VoiceAssistantScreen";
 import { ScreenActionsProvider } from "./src/navigation/ScreenActions";
 import { TabBar } from "./src/navigation/TabBar";
-import { isReadOnly, loadProfile, useProfile } from "./src/profile/profileStore";
+import { isReadOnly, loadProfile, setProfile, useProfile } from "./src/profile/profileStore";
 import { loadSettings } from "./src/settings/settingsStore";
 import { colors, TAB_BAR_CLEARANCE, useTheme } from "./src/theme";
 
-const TABS = [
-  { key: "home", label: "Hoy", icon: "home", accessibilityLabel: "Abrir inicio" },
-  { key: "medications", label: "Medicinas", icon: "medkit", accessibilityLabel: "Abrir medicamentos" },
-  { key: "reminders", label: "Alarmas", icon: "alarm", accessibilityLabel: "Abrir recordatorios" },
-  { key: "inventory", label: "Inventario", icon: "cube", accessibilityLabel: "Abrir inventario" }
-];
+// La pantalla de inicio de Android se queda hasta que hay letra y ajustes: sin parpadeo en blanco.
+SplashScreen.preventAutoHideAsync().catch(() => {});
+
+const HOME_TAB = { key: "home", label: "Hoy", icon: "today", accessibilityLabel: "Abrir hoy" };
+const MEDICATIONS_TAB = { key: "medications", label: "Medicinas", icon: "medkit", accessibilityLabel: "Abrir medicinas" };
 
 const VOICE_TAB = { key: "voice", label: "Hablar", accessibilityLabel: "Abrir asistente de voz" };
 const HOME = "home";
+const MEDICATIONS = "medications";
+const VOICE = "voice";
+// El día de una sola persona, abierto desde el inicio del cuidador.
+const PERSON = "person";
 const SETTINGS = "settings";
 // "profile" pregunta quién usa el celular; "people" solo cambia la persona atendida.
 const PROFILE = "profile";
@@ -54,6 +60,10 @@ function useKeyboardVisible() {
 
 function AppContent() {
   const [activeSection, setActiveSection] = useState(HOME);
+  // Medicina que se abre desde Hoy: un id, "new" o null para la lista.
+  const [medicationView, setMedicationView] = useState(null);
+  // Cambia con cada visita: tocar "Medicinas" dentro de una medicina vuelve a la lista.
+  const [medicationVisit, setMedicationVisit] = useState(0);
   const sectionBeforeSettings = useRef(HOME);
   // El botón central "Hablar" abre la pantalla de voz y pide iniciar la llamada una sola vez.
   const [voiceStartRequested, setVoiceStartRequested] = useState(false);
@@ -61,7 +71,10 @@ function AppContent() {
   const theme = useTheme();
   const isKeyboardVisible = useKeyboardVisible();
   const profile = useProfile();
+  const isCaregiver = profile.role === "caregiver";
   const goHome = useCallback(() => setActiveSection(HOME), []);
+  // Hoy es el día de la persona: el cuidador llega ahí desde la lista de personas.
+  const goToDay = useCallback(() => setActiveSection(isCaregiver ? PERSON : HOME), [isCaregiver]);
 
   const openSettings = useCallback(() => {
     setActiveSection((current) => {
@@ -73,36 +86,49 @@ function AppContent() {
   }, []);
 
   const selectSection = useCallback((key) => {
-    setVoiceStartRequested(key === "voice");
+    setVoiceStartRequested(key === VOICE);
+    setMedicationView(null);
+    setMedicationVisit((visit) => visit + 1);
     setActiveSection(key);
+  }, []);
+  const openMedication = useCallback((view = null) => {
+    setMedicationView(view);
+    setActiveSection(MEDICATIONS);
+  }, []);
+  const openPerson = useCallback((person) => {
+    setProfile("caregiver", person);
+    setActiveSection(PERSON);
   }, []);
   const clearVoiceStart = useCallback(() => setVoiceStartRequested(false), []);
 
   const closeSettings = useCallback(() => setActiveSection(sectionBeforeSettings.current), []);
 
   // El botón "atrás" de Android vuelve a la pantalla anterior en vez de cerrar la app.
+  // Se registra una sola vez: así las pantallas que abren algo encima (una medicina) responden primero.
+  const activeSectionRef = useRef(activeSection);
+  activeSectionRef.current = activeSection;
   useEffect(() => {
     const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
-      if (activeSection === HOME) {
+      if (activeSectionRef.current === HOME) {
         return false;
       }
-      setActiveSection(activeSection === SETTINGS ? sectionBeforeSettings.current : HOME);
+      setActiveSection(activeSectionRef.current === SETTINGS ? sectionBeforeSettings.current : HOME);
       return true;
     });
     return () => subscription.remove();
-  }, [activeSection]);
+  }, []);
 
   useEffect(() => startDoseNotifications(), []);
   // La alarma de una toma abre la pantalla de voz y arranca la llamada con el anuncio.
   useEffect(() => onAlarmCall((alarm) => {
     setVoiceStartRequested(alarm);
-    setActiveSection("voice");
+    setActiveSection(VOICE);
   }), []);
 
   const screenActions = useMemo(() => ({ openSettings }), [openSettings]);
   // Con el teclado abierto la barra se oculta: en Android quedaría flotando sobre el teclado y tapando el formulario.
   // El familiar solo consulta la pantalla de hoy: sin barra no llega a donde se cambian los datos.
-  const showTabBar = !isKeyboardVisible && !isReadOnly(profile) && activeSection !== PROFILE && activeSection !== PEOPLE;
+  const showTabBar = !isKeyboardVisible && !isReadOnly(profile) && ![VOICE, PROFILE, PEOPLE].includes(activeSection);
 
   if (!profile.role) {
     return (
@@ -115,25 +141,28 @@ function AppContent() {
 
   return (
     <ScreenActionsProvider value={screenActions}>
-      <View style={{ backgroundColor: theme.colors.canvas, flex: 1, paddingTop: insets.top }}>
-        {activeSection === HOME ? <HomeScreen onNavigate={setActiveSection} /> : null}
-        {activeSection === "medications" ? <MedicationsScreen /> : null}
-        {activeSection === "reminders" ? <RemindersScreen /> : null}
-        {activeSection === "inventory" ? <InventoryScreen /> : null}
-        {activeSection === "voice" ? <VoiceAssistantScreen onStartHandled={clearVoiceStart} startRequest={voiceStartRequested} /> : null}
+      <View style={{ backgroundColor: theme.colors.canvas, flex: 1, paddingTop: activeSection === VOICE ? 0 : insets.top }}>
+        {activeSection === HOME && isCaregiver ? <CaregiverScreen onAddPerson={() => setActiveSection(PEOPLE)} onOpenPerson={openPerson} /> : null}
+        {activeSection === PERSON || (activeSection === HOME && !isCaregiver) ? (
+          <HomeScreen onBack={isCaregiver ? goHome : undefined} onNavigate={selectSection} onOpenMedication={openMedication} />
+        ) : null}
+        {activeSection === MEDICATIONS ? (
+          <MedicationsScreen initialView={medicationView} key={`${profile.profileId}-${medicationView}-${medicationVisit}`} onExit={goToDay} onVoice={() => selectSection(VOICE)} />
+        ) : null}
+        {activeSection === VOICE ? <VoiceAssistantScreen onBack={goHome} onStartHandled={clearVoiceStart} startRequest={voiceStartRequested} /> : null}
         {activeSection === SETTINGS ? <SettingsScreen onBack={closeSettings} onChangeProfile={() => setActiveSection(PROFILE)} /> : null}
         {activeSection === PROFILE ? <ProfileScreen onBack={goHome} onDone={goHome} /> : null}
-        {activeSection === PEOPLE ? <ProfileScreen onBack={goHome} onDone={goHome} startAtPeople /> : null}
+        {activeSection === PEOPLE ? <ProfileScreen onBack={goHome} onDone={goToDay} startAtPeople /> : null}
         <ToastHost bottomOffset={showTabBar ? TAB_BAR_CLEARANCE - 24 : 16} />
-        {showTabBar ? <TabBar activeKey={activeSection} onSelect={selectSection} tabs={TABS} voiceTab={VOICE_TAB} /> : null}
-        <StatusBar style="dark" />
+        {showTabBar ? <TabBar activeKey={activeSection === PERSON ? HOME : activeSection} onSelect={selectSection} tabs={[HOME_TAB, MEDICATIONS_TAB]} voiceTab={VOICE_TAB} /> : null}
+        {activeSection === VOICE ? null : <StatusBar style="dark" />}
       </View>
     </ScreenActionsProvider>
   );
 }
 
 export default function App() {
-  const [fontsLoaded, fontError] = useFonts({ BricolageGrotesque_700Bold, BricolageGrotesque_800ExtraBold });
+  const [fontsLoaded, fontError] = useFonts({ WixMadeforText_400Regular, WixMadeforText_600SemiBold, WixMadeforText_700Bold });
   const [settingsReady, setSettingsReady] = useState(false);
 
   useEffect(() => {
@@ -141,7 +170,14 @@ export default function App() {
     Promise.all([loadSettings(), loadProfile()]).finally(() => setSettingsReady(true));
   }, []);
 
-  if (!settingsReady || (!fontsLoaded && !fontError)) {
+  const isReady = settingsReady && (fontsLoaded || Boolean(fontError));
+  useEffect(() => {
+    if (isReady) {
+      SplashScreen.hideAsync().catch(() => {});
+    }
+  }, [isReady]);
+
+  if (!isReady) {
     return <View style={{ backgroundColor: colors.canvas, flex: 1 }} />;
   }
 

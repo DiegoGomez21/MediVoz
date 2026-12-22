@@ -2,32 +2,48 @@ import React from "react";
 import { BackHandler } from "react-native";
 import { act, create } from "react-test-renderer";
 
-import { forgetProfile, setProfile } from "./src/profile/profileStore";
+import { forgetProfile, getProfile, setProfile } from "./src/profile/profileStore";
 import { press } from "./src/testUtils";
 
 import App from "./App";
 
 jest.mock("./src/features/home/HomeScreen", () => ({
-  HomeScreen: () => {
+  HomeScreen: ({ onOpenMedication }) => {
     const { Pressable, Text: MockText } = require("react-native");
     const { useScreenActions: mockUseScreenActions } = require("./src/navigation/ScreenActions");
     const { openSettings } = mockUseScreenActions();
     return (
-      <Pressable accessibilityLabel="Abrir ajustes" onPress={openSettings}>
-        <MockText>Inicio activo</MockText>
-      </Pressable>
+      <>
+        <Pressable accessibilityLabel="Abrir ajustes" onPress={openSettings}>
+          <MockText>Inicio activo</MockText>
+        </Pressable>
+        <Pressable accessibilityLabel="Ver Losartán" onPress={() => onOpenMedication(4)} />
+      </>
     );
   }
 }));
 jest.mock("./src/features/profiles/ProfileScreen", () => ({ ProfileScreen: () => "Elige quién usa MediVoz" }));
+jest.mock("./src/features/home/CaregiverScreen", () => ({
+  CaregiverScreen: ({ onOpenPerson }) => {
+    const { Pressable, Text: MockText } = require("react-native");
+    return (
+      <Pressable accessibilityLabel="Ver a María" onPress={() => onOpenPerson({ id: 2, name: "María" })}>
+        <MockText>Personas a cargo</MockText>
+      </Pressable>
+    );
+  }
+}));
 jest.mock("./src/features/medications/MedicationsScreen", () => ({
-  MedicationsScreen: () => "Medicamentos activos"
-}));
-jest.mock("./src/features/reminders/RemindersScreen", () => ({
-  RemindersScreen: () => "Recordatorios activos"
-}));
-jest.mock("./src/features/inventory/InventoryScreen", () => ({
-  InventoryScreen: () => "Inventario activo"
+  MedicationsScreen: ({ initialView }) => {
+    const { useState } = require("react");
+    const { Pressable, Text: MockText } = require("react-native");
+    const [view, setView] = useState(initialView);
+    return (
+      <Pressable accessibilityLabel="Ver otra medicina" onPress={() => setView(9)}>
+        <MockText>{`Medicinas activas ${view}`}</MockText>
+      </Pressable>
+    );
+  }
 }));
 jest.mock("./src/features/voice/VoiceAssistantScreen", () => ({
   VoiceAssistantScreen: ({ startRequest }) => (startRequest ? "Asistente activo con llamada" : "Asistente activo")
@@ -79,14 +95,14 @@ describe("App", () => {
     jest.restoreAllMocks();
   });
 
-  it("starts on the home section and changes to reminders", async () => {
+  it("starts on the home section and changes to the medicines", async () => {
     await open();
 
     expect(content(app)).toContain("Inicio activo");
 
-    await press(app, "Abrir recordatorios");
+    await press(app, "Abrir medicinas");
 
-    expect(content(app)).toContain("Recordatorios activos");
+    expect(content(app)).toContain("Medicinas activas null");
   });
 
   it("opens the voice assistant section", async () => {
@@ -99,10 +115,8 @@ describe("App", () => {
 
   it("opens the settings from a screen and returns to where the user was", async () => {
     await open();
-    await press(app, "Abrir inventario");
-    expect(content(app)).toContain("Inventario activo");
-
-    await press(app, "Abrir inicio");
+    await press(app, "Abrir medicinas");
+    await press(app, "Abrir hoy");
     await press(app, "Abrir ajustes");
 
     expect(content(app)).toContain("Ajustes activos");
@@ -112,9 +126,37 @@ describe("App", () => {
     expect(content(app)).toContain("Inicio activo");
   });
 
+  it("opens a medicine from the day, and the whole list from the bar", async () => {
+    await open();
+
+    await press(app, "Ver Losartán");
+    expect(content(app)).toContain("Medicinas activas 4");
+
+    await press(app, "Abrir medicinas");
+    expect(content(app)).toContain("Medicinas activas null");
+
+    await press(app, "Ver otra medicina");
+    expect(content(app)).toContain("Medicinas activas 9");
+    await press(app, "Abrir medicinas");
+    expect(content(app)).toContain("Medicinas activas null");
+  });
+
+  it("takes a caregiver from everyone in their care to one person and back", async () => {
+    setProfile("caregiver", { id: 1, name: "Diego" });
+    await open();
+    expect(content(app)).toContain("Personas a cargo");
+
+    await press(app, "Ver a María");
+    expect(content(app)).toContain("Inicio activo");
+    expect(getProfile()).toEqual({ role: "caregiver", profileId: 2, name: "María" });
+
+    expect(await pressHardwareBack()).toBe(true);
+    expect(content(app)).toContain("Personas a cargo");
+  });
+
   it("uses the Android back button to return home instead of closing the app", async () => {
     await open();
-    await press(app, "Abrir medicamentos");
+    await press(app, "Abrir medicinas");
 
     expect(await pressHardwareBack()).toBe(true);
     expect(content(app)).toContain("Inicio activo");

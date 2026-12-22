@@ -53,7 +53,7 @@ describe("ProfileScreen", () => {
     renameProfile.mockResolvedValue({ id: 1, name: "Diego" });
     const screen = await render();
 
-    await press(screen, "Yo tomo los medicamentos");
+    await press(screen, "Yo tomo las medicinas");
     expect(findButton(screen, "Elegir a Mi perfil")).toBeUndefined();
     await typeInto(screen, "Nombre", "Diego");
     await press(screen, "Continuar");
