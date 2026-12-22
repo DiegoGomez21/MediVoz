@@ -74,7 +74,7 @@ def test_voice_command_reports_what_is_left_of_every_medication(client: TestClie
     assert run_command(client, "¿Cuántas pastillas me quedan?")["response_text"] == "No se está acabando ninguna. Losartán: te quedan 12 unidades."
 
     create_medication(client, "Metformina", stock=1)
-    assert run_command(client, "¿Cuántas pastillas me quedan?")["response_text"] == "Se están acabando: Metformina. Es hora de comprar más."
+    assert run_command(client, "¿Cuántas pastillas me quedan?")["response_text"] == "Se están acabando. Metformina: te queda 1 unidad. Es hora de comprar más."
 
 
 def test_voice_command_reports_next_dose(client: TestClient):

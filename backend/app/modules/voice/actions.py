@@ -102,12 +102,12 @@ def check_inventory(db: Session, medication: Medication | None) -> tuple[bool, s
     if not medications:
         return True, "Todavía no tienes medicamentos guardados."
 
-    low_stock = [medication.name for medication in medications if medication.is_stock_low]
-    if low_stock:
-        return True, f"Se están acabando: {', '.join(low_stock)}. Es hora de comprar más."
+    low_stock = [medication for medication in medications if medication.is_stock_low]
     # Read aloud, so a long list stays short: the rest is on the medicines screen.
-    amounts = [f"{medication.name}: {_remaining(medication.stock_quantity).lower()}" for medication in medications[:MAX_SPOKEN_STOCK]]
-    return True, f"No se está acabando ninguna. {'. '.join(amounts)}."
+    amounts = ". ".join(f"{medication.name}: {_remaining(medication.stock_quantity).lower()}" for medication in (low_stock or medications)[:MAX_SPOKEN_STOCK])
+    if low_stock:
+        return True, f"Se están acabando. {amounts}. Es hora de comprar más."
+    return True, f"No se está acabando ninguna. {amounts}."
 
 
 def create_reminder(db: Session, medication: Medication | None, time_of_day: str | None) -> tuple[bool, str]:
