@@ -154,7 +154,7 @@ def test_says_in_spanish_when_transcription_is_not_configured(client: TestClient
     response = client.post("/voice/transcribe", json={"audio_base64": AUDIO, "format": "m4a"})
 
     assert response.status_code == 503
-    assert response.json()["detail"] == "El reconocimiento de voz no está disponible. Escribe tu orden."
+    assert response.json()["detail"] == "Ahora no puedo escucharte. Toca «Escribir» y te ayudo igual."
 
 
 def test_failed_or_silent_audio_asks_to_repeat(client: TestClient, fake_stt, monkeypatch: pytest.MonkeyPatch):

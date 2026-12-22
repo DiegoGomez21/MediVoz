@@ -43,7 +43,7 @@ def transcribe_voice(audio_in: TranscribeRequest, db: Session = Depends(get_db))
     except stt.SilentRecording:
         raise HTTPException(status_code=503, detail=stt.SILENT_MESSAGE)
     except stt.TranscriptionUnavailable:
-        raise HTTPException(status_code=503, detail="El reconocimiento de voz no está disponible. Escribe tu orden.")
+        raise HTTPException(status_code=503, detail="Ahora no puedo escucharte. Toca «Escribir» y te ayudo igual.")
     if text is None:
         raise HTTPException(status_code=503, detail="No te entendí. Inténtalo de nuevo, hablando cerca del teléfono.")
     return TranscribeResponse(text=text)
