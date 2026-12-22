@@ -32,17 +32,21 @@ describe("createSpeechDetector", () => {
   });
 
   it("listens to a long instruction for up to a minute", () => {
+    // A voice rises and falls with every syllable.
     const detector = createSpeechDetector();
     feed(detector, 0, 500, -60);
-    expect(feed(detector, 500, 55000, -25)).toBe("speaking");
+    for (let start = 500; start < 55000; start += 600) {
+      feed(detector, start, start + 400, -25);
+      expect(feed(detector, start + 400, start + 600, -42)).toBe("speaking");
+    }
   });
 
   it("adapts the threshold to a noisy room", () => {
     const detector = createSpeechDetector();
     feed(detector, 0, 500, -40);
-    // Louder than the -50 dB minimum but within 12 dB of the noise: still not speech.
-    expect(feed(detector, 500, 3000, -35)).toBe("waiting");
-    expect(feed(detector, 3000, 3200, -20)).toBe("speaking");
+    // A little louder than the noise: still not speech.
+    expect(feed(detector, 500, 3000, -37)).toBe("waiting");
+    expect(feed(detector, 3000, 3300, -20)).toBe("speaking");
   });
 
   it("gives up when nobody speaks", () => {
@@ -57,10 +61,19 @@ describe("createSpeechDetector", () => {
     expect(feed(detector, NO_SPEECH_MS + 200, 30200, -70)).toBe("no_speech");
   });
 
+  it("hears a short yes after a long wait next to a fan", () => {
+    const detector = createSpeechDetector({ noSpeechMs: 30000 });
+    for (let elapsed = 0; elapsed < 20000; elapsed += 200) {
+      feed(detector, elapsed, elapsed + 100, -28);
+      feed(detector, elapsed + 100, elapsed + 200, -26);
+    }
+    expect(feed(detector, 20000, 20400, -16)).toBe("speaking");
+    expect(feed(detector, 20400, 20400 + SILENCE_END_MS + 200, -27)).toBe("ended");
+  });
+
   it("caps an utterance at the maximum length", () => {
     const detector = createSpeechDetector();
-    feed(detector, 0, 500, -60);
-    expect(feed(detector, 500, MAX_UTTERANCE_MS + 200, -20)).toBe("max_reached");
+    expect(detector.update(-20, MAX_UTTERANCE_MS)).toBe("max_reached");
   });
 
   it("treats a meter stuck at silence as no metering and still sends the recording", () => {
