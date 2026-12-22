@@ -133,3 +133,9 @@ User quotes are verbatim (Spanish). Everything else is the parent's design decis
   - Seen in Chrome with a recorded voice as the microphone: hears, registers, shows "Toma registrada", and the same phrase again registers nothing.
   - Risk: item 3 (`listar_medicamentos` and three other read-only tools left the agent; only the model used them. `alarm_reminder_id` is optional, so older apps keep working).
   - Not checked: a physical phone.
+- L32 (2026-12-22, user, verbatim): "Haz que se hagan pruebas con voces más parecidas a la realidad, con dificultard para respirar con ruido de fondo y que pueda mantener un foco, obviamente mejorando el stt y la regla y el flujo además si pública los cambios pero wuiseor que sigamos trabajando sobre la app, el tema del rendimiento y el guardado de voz ahora me preocupa, necesito una aplicación muy bien optimizada y que sirva para apple como para Android, puede smejorar el rendimiento?"
+  - Listening, focus and the dose rule: see ADR-016. The dose nobody mentioned was already happening in the published version.
+  - Recordings: `expo-audio` left every phrase in the phone's cache; now deleted after each phrase and when the app opens.
+  - Performance: the level no longer redraws the voice screen 8 times a second; asking something no longer reloads every screen nor reschedules the alarms; time limits on requests; screens show the last data at once; one icon font instead of 20; the server keeps its connection to the models open.
+  - iPhone: identifier, Focus permission for dose alerts, sound with the silent switch on. `expo export -p ios` and `expo-doctor` 20/20 pass. Not compiled: it needs a Mac or EAS and an Apple Developer account.
+  - Risk: item 3 (the agent now refuses `registrar_toma` without evidence in the phrase; pinned with tests).

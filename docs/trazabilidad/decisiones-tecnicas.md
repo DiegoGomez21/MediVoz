@@ -149,3 +149,22 @@ Cada decisión registra el contexto, las alternativas consideradas, lo elegido y
 
 **Medición:** `scripts/agent_bench.py`, 19 escenarios, `gpt-6-luna`: 57/57 en 3 corridas, con una mediana de 2,2–2,3 s. La repetición de la compra bajó de 19/20 a 0/20.
 **Consecuencias:** borrar medicinas y cambiar la dosis siguen siendo solo de pantalla, a propósito. Con las reglas (sin permiso de IA o sin proveedor), una frase con dos pedidos puede entenderse a medias.
+
+## ADR-016 · Escuchar en una casa real: voz sin aliento, ruido y foco (2026-12-22)
+
+**Contexto:** las pruebas de voz usaban frases limpias. `backend/scripts/voice_bench.py` crea grabaciones difíciles (voz mayor, sin aliento, muy baja, con ventilador, calle, cocina, música, televisor o familia) con voces sintéticas y mide cuántas quedan útiles. Mostró cuatro problemas: con ruido, el micrófono de Android casi nunca detectaba el final de la frase; el servidor transcribía el televisor; el modelo de audio escribía medicinas que nadie dijo, copiadas de la lista de ayuda; y a veces perdía el «no».
+**Decisión:**
+- El fin de la frase se decide comparando con el ruido del cuarto y con la voz de quien habla, sin niveles fijos. Sirve con el pico que mide Android y con el promedio que mide iPhone.
+- El servidor quita el ruido constante (12 dB), sube la voz con una sola ganancia y baja el cuarto en las pausas. Todo relativo a cada grabación.
+- La instrucción del modelo pide a la persona más cercana al teléfono e ignorar televisor y otras voces.
+- Una respuesta que solo enumera medicinas de la lista («Losartán, Metformina.») se descarta y se pide repetir.
+- **Una toma solo se registra si la persona dijo que la tomó o contestó a esa pregunta.** Lo comprueba el servidor, no el modelo. Una pregunta («¿cuántas me quedan?») no puede cambiar ningún dato.
+- El teléfono borra cada grabación al terminar la frase, aunque falle el envío, y al abrir la app borra las que hayan quedado (RNF-02).
+
+**Medición:**
+- Fin de la frase, 192 escuchas con grabaciones que no se usaron para ajustar: las que nunca terminaban bajaron de 67 a 8, y las cortadas antes de tiempo, de 5 a 2.
+- Transcripción útil: 133 de 192 frente a 128 antes, una diferencia que está dentro de la variación entre corridas. La mejora clara es en voz muy baja (de 10 a 14 de 16) y en no transcribir un televisor solo.
+- Al preguntar «¿cuántas pastillas de losartán me quedan?», el modelo registraba una toma en 4 de 14 intentos; ahora, 0 de 14.
+- `agent_bench.py`, ahora con 24 escenarios: 24/24.
+
+**Consecuencias:** un televisor tan fuerte como la voz sigue sin entenderse (0 de 16): MediVoz pide repetir. Los golpes de cocina seguidos pueden alargar la escucha; queda el botón «Ya terminé». Quitar la lista de medicinas empeoró los nombres (88 de 192) y el modelo grande no fue mejor y rechazó peticiones por límite de uso. Las voces son sintéticas: falta probar con personas mayores.
