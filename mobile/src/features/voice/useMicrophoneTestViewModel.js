@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { requestRecordingPermissionsAsync, setAudioModeAsync, useAudioRecorder } from "expo-audio";
+import { requestRecordingPermissionsAsync, useAudioRecorder } from "expo-audio";
 
+import { getSettings } from "../../settings/settingsStore";
+import { closeMicrophone, headsetInUse, openMicrophone } from "./microphone";
 import { audioLevelOf, LEVEL_POLL_MS, SPEECH_RECORDING } from "./useVoiceAssistantViewModel";
 import { discardRecording, stopSpeaking, transcribeRecording } from "./voiceService";
 
@@ -25,12 +27,13 @@ function levelOf(peak) {
 export function useMicrophoneTestViewModel() {
   const recorder = useAudioRecorder(SPEECH_RECORDING);
   const [audioLevel, setAudioLevel] = useState(0);
-  // idle → listening → transcribing → done
+  // idle → opening → listening → transcribing → done
   const [phase, setPhase] = useState("idle");
   const [result, setResult] = useState(null);
   const peak = useRef(-Infinity);
   const timer = useRef(null);
   const listening = useRef(false);
+  const mounted = useRef(true);
 
   useEffect(() => {
     if (phase !== "listening") {
@@ -54,13 +57,20 @@ export function useMicrophoneTestViewModel() {
     clearTimeout(timer.current);
     setPhase("transcribing");
     const level = levelOf(peak.current);
+    const wantsBluetooth = getSettings().microphone === "bluetooth";
+    // Antes de parar: solo mientras graba se sabe por dónde entra la voz.
+    const headset = wantsBluetooth ? await headsetInUse(recorder).catch(() => null) : null;
+    const source = wantsBluetooth ? { headset } : null;
     try {
-      await recorder.stop();
-      await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true });
+      try {
+        await recorder.stop();
+      } finally {
+        await closeMicrophone();
+      }
       const text = await transcribeRecording(recorder.uri);
-      setResult({ permission: true, level, text, error: null });
+      setResult({ permission: true, level, source, text, error: null });
     } catch (error) {
-      setResult({ permission: true, level, text: null, error: error instanceof Error && error.message ? error.message : "No pude entender la grabación. Inténtalo de nuevo." });
+      setResult({ permission: true, level, source, text: null, error: error instanceof Error && error.message ? error.message : "No pude entender la grabación. Inténtalo de nuevo." });
     }
     setPhase("done");
   }, [recorder]);
@@ -68,6 +78,7 @@ export function useMicrophoneTestViewModel() {
   const start = useCallback(async () => {
     stopSpeaking();
     setResult(null);
+    setPhase("opening");
     try {
       const permission = await requestRecordingPermissionsAsync();
       if (!permission.granted) {
@@ -75,9 +86,11 @@ export function useMicrophoneTestViewModel() {
         setPhase("done");
         return;
       }
-      await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
-      await recorder.prepareToRecordAsync();
-      recorder.record();
+      const opened = await openMicrophone(recorder, () => mounted.current);
+      if (!opened) {
+        await closeMicrophone();
+        return;
+      }
     } catch (error) {
       console.warn("MediVoz: microphone test could not start recording", error);
       setResult({ permission: true, level: null, text: null, error: "No fue posible abrir el micrófono. Cierra otras apps que lo usen e inténtalo de nuevo." });
@@ -91,14 +104,21 @@ export function useMicrophoneTestViewModel() {
   }, [finish, recorder]);
 
   // Salir de Ajustes a mitad de la prueba no deja el micrófono abierto.
-  useEffect(() => () => {
-    clearTimeout(timer.current);
-    if (listening.current) {
-      listening.current = false;
-      recorder.stop().catch(() => {}).finally(() => discardRecording(recorder.uri));
-    }
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      clearTimeout(timer.current);
+      if (listening.current) {
+        listening.current = false;
+        recorder.stop().catch(() => {}).finally(() => {
+          discardRecording(recorder.uri);
+          closeMicrophone().catch(() => {});
+        });
+      }
+    };
   }, [recorder]);
 
-  const ok = Boolean(result && result.permission && result.text && result.level !== "low" && result.level !== "silent");
+  const ok = Boolean(result && result.permission && result.text && result.level !== "low" && result.level !== "silent" && (!result.source || result.source.headset));
   return { phase, result, ok, audioLevel, start, finish };
 }

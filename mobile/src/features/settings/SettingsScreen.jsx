@@ -132,8 +132,12 @@ export function SettingsScreen({ onBack, onChangeProfile }) {
       </Surface>
 
       <Surface style={styles.card}>
-        <Text accessibilityRole="header" style={styles.label}>Comprobar que todo funciona</Text>
+        <Text accessibilityRole="header" style={styles.label}>Micrófono</Text>
         <MicrophoneTest />
+      </Surface>
+
+      <Surface style={styles.card}>
+        <Text accessibilityRole="header" style={styles.label}>Comprobar la alarma</Text>
         <Button accessibilityLabel="Probar la alarma" icon="alarm-outline" onPress={() => requestAlarmCall(ALARM_SAMPLE)} title="Probar la alarma" variant="secondary" />
         <LockedAlarmTest />
       </Surface>

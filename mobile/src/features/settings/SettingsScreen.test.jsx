@@ -18,7 +18,8 @@ jest.mock("../catalog/catalogService", () => ({ getCatalogStatus: jest.fn(), upd
 jest.mock("../health/healthService", () => ({ getHealthStatus: jest.fn() }));
 jest.mock("../voice/voiceService", () => ({ discardRecording: jest.fn(), listSpanishVoices: jest.fn(), speak: jest.fn(), stopSpeaking: jest.fn(), transcribeRecording: jest.fn() }));
 
-const mockRecorder = { prepareToRecordAsync: jest.fn(), record: jest.fn(), stop: jest.fn(), getStatus: () => mockRecorderState, uri: "file:///cache/mic-test.m4a" };
+const mockRecorder = { prepareToRecordAsync: jest.fn(), record: jest.fn(), stop: jest.fn(), getStatus: () => mockRecorderState, getAvailableInputs: () => mockInputs, getCurrentInput: jest.fn(), setInput: jest.fn(), uri: "file:///cache/mic-test.m4a" };
+const mockInputs = [{ uid: "Built-In Microphone" }, { uid: "AA:BB-tsco" }];
 const mockRecorderState = { metering: -20 };
 jest.mock("expo-audio", () => ({
   RecordingPresets: { HIGH_QUALITY: {} },
@@ -145,6 +146,31 @@ describe("SettingsScreen", () => {
       expect(text).toContain("Todo funciona. Ya puedes hablar con MediVoz.");
     });
 
+    it("records with the Bluetooth headset and says which one it heard", async () => {
+      mockRecorder.getCurrentInput.mockResolvedValue({ name: "Audífonos de Ana", type: "BluetoothHFP" });
+      const screen = await render();
+
+      await press(screen, "Audífonos Bluetooth");
+      await runTest(screen);
+
+      expect(getSettings().microphone).toBe("bluetooth");
+      expect(mockRecorder.setInput).toHaveBeenCalledWith("AA:BB-tsco");
+      expect(visibleText(screen)).toEqual(expect.arrayContaining(["Te escuché por «Audífonos de Ana».", "Todo funciona. Ya puedes hablar con MediVoz."]));
+    });
+
+    it("says it used the phone when no headset is connected", async () => {
+      mockRecorder.getCurrentInput.mockResolvedValue({ name: "iPhone", type: "MicrophoneBuiltIn" });
+      const screen = await render();
+
+      await press(screen, "Audífonos Bluetooth");
+      await runTest(screen);
+
+      const text = visibleText(screen);
+      expect(text).toContain("No encontré audífonos Bluetooth con micrófono, así que usé el del celular. Conéctalos y prueba otra vez.");
+      expect(text).toContain("Entendí: «Ya me tomé el losartán»");
+      expect(text).not.toContain("Todo funciona. Ya puedes hablar con MediVoz.");
+    });
+
     it("lets the person stop the test early", async () => {
       const screen = await render();
 
@@ -176,7 +202,7 @@ describe("SettingsScreen", () => {
       await runTest(screen);
 
       const text = visibleText(screen);
-      expect(text).toContain("Se oyó muy bajo. Habla más cerca del teléfono.");
+      expect(text).toContain("Se oyó muy bajo. Habla más cerca del micrófono.");
       expect(text).toContain("No te entendí. Inténtalo de nuevo, hablando cerca del teléfono.");
       expect(text).not.toContain("Todo funciona. Ya puedes hablar con MediVoz.");
     });

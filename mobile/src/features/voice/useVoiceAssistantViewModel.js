@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioRecorder } from "expo-audio";
+import { RecordingPresets, requestRecordingPermissionsAsync, useAudioRecorder } from "expo-audio";
 import { useSharedValue } from "react-native-reanimated";
 
 import { ApiError } from "../../api/client";
 import { getSettings, updateSetting, useSettings } from "../../settings/settingsStore";
 import { snoozeAlarm } from "../notifications/doseNotifications";
+import { closeMicrophone, openMicrophone } from "./microphone";
 import { createSpeechDetector, NO_SPEECH_MS } from "./speechDetector";
 import { discardRecording, playAlarm, runVoiceChat, runVoiceCommand, speak, stopSpeaking, transcribeRecording } from "./voiceService";
 
@@ -28,6 +29,7 @@ const HISTORY_TEXT_MAX = 500;
 const NO_SPEECH_TEXT = "Cuando quieras seguir, toca «Hablar».";
 const FIRST_NUDGE_TEXT = "Te escucho. Puedes decirme, por ejemplo: «¿qué me toca ahora?».";
 const REPEAT_TEXT = "No te entendí bien. ¿Me lo repites?";
+const NO_HEADSET_TEXT = "No encontré tu micrófono Bluetooth. Te escucho por el celular.";
 const CANNOT_ALERT_TEXT = "No puedo volver a avisarte: los avisos de MediVoz están apagados en los ajustes del celular.";
 // Un silencio largo en una llamada parece que se cayó: pasado este tiempo, MediVoz avisa que sigue ahí.
 const WAIT_TEXT = "Dame un momento.";
@@ -75,7 +77,7 @@ export function useVoiceAssistantViewModel() {
   const [messages, setMessages] = useState([]);
   const [isProcessing, setIsProcessing] = useState(false);
   // La preferencia de voz vive en Ajustes, así se conserva entre sesiones.
-  const { speechEnabled: isSpeechEnabled, aiEnabled } = useSettings();
+  const { speechEnabled: isSpeechEnabled, aiEnabled, microphone } = useSettings();
   const [errorMessage, setErrorMessage] = useState(null);
   const [pending, setPending] = useState(null);
   const nextMessageId = useRef(1);
@@ -96,6 +98,7 @@ export function useVoiceAssistantViewModel() {
   const hasSpoken = useRef(false);
   const wasNudged = useRef(false);
   const repeats = useRef(0);
+  const toldNoHeadset = useRef(false);
 
   const changeMessages = useCallback((change) => {
     messagesRef.current = change(messagesRef.current);
@@ -119,9 +122,11 @@ export function useVoiceAssistantViewModel() {
 
   const finishRecording = useCallback(async () => {
     setIsListening(false);
-    await recorder.stop();
-    // Sin esto, la respuesta hablada saldría por el auricular y muy baja.
-    await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true });
+    try {
+      await recorder.stop();
+    } finally {
+      await closeMicrophone();
+    }
   }, [recorder]);
 
   // Termina la llamada ya: grabación, voz y temporizadores.
@@ -157,15 +162,14 @@ export function useVoiceAssistantViewModel() {
     stopSpeaking();
     setIsSpeaking(false);
     setErrorMessage(null);
+    let opened;
     try {
       const permission = await requestRecordingPermissionsAsync();
       if (!permission.granted) {
         failCall("MediVoz necesita permiso para usar el micrófono. Actívalo en los ajustes del teléfono.");
         return;
       }
-      await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
-      await recorder.prepareToRecordAsync();
-      recorder.record();
+      opened = await openMicrophone(recorder, () => id === callId.current);
     } catch (error) {
       console.warn("MediVoz: could not start recording", error);
       if (id === callId.current) {
@@ -174,16 +178,26 @@ export function useVoiceAssistantViewModel() {
       return;
     }
     if (id !== callId.current) {
-      await recorder.stop();
-      discardRecording(recorder.uri);
+      if (opened) {
+        await recorder.stop();
+        discardRecording(recorder.uri);
+      }
+      if (!callActive.current) {
+        await closeMicrophone();
+      }
       return;
+    }
+    if (!opened.usesChosen && !toldNoHeadset.current) {
+      toldNoHeadset.current = true;
+      // En la conversación: un aviso flotante taparía el botón para colgar.
+      addMessage({ role: "assistant", text: NO_HEADSET_TEXT, success: true, isLocal: true });
     }
     detector.current = createSpeechDetector({ noSpeechMs: noSpeechMs.current });
     noSpeechMs.current = NO_SPEECH_MS;
     startedAt.current = Date.now();
     listeningRef.current = true;
     setIsListening(true);
-  }, [failCall, recorder]);
+  }, [addMessage, failCall, recorder]);
 
   // Dice la respuesta y, al terminar de hablar, vuelve a escuchar salvo que la llamada acabe.
   const continueCall = useCallback((text, isLast, id) => {
@@ -287,6 +301,7 @@ export function useVoiceAssistantViewModel() {
     hasSpoken.current = false;
     wasNudged.current = false;
     repeats.current = 0;
+    toldNoHeadset.current = false;
     setInCall(true);
     if (!alarm?.text) {
       await listen(id);
@@ -412,7 +427,7 @@ export function useVoiceAssistantViewModel() {
   endConversationRef.current = endConversation;
   useEffect(() => () => endConversationRef.current(), []);
 
-  const callState = isListening ? "listening" : isTranscribing ? "transcribing" : isProcessing ? "thinking" : isSpeaking ? "speaking" : "listening";
+  const callState = isListening ? "listening" : isTranscribing ? "transcribing" : isProcessing ? "thinking" : isSpeaking ? "speaking" : microphone === "bluetooth" ? "connecting" : "listening";
 
   return {
     commandText,

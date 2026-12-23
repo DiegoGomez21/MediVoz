@@ -42,6 +42,11 @@ export const SPEECH_VOLUMES = [
   { value: "alto", label: "Alto", volume: 1 }
 ];
 
+export const MICROPHONES = [
+  { value: "celular", label: "Celular" },
+  { value: "bluetooth", label: "Audífonos", accessibilityLabel: "Audífonos Bluetooth" }
+];
+
 // Cuánto espera el micrófono abierto después de una alarma antes de colgar.
 export const ALARM_WAITS = [
   { value: 15, label: "15 s" },
@@ -61,6 +66,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   speechVolume: "alto",
   // Identificador de una voz del celular; null deja que MediVoz elija.
   speechVoice: null,
+  microphone: "celular",
   // Off by default: the conversation only goes to the AI provider with explicit consent.
   // On by default so voice works when the app opens; Ajustes explains it and turns it off.
   aiEnabled: true,
@@ -78,6 +84,7 @@ const ALLOWED_VALUES = {
   speechRate: SPEECH_RATES.map((option) => option.value),
   speechPitch: SPEECH_PITCHES.map((option) => option.value),
   speechVolume: SPEECH_VOLUMES.map((option) => option.value),
+  microphone: MICROPHONES.map((option) => option.value),
   aiEnabled: [true, false],
   alarmCallEnabled: [true, false],
   alarmWaitSeconds: ALARM_WAITS.map((option) => option.value)

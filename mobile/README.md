@@ -50,6 +50,10 @@ npm test -- --runInBand
 
 `check:js-only` confirma que el frontend no conserva archivos, configuracion o dependencias directas de TypeScript.
 
+## Microfono Bluetooth
+
+`modules/bluetooth-microphone` es un modulo nativo propio para Android: enciende el microfono de unos audifonos Bluetooth, algo que `setInput` de `expo-audio` no logra desde Android 12. En iPhone basta `expo-audio`. Ver ADR-021.
+
 ## Alarmas en Android
 
 `modules/dose-alarm` es un modulo nativo propio (una clase en Kotlin) que reemplaza al receptor de `expo-notifications`:

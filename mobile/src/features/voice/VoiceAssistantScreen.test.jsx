@@ -26,7 +26,7 @@ jest.mock("./voiceService", () => ({
   transcribeRecording: jest.fn()
 }));
 
-const mockRecorder = { prepareToRecordAsync: jest.fn(), record: jest.fn(), stop: jest.fn(), getStatus: () => mockRecorderState, uri: "file:///cache/recording-1.m4a" };
+const mockRecorder = { prepareToRecordAsync: jest.fn(), record: jest.fn(), stop: jest.fn(), getStatus: () => mockRecorderState, getAvailableInputs: () => [], uri: "file:///cache/recording-1.m4a" };
 const mockRecorderState = { metering: -20 };
 const DEFAULT_METERING = -20;
 jest.mock("expo-audio", () => ({
@@ -338,6 +338,23 @@ describe("VoiceAssistantScreen", () => {
       expect(findButton(screen, "Terminar la conversación")).toBeTruthy();
       expect(findButton(screen, "Ya terminé")).toBeTruthy();
       expect(screen.root.findAllByType(TextInput)).toHaveLength(0);
+    });
+
+    it("listens through the phone and says so once when the Bluetooth microphone is missing", async () => {
+      updateSetting("microphone", "bluetooth");
+      const screen = await openCall();
+      const notices = () => visibleText(screen).filter((text) => text === "No encontré tu micrófono Bluetooth. Te escucho por el celular.");
+
+      expect(mockRecorder.record).toHaveBeenCalledTimes(1);
+      expect(notices()).toHaveLength(1);
+
+      await sayAPhrase();
+      await act(async () => {
+        speak.mock.calls[0][1].onDone();
+      });
+
+      expect(mockRecorder.record).toHaveBeenCalledTimes(2);
+      expect(notices()).toHaveLength(1);
     });
 
     it("deletes the recording when nobody spoke or the call ends before sending it", async () => {

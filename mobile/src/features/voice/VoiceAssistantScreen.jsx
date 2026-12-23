@@ -18,6 +18,7 @@ import { Pulse, VoiceBars } from "./VoiceBars";
 const GREETING = "Hola. Puedes decirme, por ejemplo, «ya me tomé la metformina» o «¿qué me toca ahora?».";
 
 const CALL_LABELS = {
+  connecting: "Conectando tu micrófono...",
   listening: "Te escucho",
   transcribing: "Entendiendo lo que dijiste...",
   thinking: "Pensando...",

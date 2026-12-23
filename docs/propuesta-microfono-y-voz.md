@@ -5,7 +5,7 @@ Fecha: 2026-12-23. Los precios son de esa fecha, sin envío ni impuestos.
 ## Recomendación
 
 1. Cambiar el modelo de voz a `whisper-large-v3-turbo`, con saldo prepago de OpenCode. La suscripción Go se queda para el asistente.
-2. Probar primero con unos audífonos Bluetooth con micrófono que ya se tengan: no cuesta nada y sirve para medir la mejora.
+2. Probar primero con unos audífonos Bluetooth con micrófono que ya se tengan: no cuesta nada y sirve para medir la mejora. La app ya los admite en Android y iPhone desde la 0.7.0 (Ajustes, «Micrófono»).
 3. Si mejora, comprar un solo Inrico B01 para probarlo colgado. El M5StickS3 queda como prototipo propio, porque hay que modificar su programa.
 
 ## Por qué el micrófono debe estar cerca
@@ -24,8 +24,8 @@ En un reloj o manilla, la persona debe acercar la mano a la boca. Colgado al cue
 
 | Opción | Precio | A favor | En contra |
 |---|---|---|---|
-| Parlante Bluetooth pequeño con «manos libres» | Desde [17.574 COP](https://listado.mercadolibre.com.co/mini-parlantes-bluetooth), visto en el buscador | Lo más barato. `expo-audio` ya permite elegir un micrófono Bluetooth: cambio pequeño en la app | Muchos no traen micrófono: la «entrada para micrófono» es para uno externo, y el [JBL Clip 5](https://support.jbl.com/us/en/speakers/speakers-portable/CLIP-5.html) no tiene. Ningún modelo genérico confirmado |
-| Inrico B01 (micrófono con parlante, botón grande y SOS) | 42 a 85 USD según la tienda ([eBay](https://www.ebay.com/itm/406669843032), [Mobilewave](https://mobilewave.net/product/inrico-b01-speaker-microphone/)). Sin vendedor colombiano encontrado | [Ficha del fabricante](https://inricosolutions.com/file/upload/2026-07/16/202607160952056521.pdf): manos libres, gancho, 100 g, 2000 mAh, resiste salpicaduras (IP54), 10 m | Solo Android; el B02 agrega iPhone. No está comprobado que sus botones lleguen a MediVoz |
+| Parlante Bluetooth pequeño con «manos libres» | Desde [17.574 COP](https://listado.mercadolibre.com.co/mini-parlantes-bluetooth), visto en el buscador | Lo más barato. La app ya puede usar un micrófono Bluetooth | Muchos no traen micrófono: la «entrada para micrófono» es para uno externo, y el [JBL Clip 5](https://support.jbl.com/us/en/speakers/speakers-portable/CLIP-5.html) no tiene. Ningún modelo genérico confirmado |
+| Inrico B01 (micrófono con parlante, botón grande y SOS) | 42 a 85 USD según la tienda ([eBay](https://www.ebay.com/itm/406669843032), [Mobilewave](https://mobilewave.net/product/inrico-b01-speaker-microphone/)). Sin vendedor colombiano encontrado | [Ficha del fabricante](https://inricosolutions.com/file/upload/2026-07/16/202607160952056521.pdf): manos libres, gancho, 100 g, 2000 mAh, resiste salpicaduras (IP54), 10 m | Solo Android; con iPhone hay que comprar el B02. No está comprobado que sus botones lleguen a MediVoz |
 | M5StickS3 | 21,50 USD habitual, hasta 29 USD ([reseña](https://www.cnx-software.com/2026/01/23/m5stack-sticks3-esp32-s3-mini-iot-dev-kit-features-1-14-inch-color-display-speaker-and-mic-for-voice-interaction/)) | [20 g, micrófono, parlante, dos botones y wifi](https://docs.m5stack.com/en/core/StickS3). No necesita el celular. Hay [programa abierto](https://github.com/78/xiaozhi-esp32) con español | El servidor no puede iniciar el recordatorio hablado sin modificar ese programa. Batería de 250 mAh sin duración publicada. Volumen por debajo de 75 % con batería para que no se reinicie. Sin correa |
 | Waveshare AMOLED 2.06 | [30 a 32 USD](https://www.waveshare.com/esp32-s3-touch-amoled-2.06.htm) | Trae correa, dos micrófonos, parlante y dos botones | Parece un reloj inteligente. Misma programación que el anterior |
 | Omi | [129 USD](https://www.omi.me/) | Collar abierto, 2 a 3 días de batería | No menciona parlante. Caro |

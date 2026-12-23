@@ -244,3 +244,18 @@ Cada decisión registra el contexto, las alternativas consideradas, lo elegido y
   - Las voces reales son grabaciones públicas leídas, no de adultos mayores, y los modelos abiertos pudieron conocerlas en su entrenamiento.
   - Whisper tarda 8 a 12 s por frase en un procesador de 6 núcleos: no sirve en el servidor sin tarjeta gráfica. Parakeet tarda menos de 1 s, pero transcribe el televisor en vez de la persona.
   - «Glibenclamida» falla en todos. El modelo actual llegó a escribir otra medicina real («ibuprofeno», «rivaroxabán»); los otros escriben un nombre parecido, que el catálogo puede corregir.
+
+## ADR-021 · Elegir el micrófono: celular o audífonos Bluetooth (2026-12-23)
+
+- **Contexto:** con ruido, un micrófono cerca de la boca mejora mucho más que cambiar de modelo (ADR-020). La app siempre grababa por el celular en Android.
+- **Decisión:**
+  - En Ajustes, «Micrófono» se elige entre «Celular» (por defecto) y «Audífonos Bluetooth». La prueba del micrófono dice por cuál oyó.
+  - Si los audífonos no están conectados, la llamada sigue por el celular y se avisa una vez.
+  - **iPhone:** se usa `setInput` de `expo-audio`, después de preparar la grabación. No requiere código propio.
+  - **Android:** módulo propio `mobile/modules/bluetooth-microphone`. `setInput` de `expo-audio` 58 entrega el dispositivo de entrada a `setCommunicationDevice`, que solo acepta el de salida, y falla desde Android 12.
+  - El audífono pasa a modo llamada solo mientras la persona habla. La respuesta suena por la salida normal del celular.
+- **Verificación:** pruebas automáticas de los dos sistemas. **Pendiente:** ningún audífono real, ni un iPhone.
+- **Consecuencias:**
+  - En Android, abrir el micrófono Bluetooth tarda cerca de un segundo por turno; la pantalla dice «Conectando tu micrófono...» y no «Te escucho».
+  - Un aparato que solo haga llamadas y no reproduzca música (posible en el Inrico B01) puede oír a la persona, pero la respuesta saldría por el celular.
+  - En Expo Go para Android no está el módulo: se usa el micrófono del celular.

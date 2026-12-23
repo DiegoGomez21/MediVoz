@@ -113,6 +113,12 @@ Registro cronológico de las iteraciones del MVP. Las fechas y hashes salen de `
 - **Pruebas:** 262 en el backend y 267 en el móvil.
 - **Micrófono y modelo de voz:** comparación de dispositivos económicos y de modelos de transcripción; el servidor ya acepta los modelos solo de transcripción (268 pruebas en el backend). Ver ADR-020 y `docs/propuesta-microfono-y-voz.md`.
 
+## 2026-12-23 · Micrófono Bluetooth en Android y iPhone (0.7.0)
+
+- **Ajustes:** se elige por dónde escucha MediVoz, y la prueba dice qué audífono oyó.
+- **Si no hay audífonos:** la conversación sigue por el celular, con un aviso.
+- **Pruebas:** 279 en el móvil. Falta probar con audífonos reales y en un iPhone. Ver ADR-021.
+
 ## Próximos pasos
 
 1. Levantar backend y app en el dispositivo y hacer la QA manual del flujo completo, incluida la voz.

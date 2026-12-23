@@ -2,12 +2,14 @@ import { Linking, Platform, Text, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 
 import { Button } from "../../components/Button";
+import { SegmentedControl } from "../../components/Controls";
+import { MICROPHONES, updateSetting, useSettings } from "../../settings/settingsStore";
 import { makeStyles, useTheme } from "../../theme";
 import { useMicrophoneTestViewModel } from "../voice/useMicrophoneTestViewModel";
 
 const LEVEL_TEXT = {
   ok: "Se oyó tu voz con buen volumen.",
-  low: "Se oyó muy bajo. Habla más cerca del teléfono.",
+  low: "Se oyó muy bajo. Habla más cerca del micrófono.",
   silent: "El micrófono no está captando sonido. Desliza desde arriba y revisa que «Acceso al micrófono» esté activado, y cierra otras apps que lo usen.",
   unmeasured: "Este teléfono no informa el volumen. La llamada escuchará unos segundos y tendrás el botón «Ya terminé»."
 };
@@ -31,9 +33,18 @@ export function MicrophoneTest() {
   const styles = useStyles();
   const test = useMicrophoneTestViewModel();
   const { result } = test;
+  const { microphone } = useSettings();
+  const isBusy = test.phase === "opening" || test.phase === "transcribing";
 
   return (
     <View style={styles.group}>
+      {/* En la web, el navegador decide el micrófono. */}
+      {Platform.OS === "web" || isBusy || test.phase === "listening" ? null : (
+        <>
+          <SegmentedControl accessibilityLabel="Por dónde te escucha MediVoz" onChange={(value) => updateSetting("microphone", value)} options={MICROPHONES} value={microphone} />
+          {microphone === "bluetooth" ? <Text style={styles.helper}>Conecta tus audífonos en los ajustes de Bluetooth del celular. Si se apagan, te escucho por el celular.</Text> : null}
+        </>
+      )}
       {test.phase === "listening" ? (
         <>
           <Text style={styles.prompt}>Di en voz alta: «Ya me tomé el losartán».</Text>
@@ -45,11 +56,11 @@ export function MicrophoneTest() {
       ) : (
         <Button
           accessibilityLabel="Probar el micrófono"
-          disabled={test.phase === "transcribing"}
+          disabled={isBusy}
           icon="mic-outline"
-          loading={test.phase === "transcribing"}
+          loading={isBusy}
           onPress={test.start}
-          title={test.phase === "transcribing" ? "Escuchando la grabación..." : "Probar el micrófono"}
+          title={test.phase === "opening" ? "Abriendo el micrófono..." : test.phase === "transcribing" ? "Escuchando la grabación..." : "Probar el micrófono"}
           variant="secondary"
         />
       )}
@@ -66,6 +77,11 @@ export function MicrophoneTest() {
               )}
             </>
           )}
+          {result.source ? (
+            <Check passed={Boolean(result.source.headset)}>
+              {result.source.headset ? `Te escuché por «${result.source.headset}».` : "No encontré audífonos Bluetooth con micrófono, así que usé el del celular. Conéctalos y prueba otra vez."}
+            </Check>
+          ) : null}
           {result.level ? (
             <Check passed={result.level === "ok"} warning={result.level === "unmeasured"}>
               {LEVEL_TEXT[result.level]}
