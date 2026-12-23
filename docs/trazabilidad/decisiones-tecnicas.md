@@ -204,3 +204,21 @@ Cada decisión registra el contexto, las alternativas consideradas, lo elegido y
 - **Decisión:** `mobile/src/theme/colors.js` define tres temas con las mismas claves: **Verde** (principal, tonos suaves), **Azul** (azul y amarillo del logo) y **Contraste** (negro sobre blanco con bordes, antes «Colores más fuertes»). Cada uno tiene una variante con fondo oscuro en la que las tarjetas siguen claras. Lo que se dibuja directo sobre el fondo usa las claves `onCanvas`, `onCanvasMuted`, `canvasAccent` y `canvasLine`; lo que va en una tarjeta, `ink` e `inkMuted`.
 - **Verificación:** `colors.test.js` calcula los contrastes de los seis casos: 4,5:1 o más en los textos, 3:1 o más en botones y controles, y 7:1 o más en Contraste con fondo claro.
 - **Consecuencias:** quien usaba el contraste fuerte lo conserva al actualizar; los demás pasan al verde. El fondo oscuro se enciende a mano, no sigue el ajuste del celular. El ícono, la pantalla de carga y la página de descarga conservan el azul del logo.
+
+## ADR-019 · El asistente guía paso a paso y lee órdenes médicas (2026-12-23)
+
+- **Contexto:** en una conversación real, el asistente culpó a la persona («No te entendí»), creó alarmas a horas que nadie dijo y no guardó una medicina que no estaba en el catálogo. Las transcripciones eran en su mayoría correctas: falló el agente, no el reconocimiento de voz.
+- **Decisión:**
+  - El agente pide un dato por vez y conserva la petición abierta. El servidor comprueba que la medicina y la hora hayan sido dichas; si no, pregunta. Borrar exige un «sí» a la pregunta sobre esa medicina.
+  - Una medicina que no está en el catálogo se guarda con el nombre dicho. La dosis es opcional («Dosis sin anotar»). Si hay una sola presentación, se usa.
+  - `POST /orders/read` lee fotos o PDF con el modelo del agente. No guarda el archivo ni las medicinas: la persona revisa cada una junto a la foto. Lo que no está en el catálogo o genera duda se marca para comparar con el papel.
+  - La transcripción recibe la última pregunta del asistente como ayuda; si el modelo la devuelve como respuesta, se descarta.
+- **Medición:**
+  - `agent_bench.py`, 33 escenarios en 2 corridas: 66 de 66. Los escenarios de guía, con el agente anterior: 1 de 7.
+  - `voice_bench.py --answers`, 72 grabaciones sintéticas de respuestas cortas: 44 útiles sin la pregunta y 51 con ella, una corrida cada una. `mimo-v2.6-pro` también dio 51, tardó más y con ruido a veces escribió comentarios propios; sigue `mimo-v2.6-flash`.
+  - Una orden de prueba, en foto y en PDF: cinco medicinas en 5 a 7 segundos.
+- **Consecuencias:**
+  - Con una foto borrosa el modelo leyó un nombre inventado como el de otra medicina real. Por eso nunca se guarda sin confirmar.
+  - No se ha probado con órdenes reales ni con letra de médicos.
+  - Los nombres poco comunes siguen siendo lo más difícil de oír («glibenclamida»); el catálogo propone el parecido y el asistente lo confirma.
+  - Si Android cierra la app mientras la cámara está abierta, por poca memoria, hay que tomar la foto otra vez.

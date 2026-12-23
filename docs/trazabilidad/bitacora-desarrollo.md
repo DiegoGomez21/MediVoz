@@ -105,6 +105,13 @@ Registro cronológico de las iteraciones del MVP. Las fechas y hashes salen de `
 - **Despliegue:** Dockerfile y docker-compose para el VPS.
 - **Pruebas:** 141 en el backend y 145 en el móvil.
 
+## 2026-12-23 · Conversación guiada y órdenes médicas (0.6.0)
+
+- **Asistente:** pregunta lo que falta de a un dato, no inventa horas ni medicinas, corrige y borra medicinas con confirmación.
+- **Medicinas:** se guardan aunque no estén en el catálogo o no se sepa la dosis; se elige cómo vienen (tableta, cápsula, jarabe, gotas, inyección, crema, inhalador), con dibujo propio.
+- **Órdenes médicas:** foto, galería o PDF desde «Medicinas»; la persona revisa cada medicina antes de guardarla. Ver ADR-019.
+- **Pruebas:** 262 en el backend y 267 en el móvil.
+
 ## Próximos pasos
 
 1. Levantar backend y app en el dispositivo y hacer la QA manual del flujo completo, incluida la voz.
