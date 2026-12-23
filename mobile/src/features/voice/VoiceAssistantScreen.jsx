@@ -246,7 +246,7 @@ const useStyles = makeStyles((theme) => {
   const onBlue = { color: theme.colors.onInk };
   return {
     flex: { flex: 1 },
-    screen: { backgroundColor: theme.colors.brand, flex: 1 },
+    screen: { backgroundColor: theme.isDark ? theme.colors.canvas : theme.colors.brand, flex: 1 },
     header: { alignItems: "center", alignSelf: "center", flexDirection: "row", gap: theme.spacing.sm, maxWidth: CONTENT_MAX_WIDTH, paddingHorizontal: theme.spacing.md, paddingVertical: theme.spacing.sm, width: "100%" },
     headerButton: { alignItems: "center", backgroundColor: theme.colors.brandDeep, borderRadius: theme.radius.full, height: 48, justifyContent: "center", width: 48 },
     back: { alignItems: "center", flexDirection: "row", gap: theme.spacing.xs, minHeight: 48, paddingRight: theme.spacing.sm },

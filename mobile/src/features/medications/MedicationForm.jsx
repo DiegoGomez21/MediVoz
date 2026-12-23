@@ -230,8 +230,8 @@ const useStyles = makeStyles((theme) => ({
   flex: { flex: 1 },
   card: { gap: theme.spacing.lg, padding: theme.spacing.mdl },
   steps: { flexDirection: "row", gap: theme.spacing.sm },
-  step: { backgroundColor: theme.colors.separator, borderRadius: theme.radius.full, flex: 1, height: 8 },
-  stepDone: { backgroundColor: theme.colors.brand },
+  step: { backgroundColor: theme.colors.canvasLine, borderRadius: theme.radius.full, flex: 1, height: 8, opacity: theme.isHighContrast ? 0.3 : 1 },
+  stepDone: { backgroundColor: theme.colors.canvasAccent, opacity: 1 },
   moments: { gap: theme.spacing.smd },
   moment: {
     alignItems: "center",

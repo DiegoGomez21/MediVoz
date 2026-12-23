@@ -69,8 +69,11 @@ const useStyles = makeStyles((theme) => ({
   toast: {
     alignItems: "center",
     backgroundColor: theme.colors.ink,
+    // Con fondo oscuro el borde separa el aviso del fondo.
+    borderColor: theme.colors.canvasAccent,
     borderCurve: "continuous",
     borderRadius: theme.radius.md,
+    borderWidth: theme.isDark ? 2 : 0,
     boxShadow: theme.shadows.raised,
     flexDirection: "row",
     gap: theme.spacing.smd,

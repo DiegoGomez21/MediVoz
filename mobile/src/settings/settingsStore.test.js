@@ -40,12 +40,20 @@ describe("settingsStore", () => {
     expect(getSettings()).toEqual(DEFAULT_SETTINGS);
   });
 
-  it("loads saved settings and discards anything unknown or corrupted", async () => {
-    await AsyncStorage.setItem("medivoz.settings.v1", JSON.stringify({ highContrast: true, performance: "turbo", speechRate: "lenta", extra: 1 }));
+  it("keeps the strong contrast of whoever had it on in an earlier version", async () => {
+    await AsyncStorage.setItem("medivoz.settings.v1", JSON.stringify({ highContrast: true }));
 
     await loadSettings();
 
-    expect(getSettings()).toEqual({ ...DEFAULT_SETTINGS, highContrast: true, speechRate: "lenta" });
+    expect(getSettings()).toEqual({ ...DEFAULT_SETTINGS, theme: "contraste" });
+  });
+
+  it("loads saved settings and discards anything unknown or corrupted", async () => {
+    await AsyncStorage.setItem("medivoz.settings.v1", JSON.stringify({ theme: "azul", darkBackground: true, performance: "turbo", speechRate: "lenta", extra: 1 }));
+
+    await loadSettings();
+
+    expect(getSettings()).toEqual({ ...DEFAULT_SETTINGS, theme: "azul", darkBackground: true, speechRate: "lenta" });
 
     await AsyncStorage.setItem("medivoz.settings.v1", "{no es json");
     resetSettings();
@@ -77,8 +85,18 @@ describe("buildTheme", () => {
     expect(large.headingFont(31)).toBe(36);
   });
 
-  it("switches to the high contrast palette with visible borders", () => {
-    const theme = buildTheme({ ...DEFAULT_SETTINGS, highContrast: true });
+  it("darkens the background and keeps the cards light", () => {
+    const light = buildTheme({ ...DEFAULT_SETTINGS, theme: "azul" });
+    const dark = buildTheme({ ...DEFAULT_SETTINGS, theme: "azul", darkBackground: true });
+
+    expect([light.isDark, dark.isDark]).toEqual([false, true]);
+    expect(dark.colors.canvas).not.toBe(light.colors.canvas);
+    expect(dark.colors.surface).toBe(light.colors.surface);
+    expect(dark.type.body.color).toBe(dark.colors.ink);
+  });
+
+  it("switches to the strong contrast palette with visible borders", () => {
+    const theme = buildTheme({ ...DEFAULT_SETTINGS, theme: "contraste" });
 
     expect(theme.colors.ink).toBe("#000000");
     expect(theme.type.subhead.color).toBe(theme.colors.inkMuted);

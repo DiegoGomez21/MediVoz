@@ -3,11 +3,11 @@ import { StyleSheet } from "react-native";
 import { useReducedMotion } from "react-native-reanimated";
 
 import { textScaleOf, useSettings } from "../settings/settingsStore";
-import { colors, highContrastColors } from "./colors";
+import { colors, palettes } from "./colors";
 import { spacing } from "./spacing";
 import { fonts, type } from "./typography";
 
-export { colors, highContrastColors } from "./colors";
+export { palettes } from "./colors";
 export { spacing } from "./spacing";
 export { fonts, type } from "./typography";
 
@@ -72,9 +72,10 @@ function motionLevel(performance, systemReducedMotion) {
 const themeCache = new Map();
 
 export function buildTheme(settings, systemReducedMotion = false) {
-  const key = `${settings.textSize}|${settings.highContrast}|${settings.performance}|${systemReducedMotion}`;
+  const key = `${settings.textSize}|${settings.theme}|${settings.darkBackground}|${settings.performance}|${systemReducedMotion}`;
   if (!themeCache.has(key)) {
-    const palette = settings.highContrast ? highContrastColors : colors;
+    const palette = palettes[settings.theme][settings.darkBackground ? "dark" : "light"];
+    const isHighContrast = settings.theme === "contraste";
     const textScale = textScaleOf(settings);
     themeCache.set(key, {
       colors: palette,
@@ -85,8 +86,9 @@ export function buildTheme(settings, systemReducedMotion = false) {
       type: scaleType(textScale, palette),
       shadows: settings.performance === "ahorro" ? NO_SHADOWS : shadows,
       // En alto contraste lienzo y superficies son blancos: el borde es lo que separa las tarjetas.
-      surfaceBorder: settings.highContrast ? { borderColor: palette.ink, borderWidth: 2 } : null,
-      isHighContrast: settings.highContrast,
+      surfaceBorder: isHighContrast ? { borderColor: palette.ink, borderWidth: 2 } : null,
+      isHighContrast,
+      isDark: settings.darkBackground,
       motionLevel: motionLevel(settings.performance, systemReducedMotion),
       font: (size) => Math.round(size * textScale),
       headingFont: (size) => Math.round(size * headingScale(textScale))

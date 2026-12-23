@@ -43,7 +43,7 @@ Fuentes de los requisitos: objetivos específicos de `plan_tg.pdf` (sección 3.2
 
 | ID | Requisito | Implementación | Evidencia | Estado |
 |---|---|---|---|---|
-| RNF-01 | Accesibilidad: texto grande, áreas táctiles ≥ 48 px, etiquetas de accesibilidad | Estilos y `accessibilityLabel` en todas las pantallas; tamaño de texto, alto contraste y perfil de movimiento en `SettingsScreen.jsx` (`settingsStore.js`, `theme/index.js`) | `settingsStore.test.js`, `SettingsScreen.test.jsx`; contrastes calculados en `theme/colors.js`; auditoría de desbordes a 320 px con texto "Muy grande" | Hecho (falta validar con usuarios) |
+| RNF-01 | Accesibilidad: texto grande, áreas táctiles ≥ 48 px, etiquetas de accesibilidad | Estilos y `accessibilityLabel` en todas las pantallas; tamaño de texto, temas de color (ADR-018), fondo oscuro y perfil de movimiento en `SettingsScreen.jsx` (`settingsStore.js`, `theme/index.js`) | `settingsStore.test.js`, `SettingsScreen.test.jsx`; contrastes medidos en `colors.test.js`; auditoría de desbordes a 320 px con texto "Muy grande" | Hecho (falta validar con usuarios) |
 | RNF-02 | Privacidad: no almacenar audio ni transcripciones | `voice/models.py::VoiceInteraction` guarda solo intención y éxito | `test_voice_metrics_count_interactions_without_storing_text` | Hecho |
 | RNF-03 | Arquitectura MVVM en móvil y modular en backend | `docs/architecture/mvvm.md`, `mobile/src/features/<feature>/`, `backend/app/modules/<modulo>/` | `npm run check:js-only`, estructura de carpetas | Hecho |
 | RNF-04 | Persistencia local SQLite | `backend/app/database.py` | `test_lifespan_adds_inventory_columns_to_legacy_sqlite_database` | Hecho |

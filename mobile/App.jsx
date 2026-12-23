@@ -22,7 +22,7 @@ import { ScreenActionsProvider } from "./src/navigation/ScreenActions";
 import { TabBar } from "./src/navigation/TabBar";
 import { isReadOnly, loadProfile, setProfile, useProfile } from "./src/profile/profileStore";
 import { loadSettings } from "./src/settings/settingsStore";
-import { colors, TAB_BAR_CLEARANCE, useTheme } from "./src/theme";
+import { palettes, TAB_BAR_CLEARANCE, useTheme } from "./src/theme";
 
 // La pantalla de inicio de Android se queda hasta que hay letra y ajustes: sin parpadeo en blanco.
 SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -139,7 +139,7 @@ function AppContent() {
     return (
       <View style={{ backgroundColor: theme.colors.canvas, flex: 1, paddingTop: insets.top }}>
         <ProfileScreen onDone={goHome} />
-        <StatusBar style="dark" />
+        <StatusBar style={theme.isDark ? "light" : "dark"} />
       </View>
     );
   }
@@ -160,7 +160,7 @@ function AppContent() {
         {activeSection === PEOPLE ? <ProfileScreen onBack={goHome} onDone={goToDay} startAtPeople /> : null}
         <ToastHost bottomOffset={showTabBar ? TAB_BAR_CLEARANCE - 24 : 16} />
         {showTabBar ? <TabBar activeKey={activeSection === PERSON ? HOME : activeSection} onSelect={selectSection} tabs={[HOME_TAB, MEDICATIONS_TAB]} voiceTab={VOICE_TAB} /> : null}
-        {activeSection === VOICE ? null : <StatusBar style="dark" />}
+        {activeSection === VOICE ? null : <StatusBar style={theme.isDark ? "light" : "dark"} />}
       </View>
     </ScreenActionsProvider>
   );
@@ -183,7 +183,7 @@ export default function App() {
   }, [isReady]);
 
   if (!isReady) {
-    return <View style={{ backgroundColor: colors.canvas, flex: 1 }} />;
+    return <View style={{ backgroundColor: palettes.verde.light.canvas, flex: 1 }} />;
   }
 
   return (

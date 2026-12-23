@@ -197,3 +197,10 @@ Cada decisión registra el contexto, las alternativas consideradas, lo elegido y
 - `USE_EXACT_ALARM` obliga a justificar en Google Play que la app es de alarmas.
 - Sin aliento y con ventilador a la vez sigue siendo difícil: 6 de 38.
 - Las grabaciones son frases leídas de tema general, no de adultos mayores. `docs/pruebas/grabaciones-adultos-mayores.md` explica cómo grabarlos y medir. No se ha probado en un teléfono físico.
+
+## ADR-018 · Temas de color y fondo oscuro con tarjetas claras (2026-12-22)
+
+- **Contexto:** los colores fuertes cansaban la vista, pero la app debe seguir siendo legible para adultos mayores y conservar una opción cercana al logo.
+- **Decisión:** `mobile/src/theme/colors.js` define tres temas con las mismas claves: **Verde** (principal, tonos suaves), **Azul** (azul y amarillo del logo) y **Contraste** (negro sobre blanco con bordes, antes «Colores más fuertes»). Cada uno tiene una variante con fondo oscuro en la que las tarjetas siguen claras. Lo que se dibuja directo sobre el fondo usa las claves `onCanvas`, `onCanvasMuted`, `canvasAccent` y `canvasLine`; lo que va en una tarjeta, `ink` e `inkMuted`.
+- **Verificación:** `colors.test.js` calcula los contrastes de los seis casos: 4,5:1 o más en los textos, 3:1 o más en botones y controles, y 7:1 o más en Contraste con fondo claro.
+- **Consecuencias:** quien usaba el contraste fuerte lo conserva al actualizar; los demás pasan al verde. El fondo oscuro se enciende a mano, no sigue el ajuste del celular. El ícono, la pantalla de carga y la página de descarga conservan el azul del logo.

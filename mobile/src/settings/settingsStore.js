@@ -9,6 +9,13 @@ export const TEXT_SIZES = [
   { value: "muy-grande", label: "Muy grande", scale: 1.3 }
 ];
 
+// Los colores de cada tema están en `theme/colors.js`.
+export const THEMES = [
+  { value: "verde", label: "Verde" },
+  { value: "azul", label: "Azul" },
+  { value: "contraste", label: "Contraste" }
+];
+
 // Perfil de rendimiento: cuánta animación y cuántos efectos dibuja la app.
 export const PERFORMANCE_PROFILES = [
   { value: "fluido", label: "Fluido", description: "Todas las animaciones y sombras." },
@@ -44,7 +51,8 @@ export const ALARM_WAITS = [
 
 export const DEFAULT_SETTINGS = Object.freeze({
   textSize: "normal",
-  highContrast: false,
+  theme: "verde",
+  darkBackground: false,
   performance: "fluido",
   hapticsEnabled: true,
   speechEnabled: true,
@@ -62,7 +70,8 @@ export const DEFAULT_SETTINGS = Object.freeze({
 
 const ALLOWED_VALUES = {
   textSize: TEXT_SIZES.map((option) => option.value),
-  highContrast: [true, false],
+  theme: THEMES.map((option) => option.value),
+  darkBackground: [true, false],
   performance: PERFORMANCE_PROFILES.map((option) => option.value),
   hapticsEnabled: [true, false],
   speechEnabled: [true, false],
@@ -99,6 +108,10 @@ function persist() {
 
 function sanitize(stored) {
   const clean = { ...DEFAULT_SETTINGS };
+  // Hasta la versión 0.5.0 el contraste fuerte era un interruptor aparte.
+  if (stored?.highContrast === true) {
+    clean.theme = "contraste";
+  }
   Object.keys(DEFAULT_SETTINGS).forEach((key) => {
     if (stored && isValid(key, stored[key])) {
       clean[key] = stored[key];

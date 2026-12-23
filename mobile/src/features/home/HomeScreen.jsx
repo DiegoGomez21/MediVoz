@@ -107,7 +107,7 @@ export function HomeScreen({ onNavigate, onOpenMedication, onBack }) {
         />
       ) : null}
 
-      {isStarting && readOnly ? <Text style={styles.text}>{`Todavía no hay medicinas de ${other}.`}</Text> : null}
+      {isStarting && readOnly ? <Text style={[styles.text, styles.onCanvas]}>{`Todavía no hay medicinas de ${other}.`}</Text> : null}
       {isStarting && !readOnly ? (
         <View style={[styles.start, theme.surfaceBorder]}>
           <View style={styles.startArt}>
@@ -140,6 +140,7 @@ export function HomeScreen({ onNavigate, onOpenMedication, onBack }) {
 
 const useStyles = makeStyles((theme) => ({
   text: { ...theme.type.body, textAlign: "center" },
+  onCanvas: { color: theme.colors.onCanvas },
   person: { alignItems: "center", backgroundColor: theme.colors.brandSoft, borderRadius: theme.radius.sm, flexDirection: "row", gap: theme.spacing.sm, minHeight: 52, paddingHorizontal: theme.spacing.md },
   personText: { ...theme.type.bodyStrong, color: theme.colors.brand, flex: 1 },
   personAction: { ...theme.type.bodyStrong, color: theme.colors.brand, textDecorationLine: "underline" },

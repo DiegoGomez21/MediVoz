@@ -78,7 +78,7 @@ export function ProfileScreen({ onDone, onBack, startAtPeople = false }) {
         )}
         <View style={styles.heading}>
           <Text accessibilityRole="header" style={styles.title}>¿Quién usa este celular?</Text>
-          <Text style={styles.choiceDescription}>Así MediVoz te muestra lo que necesitas.</Text>
+          <Text style={styles.subtitle}>Así MediVoz te muestra lo que necesitas.</Text>
         </View>
         <View style={styles.list}>
           {ROLES.map((option) => (
@@ -115,9 +115,10 @@ const useStyles = makeStyles((theme) => ({
   list: { gap: theme.spacing.smd },
   brand: { alignItems: "center", flexDirection: "row", gap: theme.spacing.smd, paddingVertical: theme.spacing.md },
   logo: { borderRadius: 18, height: 64, width: 64 },
-  brandName: theme.type.display,
+  brandName: { ...theme.type.display, color: theme.colors.onCanvas },
   heading: { gap: theme.spacing.xs },
-  title: theme.type.display,
+  title: { ...theme.type.display, color: theme.colors.onCanvas },
+  subtitle: { ...theme.type.subhead, color: theme.colors.onCanvasMuted },
   choice: {
     alignItems: "center",
     backgroundColor: theme.colors.surface,

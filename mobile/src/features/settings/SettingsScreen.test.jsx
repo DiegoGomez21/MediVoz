@@ -74,18 +74,19 @@ describe("SettingsScreen", () => {
     expect(findButton(screen, "Muy grande").props.accessibilityState).toEqual({ selected: true });
   });
 
-  it("turns on high contrast and turns off vibration", async () => {
+  it("changes the colors, the background and the vibration", async () => {
     const screen = await render();
 
     await act(async () => {
-      findSwitch(screen, "Colores más fuertes").props.onValueChange(true);
+      findSwitch(screen, "Fondo oscuro").props.onValueChange(true);
     });
+    await press(screen, "Azul");
     await openSection(screen, "Movimiento y vibración");
     await act(async () => {
       findSwitch(screen, "Vibración").props.onValueChange(false);
     });
 
-    expect(getSettings().highContrast).toBe(true);
+    expect(getSettings()).toMatchObject({ theme: "azul", darkBackground: true });
     expect(getSettings().hapticsEnabled).toBe(false);
   });
 
@@ -277,7 +278,7 @@ describe("SettingsScreen", () => {
 
   it("restores the default settings after confirming", async () => {
     updateSetting("textSize", "grande");
-    updateSetting("highContrast", true);
+    updateSetting("theme", "contraste");
     const screen = await render();
     await openSection(screen, "Acerca de");
 
@@ -288,7 +289,7 @@ describe("SettingsScreen", () => {
     await press(screen, "Confirmar: Restablecer ajustes");
 
     expect(getSettings().textSize).toBe("normal");
-    expect(getSettings().highContrast).toBe(false);
+    expect(getSettings().theme).toBe("verde");
   });
 
   it("tries the alarm without a real dose", async () => {

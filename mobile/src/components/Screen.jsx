@@ -29,7 +29,7 @@ export function Screen({ title, eyebrow, description, onBack, backLabel = "Volve
       <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled" ref={scrollRef} style={styles.scroll}>
         {onBack ? (
           <PressableScale accessibilityLabel="Volver" accessibilityRole="button" contentStyle={styles.back} onPress={onBack} style={styles.backItem}>
-            <Ionicons color={theme.colors.ink} name="chevron-back" size={24} />
+            <Ionicons color={theme.colors.onCanvas} name="chevron-back" size={24} />
             <Text style={styles.backText}>{backLabel}</Text>
           </PressableScale>
         ) : null}
@@ -158,7 +158,7 @@ const useStyles = makeStyles((theme) => ({
     minHeight: 48,
     paddingRight: theme.spacing.smd
   },
-  backText: { ...theme.type.body, fontFamily: theme.fonts.semibold },
+  backText: { ...theme.type.body, color: theme.colors.onCanvas, fontFamily: theme.fonts.semibold },
   header: {
     alignItems: "center",
     flexDirection: "row",
@@ -172,10 +172,10 @@ const useStyles = makeStyles((theme) => ({
     flexShrink: 1,
     gap: theme.spacing.xs
   },
-  eyebrow: { ...theme.type.subhead, flex: 1, fontFamily: theme.fonts.semibold },
-  title: theme.type.display,
+  eyebrow: { ...theme.type.subhead, color: theme.colors.onCanvasMuted, flex: 1, fontFamily: theme.fonts.semibold },
+  title: { ...theme.type.display, color: theme.colors.onCanvas },
   titleCompact: { fontSize: theme.headingFont(26), lineHeight: theme.headingFont(30) },
-  description: theme.type.subhead,
+  description: { ...theme.type.subhead, color: theme.colors.onCanvasMuted },
   iconButton: {
     alignItems: "center",
     backgroundColor: theme.colors.surface,
@@ -196,6 +196,7 @@ const useStyles = makeStyles((theme) => ({
   },
   sectionTitle: {
     ...theme.type.title,
+    color: theme.colors.onCanvas,
     flexShrink: 1
   },
   disclosure: {

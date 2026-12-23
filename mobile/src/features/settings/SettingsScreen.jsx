@@ -8,8 +8,8 @@ import { PressableScale } from "../../components/PressableScale";
 import { Screen, Surface } from "../../components/Screen";
 import { tapLight } from "../../feedback/haptics";
 import { ROLES, useProfile } from "../../profile/profileStore";
-import { TEXT_SIZES, updateSetting, useSettings } from "../../settings/settingsStore";
-import { makeStyles, useTheme } from "../../theme";
+import { TEXT_SIZES, THEMES, updateSetting, useSettings } from "../../settings/settingsStore";
+import { makeStyles, palettes, useTheme } from "../../theme";
 import { useHardwareBack } from "../../utils/useHardwareBack";
 import { requestAlarmCall } from "../notifications/alarmCall";
 import { LockedAlarmTest } from "./LockedAlarmTest";
@@ -21,36 +21,49 @@ const ALARM_SAMPLE = { title: "Hora de tu medicina", body: "Esta es una prueba",
 
 const SWITCHES = [
   { key: "speechEnabled", label: "MediVoz habla", description: "Lee en voz alta sus respuestas." },
-  { key: "alarmCallEnabled", label: "Responder a la alarma hablando", description: "El micrófono se abre cuando suena." },
-  { key: "highContrast", label: "Colores más fuertes", description: "Negro sobre blanco y bordes marcados." }
+  { key: "alarmCallEnabled", label: "Responder a la alarma hablando", description: "El micrófono se abre cuando suena." }
 ];
 
-// La "A" de cada opción muestra el tamaño real: se elige viendo, no leyendo.
-function TextSizePicker({ value }) {
+// Se elige viendo, no leyendo: cada opción muestra cómo queda. `renderSample` recibe la opción y si está elegida.
+function SamplePicker({ label, options, value, onChange, renderSample }) {
   const styles = useStyles();
   return (
-    <View accessibilityLabel="Tamaño de la letra" accessibilityRole="radiogroup" style={styles.sizes}>
-      {TEXT_SIZES.map((option) => {
+    <View accessibilityLabel={label} accessibilityRole="radiogroup" style={styles.samples}>
+      {options.map((option) => {
         const isSelected = option.value === value;
-        const color = isSelected ? styles.selectedText : null;
         return (
           <PressableScale
             accessibilityLabel={option.label}
             accessibilityRole="radio"
             accessibilityState={{ selected: isSelected }}
-            contentStyle={[styles.size, isSelected ? styles.selected : null]}
+            contentStyle={[styles.sample, isSelected ? styles.selected : null]}
             key={option.value}
             onPress={() => {
               tapLight();
-              updateSetting("textSize", option.value);
+              onChange(option.value);
             }}
-            style={styles.sizeItem}
+            style={styles.sampleItem}
           >
-            <Text allowFontScaling={false} style={[styles.letter, { fontSize: 28 * option.scale }, color]}>A</Text>
-            <Text style={[styles.sizeLabel, color]}>{option.label}</Text>
+            {renderSample(option, isSelected)}
+            <Text style={[styles.sampleLabel, isSelected ? styles.selectedText : null]}>{option.label}</Text>
           </PressableScale>
         );
       })}
+    </View>
+  );
+}
+
+// Una pantalla en miniatura con los colores del tema: fondo, tarjeta, momentos del día y botón.
+function ThemeSample({ palette }) {
+  const styles = useStyles();
+  return (
+    <View style={[styles.miniScreen, { backgroundColor: palette.canvas, borderColor: palette.control }]}>
+      <View style={[styles.miniCard, { backgroundColor: palette.surface }]}>
+        <View style={styles.miniMoments}>
+          {[palette.morning, palette.afternoon, palette.night].map((color) => <View key={color} style={[styles.miniMoment, { backgroundColor: color }]} />)}
+        </View>
+        <View style={[styles.miniButton, { backgroundColor: palette.brand }]} />
+      </View>
     </View>
   );
 }
@@ -86,7 +99,25 @@ export function SettingsScreen({ onBack, onChangeProfile }) {
     <Screen backLabel="Hoy" hideSettings onBack={onBack} title="Ajustes">
       <Surface style={styles.card}>
         <Text accessibilityRole="header" style={styles.label}>Tamaño de la letra</Text>
-        <TextSizePicker value={settings.textSize} />
+        <SamplePicker
+          label="Tamaño de la letra"
+          onChange={(value) => updateSetting("textSize", value)}
+          options={TEXT_SIZES}
+          renderSample={(option, isSelected) => <Text allowFontScaling={false} style={[styles.letter, { fontSize: 28 * option.scale }, isSelected ? styles.selectedText : null]}>A</Text>}
+          value={settings.textSize}
+        />
+      </Surface>
+
+      <Surface style={styles.card}>
+        <Text accessibilityRole="header" style={styles.label}>Colores</Text>
+        <SamplePicker
+          label="Colores"
+          onChange={(value) => updateSetting("theme", value)}
+          options={THEMES}
+          renderSample={(option) => <ThemeSample palette={palettes[option.value][settings.darkBackground ? "dark" : "light"]} />}
+          value={settings.theme}
+        />
+        <SwitchRow description="Cansa menos la vista de noche. Las tarjetas siguen claras." label="Fondo oscuro" onValueChange={(value) => updateSetting("darkBackground", value)} value={settings.darkBackground} />
       </Surface>
 
       <Surface style={styles.list}>
@@ -120,15 +151,16 @@ const useStyles = makeStyles((theme) => ({
   list: { boxShadow: theme.shadows.card, gap: 0, paddingVertical: theme.spacing.xs },
   label: theme.type.bodyStrong,
   helper: theme.type.subhead,
-  sizes: { flexDirection: "row", flexWrap: "wrap", gap: theme.spacing.sm },
-  sizeItem: { flexBasis: 84, flexGrow: 1 },
-  size: {
+  samples: { flexDirection: "row", flexWrap: "wrap", gap: theme.spacing.sm },
+  sampleItem: { flexBasis: 84, flexGrow: 1 },
+  sample: {
     alignItems: "center",
     backgroundColor: theme.colors.surfaceMuted,
     borderColor: theme.isHighContrast ? theme.colors.ink : "transparent",
     borderCurve: "continuous",
     borderRadius: theme.radius.sm,
     borderWidth: 2,
+    gap: theme.spacing.xs,
     justifyContent: "flex-end",
     minHeight: 88,
     paddingHorizontal: theme.spacing.xs,
@@ -137,7 +169,12 @@ const useStyles = makeStyles((theme) => ({
   selected: { backgroundColor: theme.colors.brand, borderColor: theme.colors.brand },
   selectedText: { color: theme.colors.onInk },
   letter: { color: theme.colors.ink, fontFamily: theme.fonts.bold, lineHeight: 46 },
-  sizeLabel: { ...theme.type.label, textAlign: "center" },
+  sampleLabel: { ...theme.type.label, textAlign: "center" },
+  miniScreen: { alignSelf: "stretch", borderRadius: 12, borderWidth: 1, padding: 6 },
+  miniCard: { borderRadius: 8, gap: 5, padding: 5 },
+  miniMoments: { flexDirection: "row", gap: 4 },
+  miniMoment: { borderRadius: 4, flex: 1, height: 16 },
+  miniButton: { borderRadius: 5, height: 10 },
   row: { alignItems: "center", flexDirection: "row", gap: theme.spacing.sm, minHeight: 64, paddingVertical: theme.spacing.smd },
   rowText: { flex: 1, gap: 2 },
   separator: { borderBottomColor: theme.colors.separator, borderBottomWidth: theme.isHighContrast ? 2 : 1 }

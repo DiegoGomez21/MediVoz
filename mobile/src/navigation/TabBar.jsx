@@ -26,7 +26,7 @@ function TabItem({ tab, isActive, onSelect }) {
       }}
       style={styles.tab}
     >
-      <Ionicons color={isActive ? theme.colors.brand : theme.colors.inkMuted} name={isActive ? tab.icon : `${tab.icon}-outline`} size={26} />
+      <Ionicons color={isActive ? theme.colors.canvasAccent : theme.colors.onCanvasMuted} name={isActive ? tab.icon : `${tab.icon}-outline`} size={26} />
       <Text maxFontSizeMultiplier={LABEL_MAX_SCALE} numberOfLines={1} style={[styles.label, isActive ? styles.labelActive : null]}>{tab.label}</Text>
     </Pressable>
   );
@@ -62,8 +62,8 @@ export function TabBar({ tabs, voiceTab, activeKey, onSelect }) {
 
 const useStyles = makeStyles((theme) => ({
   bar: {
-    backgroundColor: theme.colors.surface,
-    borderTopColor: theme.colors.separator,
+    backgroundColor: theme.colors.bar,
+    borderTopColor: theme.colors.canvasLine,
     borderTopWidth: 1,
     bottom: 0,
     left: 0,
@@ -82,8 +82,8 @@ const useStyles = makeStyles((theme) => ({
     width: "100%"
   },
   tab: { alignItems: "center", flex: 1, gap: theme.spacing.xs, justifyContent: "center", minHeight: 60 },
-  label: { color: theme.colors.inkMuted, fontFamily: theme.fonts.bold, fontSize: 15, lineHeight: 19 },
-  labelActive: { color: theme.colors.brand },
+  label: { color: theme.colors.onCanvasMuted, fontFamily: theme.fonts.bold, fontSize: 15, lineHeight: 19 },
+  labelActive: { color: theme.colors.canvasAccent },
   voiceButton: {
     alignItems: "center",
     backgroundColor: theme.colors.brand,

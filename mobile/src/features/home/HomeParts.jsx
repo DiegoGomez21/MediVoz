@@ -199,13 +199,13 @@ const useStyles = makeStyles((theme) => ({
   weekBlock: { gap: theme.spacing.sm },
   week: { flexDirection: "row", gap: 6 },
   weekDay: { alignItems: "center", flex: 1, gap: 6 },
-  weekLabel: theme.type.caption,
-  weekLabelToday: { color: theme.colors.brand, fontFamily: theme.fonts.bold },
+  weekLabel: { ...theme.type.caption, color: theme.colors.onCanvasMuted },
+  weekLabelToday: { color: theme.colors.canvasAccent, fontFamily: theme.fonts.bold },
   lid: { alignItems: "center", backgroundColor: theme.colors.surface, borderColor: theme.isHighContrast ? theme.colors.ink : "transparent", borderCurve: "continuous", borderRadius: 14, borderWidth: 2, height: 44, justifyContent: "center", width: "100%" },
   lidComplete: { backgroundColor: theme.colors.brandSoft },
   lidMissed: { backgroundColor: theme.colors.alertSoft },
-  lidToday: { borderColor: theme.colors.brand },
+  lidToday: { borderColor: theme.colors.canvasAccent },
   lidText: { color: theme.colors.ink, fontFamily: theme.fonts.bold, fontSize: 15 },
   lidTextMissed: { color: theme.colors.alert },
-  weekSummary: theme.type.subhead
+  weekSummary: { ...theme.type.subhead, color: theme.colors.onCanvasMuted }
 }));

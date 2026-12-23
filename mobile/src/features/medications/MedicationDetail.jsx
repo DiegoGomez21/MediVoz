@@ -144,7 +144,7 @@ const useStyles = makeStyles((theme) => ({
   heading: theme.type.title,
   text: theme.type.body,
   low: { color: theme.colors.alert, fontFamily: theme.fonts.bold },
-  source: theme.type.subhead,
+  source: { ...theme.type.subhead, color: theme.colors.onCanvasMuted },
   slots: { flexDirection: "row", flexWrap: "wrap", gap: theme.spacing.sm },
   slot: { alignItems: "center", borderCurve: "continuous", borderRadius: theme.radius.sm, flexBasis: theme.font(76), flexGrow: 1, gap: theme.spacing.xs, paddingHorizontal: theme.spacing.xs, paddingVertical: theme.spacing.smd },
   slotLabel: { ...theme.type.label, textAlign: "center" },

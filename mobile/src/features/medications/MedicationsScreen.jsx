@@ -155,8 +155,8 @@ export function MedicationsScreen({ initialView = null, onExit, onVoice }) {
       {viewModel.errorMessage ? <Notice onRetry={viewModel.hasLoaded ? null : viewModel.loadMedications}>{viewModel.errorMessage}</Notice> : null}
       {viewModel.isLoading ? (
         <View style={styles.loading}>
-          <ActivityIndicator color={theme.colors.brand} />
-          <Text style={styles.details}>Cargando las medicinas...</Text>
+          <ActivityIndicator color={theme.colors.canvasAccent} />
+          <Text style={[styles.details, styles.onCanvas]}>Cargando las medicinas...</Text>
         </View>
       ) : null}
       {hasMedications ? (
@@ -179,6 +179,7 @@ export function MedicationsScreen({ initialView = null, onExit, onVoice }) {
 
 const useStyles = makeStyles((theme) => ({
   loading: { alignItems: "center", flexDirection: "row", gap: theme.spacing.sm },
+  onCanvas: { color: theme.colors.onCanvasMuted },
   list: { boxShadow: theme.shadows.card, gap: 0, paddingVertical: theme.spacing.xs },
   row: { alignItems: "center", flexDirection: "row", gap: theme.spacing.smd, paddingVertical: theme.spacing.md },
   rowSeparator: { borderTopColor: theme.colors.separator, borderTopWidth: theme.isHighContrast ? 2 : 1 },
