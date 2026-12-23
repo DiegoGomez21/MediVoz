@@ -18,12 +18,15 @@ Branch: `feat/voice-conversation`. Delivery strategy: `single-pr` (the branch is
 
 ## Tasks
 
-- [ ] T1 (S1, S2, S3) agent and tools, bench scenarios with the user's chat. Inline.
-- [ ] T2 (S4) `POST /orders/read` and review screen. Inline.
-- [ ] T3 (S5) kinds of medicine in the form and the list. Inline.
-- [ ] T4 (S6) server deployed, APK 0.6.0 built, tried on the emulator and sent. Inline.
+- [x] T1 (S1, S2, S3) agent and tools, bench scenarios with the user's chat. Inline. `1d3cf84`
+- [x] T2 (S4) `POST /orders/read` and review screen. Inline. `7c0f5ed`, `b7886a2`
+- [x] T3 (S5) kinds of medicine in the form and the list. Inline. `b7886a2`
+- [x] T4 (S6) server deployed, APK 0.6.0 built, tried on the emulator and sent. Inline.
 
 ## Log
 
 - L1 (2026-12-22, user, verbatim): "Si adelante. Construye lo y envíamelo además necesito que modifiquemos el stt porque en este momento es muy malo mira este chat, debería realmente llevarme de la mano, preguntarme, ser un poco más intuitivo y poder hacer todas las cosas, además que guarde medicamentos si no los neucnetta o que si un medicamento tiene una sola presentación pues que la use directamente, además quiero que se puedan cargar órdenes médicas y así es más sencillo empezar a gestionar eso / Por otra parte mira otra aplicación similar, que opinas? Podemos tomar elementos gráficos de referencia para construir la actual?" (with 3 screenshots of a MediVoz chat and 7 of another medication app).
 - Analysis: the transcripts in the screenshots are mostly right; the agent failed. Causes: the prompt tells it to open with «No te entendí» for anything unclear and the server hangs up after three; the previous turns are labelled "already attended", so the request being built was forgotten; `dosis` is mandatory; nothing checked invented hours.
+- 2026-12-23 evidence: backend 262 and mobile 267 tests pass; agent bench 66/66 (2 runs, gpt-6-luna), guide scenarios 1/7 before; short answers by voice 44/72 without the question hint and 51/72 with it (1 run each).
+- 2026-12-23 deployed `5f3be86` in Coolify; in production the sample photo is read in 6.4 s. APK 0.6.0 (versionCode 6) on the Android 17 emulator: camera, gallery and PDF read; the app's copies of the order are deleted from its cache; the microphone still asks for its permission. Not tried on a physical phone, with real orders or with doctors' handwriting.
+- Finding: a blurry unknown name ("Flucetamol") is read as another real medicine ("Fluconazol"). It is always marked for review.
