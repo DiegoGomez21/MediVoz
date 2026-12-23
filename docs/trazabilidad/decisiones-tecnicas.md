@@ -229,7 +229,7 @@ Cada decisión registra el contexto, las alternativas consideradas, lo elegido y
 - **Decisión:**
   - El servidor acepta modelos solo de transcripción: si el nombre contiene «whisper» o «transcribe», usa `/audio/transcriptions` con el idioma, los nombres de las medicinas y la última pregunta como texto previo. Se descartan las frases que Whisper escribe sobre ruido («Suscríbete al canal»).
   - Modelo propuesto: `whisper-large-v3-turbo` en OpenCode. **Pendiente:** se paga del saldo, que está vacío; hasta entonces sigue `mimo-v2.6-flash`.
-  - Dispositivo propuesto: primero un parlante Bluetooth con micrófono; después, un prototipo con M5StickS3. Detalle en `docs/propuesta-microfono-y-voz.md`.
+  - Dispositivo propuesto: primero medir con audífonos Bluetooth; si mejora, probar un Inrico B01. El M5StickS3 queda como prototipo, porque hay que modificar su programa para que el servidor inicie el recordatorio. Detalle en `docs/propuesta-microfono-y-voz.md`.
 - **Medición** (mismos audios y misma limpieza, una corrida; Whisper y Parakeet en el PC, con pesos comprimidos a int8):
 
 | Audios | mimo-v2.6-flash (actual) | whisper-large-v3-turbo | Parakeet TDT 0.6B v3 |

@@ -5,8 +5,8 @@ Fecha: 2026-12-23. Los precios son de esa fecha, sin envío ni impuestos.
 ## Recomendación
 
 1. Cambiar el modelo de voz a `whisper-large-v3-turbo`, con saldo prepago de OpenCode. La suscripción Go se queda para el asistente.
-2. Probar un parlante Bluetooth pequeño con micrófono, colgado o sujeto a la ropa.
-3. Si funciona con adultos mayores, construir un prototipo propio con M5StickS3 y dos botones.
+2. Probar primero con unos audífonos Bluetooth con micrófono que ya se tengan: no cuesta nada y sirve para medir la mejora.
+3. Si mejora, comprar un solo Inrico B01 para probarlo colgado. El M5StickS3 queda como prototipo propio, porque hay que modificar su programa.
 
 ## Por qué el micrófono debe estar cerca
 
@@ -24,18 +24,20 @@ En un reloj o manilla, la persona debe acercar la mano a la boca. Colgado al cue
 
 | Opción | Precio | A favor | En contra |
 |---|---|---|---|
-| Parlante Bluetooth pequeño con «manos libres» | [15.000 a 45.000 COP](https://listado.mercadolibre.com.co/mini-parlante-bluetooth) | Lo más barato. `expo-audio` ya permite elegir un micrófono Bluetooth: cambio pequeño en la app | Calidad variable según el modelo. Depende del celular cerca. Su botón puede no servir para abrir MediVoz |
-| Inrico B01 (micrófono con botón grande y SOS) | [41 a 55 USD](https://www.twowayradio.us/product/b01-zello-ptt-walkie-talkie-apps-android-bluetooth-microphone-for-inrico-tm7-tm-7-plus/) | Botones reales, batería de 2000 mAh, alcance anunciado de 10 m | Grande. Leer sus botones exige programación propia en Android. Hay versiones que no sirven con iPhone |
-| M5StickS3 | [16 a 29 USD](https://www.robotshop.com/products/m5sticks3-esp32s3-mini-iot-dev) | [20 g, micrófono, parlante, botones y wifi](https://docs.m5stack.com/en/core/StickS3). Habla con el servidor sin el celular. Hay [programa abierto](https://github.com/78/xiaozhi-esp32) que lo soporta | Hay que programarlo. Batería pequeña (250 mAh), sin duración publicada. Sin correa ni protección contra agua anunciadas |
+| Parlante Bluetooth pequeño con «manos libres» | Desde [17.574 COP](https://listado.mercadolibre.com.co/mini-parlantes-bluetooth), visto en el buscador | Lo más barato. `expo-audio` ya permite elegir un micrófono Bluetooth: cambio pequeño en la app | Muchos no traen micrófono: la «entrada para micrófono» es para uno externo, y el [JBL Clip 5](https://support.jbl.com/us/en/speakers/speakers-portable/CLIP-5.html) no tiene. Ningún modelo genérico confirmado |
+| Inrico B01 (micrófono con parlante, botón grande y SOS) | 42 a 85 USD según la tienda ([eBay](https://www.ebay.com/itm/406669843032), [Mobilewave](https://mobilewave.net/product/inrico-b01-speaker-microphone/)). Sin vendedor colombiano encontrado | [Ficha del fabricante](https://inricosolutions.com/file/upload/2026-07/16/202607160952056521.pdf): manos libres, gancho, 100 g, 2000 mAh, resiste salpicaduras (IP54), 10 m | Solo Android; el B02 agrega iPhone. No está comprobado que sus botones lleguen a MediVoz |
+| M5StickS3 | 21,50 USD habitual, hasta 29 USD ([reseña](https://www.cnx-software.com/2026/01/23/m5stack-sticks3-esp32-s3-mini-iot-dev-kit-features-1-14-inch-color-display-speaker-and-mic-for-voice-interaction/)) | [20 g, micrófono, parlante, dos botones y wifi](https://docs.m5stack.com/en/core/StickS3). No necesita el celular. Hay [programa abierto](https://github.com/78/xiaozhi-esp32) con español | El servidor no puede iniciar el recordatorio hablado sin modificar ese programa. Batería de 250 mAh sin duración publicada. Volumen por debajo de 75 % con batería para que no se reinicie. Sin correa |
 | Waveshare AMOLED 2.06 | [30 a 32 USD](https://www.waveshare.com/esp32-s3-touch-amoled-2.06.htm) | Trae correa, dos micrófonos, parlante y dos botones | Parece un reloj inteligente. Misma programación que el anterior |
 | Omi | [129 USD](https://www.omi.me/) | Collar abierto, 2 a 3 días de batería | No menciona parlante. Caro |
-| Botón SOS 4G con micrófono y altavoz | cerca de 1.100.000 COP ([Asistronic](https://www.asistronic.com/producto/boton-impermeable-sos-con-gps-evotrack-colombia/), precio visto en el buscador) | Llama sin celular | Solo hace llamadas; no se vio forma de conectarlo a MediVoz |
+| Botón SOS 4G con micrófono y altavoz | cerca de 1.100.000 COP ([Asistronic](https://www.asistronic.com/producto/boton-impermeable-sos-con-gps-evotrack-colombia/), precio visto en el buscador y no confirmado) | Llama sin celular | Hace llamadas; no se encontró forma de conectarlo a MediVoz |
 
 El M5StickS3 y el Waveshare [no funcionan como manos libres Bluetooth](https://docs.espressif.com/projects/esp-idf/en/latest/esp32s3/api-guides/ble/overview.html): se conectan por wifi.
 
-**Qué revisar al comprar el parlante:** que diga «manos libres» o «contesta llamadas», que pese poco y que tenga correa o gancho.
+**Qué revisar al comprar un parlante:** que diga «micrófono incorporado» y «contesta llamadas», no solo «entrada para micrófono».
 
-**Prototipo M5StickS3:** botón grande = hablar; botón pequeño = «ya la tomé». Faltan una puerta de audio en el servidor, un acceso propio por dispositivo y medir la batería. El micrófono solo se abre al presionar el botón o después de una alarma.
+**Límites de Android:** desde Android 9, una app cerrada recibe silencio del micrófono; debe estar abierta o con un [servicio visible](https://developer.android.com/media/platform/sharing-audio-input). Desde Android 14 ese servicio [no puede empezar en segundo plano](https://developer.android.com/develop/background-work/services/fgs/restrictions-bg-start), salvo excepciones como tocar una notificación.
+
+**Prototipo M5StickS3:** botón grande = hablar; botón pequeño = «ya la tomé». Faltan una puerta de audio en el servidor, un acceso propio por dispositivo, medir la batería y cambiar el programa: en reposo cierra la conexión de voz (WebSocket); por MQTT recibe avisos, que muestra con texto y un sonido, pero el audio lo tiene que abrir el dispositivo.
 
 ## Modelos de voz
 
@@ -58,6 +60,6 @@ Costo de una persona que habla 80 minutos al mes (unas 20 frases de 8 segundos a
 
 ## Sin comprobar
 
-- Ningún dispositivo se ha comprado ni probado.
+- Ningún dispositivo se ha comprado ni probado. Mercado Libre y otras tiendas bloquearon la lectura: sus precios vienen del buscador.
 - Whisper alojado en OpenCode: falta saldo.
-- Voces de adultos mayores reales: faltan las grabaciones de `docs/pruebas/grabaciones-adultos-mayores.md`.
+- En [entrevistas largas y espontáneas a mayores del campo en España](https://aclanthology.org/2026.nlpcss-1.8/) (276 grabaciones, edad media 73 años), Whisper large v3 se equivocó en cerca del 31 % de las palabras. Las frases cortas de MediVoz son más fáciles, pero no se han medido con mayores: faltan las grabaciones de `docs/pruebas/grabaciones-adultos-mayores.md`.
