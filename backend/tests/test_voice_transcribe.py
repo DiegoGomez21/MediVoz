@@ -144,6 +144,17 @@ def test_never_takes_the_list_of_names_read_back_as_the_persons_words(client: Te
         assert client.post("/voice/transcribe", json={"audio_base64": AUDIO, "format": "m4a"}).status_code == status, text
 
 
+def test_tells_the_model_what_was_asked_and_never_takes_it_as_the_answer(client: TestClient, fake_stt):
+    calls, answer = fake_stt
+    body = {"audio_base64": AUDIO, "format": "m4a", "question": "¿La de la mañana o la de la noche?"}
+
+    for text, status in (("La de la mañana.", 200), ("¿La de la mañana o la de la noche?", 503)):
+        answer["content"] = text
+        assert client.post("/voice/transcribe", json=body).status_code == status, text
+
+    assert "«¿La de la mañana o la de la noche?»" in calls[0][1]["messages"][0]["content"][0]["text"]
+
+
 def test_raises_a_faint_voice_and_turns_the_room_down_in_the_pauses():
     def tone(seconds: float, level: int) -> list[int]:
         return [int(level * math.sin(n / 5)) for n in range(int(seconds * stt.SAMPLE_RATE))]

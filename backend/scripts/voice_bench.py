@@ -2,7 +2,8 @@
 
     uv run --no-project --with numpy --with-requirements requirements.txt python scripts/voice_bench.py --folder <temporary folder>
 
-Options: --runs 2, --only ahogo, --verbose (prints what was misheard), --traces levels.json (microphone levels).
+Options: --answers measures short answers to a question (--no-question: without telling the model what was asked).
+--runs 2, --only ahogo, --verbose (prints what was misheard), --traces levels.json (microphone levels).
 --real <folder> measures recordings of real people instead: files named as docs/pruebas/grabaciones-adultos-mayores.md
 says ("01-p1-silencio.m4a"), or any recording with its text next to it (same name, .txt). --noise adds noises to them.
 
@@ -43,6 +44,15 @@ PHRASES = [
     ("¿Qué pastilla | me toca | ahora?", ["pastilla", "toca", "ahora"]),
     ("Me duele mucho | el pecho | y no puedo | respirar", ["duele", "pecho", "no", "respirar"]),
     ("Pásame | la levotiroxina | para las cinco | y media", ["levotiroxina", "cinco", "media"]),
+]
+# Short answers while a medicine is being added, with what MediVoz had just asked (--answers).
+ANSWERS = [
+    ("A las siete | de la mañana", ["siete", "manana"], "¿A qué hora lo tomas?"),
+    ("Cada ocho horas", ["ocho", "horas"], "¿A qué hora lo tomas?"),
+    ("Es de cincuenta", ["cincuenta"], "Viene de 25, 50 y 100 microgramos. ¿Cuál dice la caja?"),
+    ("Se llama | glibenclamida", ["glibenclamida"], "¿Cómo se llama el medicamento?"),
+    ("Es una nueva", ["nueva"], "¿Es para una medicina que ya tienes o para una nueva?"),
+    ("Sí | así está bien", ["si", "bien"], "¿Lo guardo así?"),
 ]
 SPEAKERS = ["Sabina", "Raul"]
 TV_TEXT = (
@@ -322,6 +332,8 @@ def main() -> None:
 
     parser = argparse.ArgumentParser()
     parser.add_argument("--folder", type=Path, required=True)
+    parser.add_argument("--answers", action="store_true")
+    parser.add_argument("--no-question", action="store_true")
     parser.add_argument("--runs", type=int, default=1)
     parser.add_argument("--only", default="")
     parser.add_argument("--traces", type=Path)
@@ -329,6 +341,9 @@ def main() -> None:
     parser.add_argument("--real", type=Path)
     parser.add_argument("--noise", action="store_true")
     options = parser.parse_args()
+    if options.answers:
+        PHRASES[:] = [(text, keys) for text, keys, _ in ANSWERS]
+    questions = {} if options.no_question else {text: question for text, _, question in ANSWERS}
 
     cases = build_real(options.folder, options.real, options.noise) if options.real else build(options.folder, options.only)
     if options.traces:
@@ -336,7 +351,7 @@ def main() -> None:
 
     def run(case: dict) -> dict:
         started = time.perf_counter()
-        heard = stt.transcribe(base64.b64encode(case["path"].read_bytes()).decode(), "m4a", MEDICATIONS)
+        heard = stt.transcribe(base64.b64encode(case["path"].read_bytes()).decode(), "m4a", MEDICATIONS, question=questions.get(case["text"]))
         return {**case, "heard": heard, "seconds": time.perf_counter() - started, **score(case, heard)}
 
     with ThreadPoolExecutor(6) as pool:

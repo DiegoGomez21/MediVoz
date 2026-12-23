@@ -39,7 +39,7 @@ def transcribe_voice(audio_in: TranscribeRequest, db: Session = Depends(get_db))
         raise HTTPException(status_code=400, detail="Formato de audio no válido o grabación muy larga.")
     names = [medication.name for medication in medications_repository.list_medications(db)]
     try:
-        text = stt.transcribe(audio_in.audio_base64, audio_in.format, names)
+        text = stt.transcribe(audio_in.audio_base64, audio_in.format, names, question=audio_in.question)
     except stt.SilentRecording:
         raise HTTPException(status_code=503, detail=stt.SILENT_MESSAGE)
     except stt.TranscriptionUnavailable:

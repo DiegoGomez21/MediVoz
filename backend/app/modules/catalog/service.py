@@ -1,7 +1,7 @@
 import re
 from collections import Counter
 from datetime import datetime, timezone
-from difflib import get_close_matches
+from difflib import SequenceMatcher, get_close_matches
 
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
@@ -14,6 +14,7 @@ from app.modules.catalog.schemas import CatalogStatus, CatalogSuggestion
 MIN_QUERY_LENGTH = 2
 CANDIDATE_LIMIT = 2000
 MIN_OFFICIAL_ROWS = 100
+NO_DOSE = "Dosis sin anotar"
 SOURCE_BUNDLED = "bundled"
 SOURCE_OFFICIAL = "official"
 
@@ -128,6 +129,50 @@ def search(db: Session, query: str, limit: int = 8) -> list[CatalogSuggestion]:
         if len(unique) == limit:
             break
     return [_to_suggestion(medication) for medication in unique.values()]
+
+
+def presentations(db: Session, name: str) -> tuple[list[CatalogSuggestion], str | None]:
+    """The strengths and forms sold under that name, and a similar name when the catalog has none with it."""
+    wanted = source.normalize(name)
+    found = search(db, name, limit=20)
+    words = set(wanted.split())
+    exact = [
+        item for item in found
+        if words <= set(source.normalize(f"{item.name} {item.active_ingredient}").split())
+        # "Losartán" alone is not the tablet that also brings hydrochlorothiazide.
+        and ("+" not in item.active_ingredient or source.normalize(item.name) == wanted)
+    ]
+    # The generic before the brands that contain it, and pills before powders and syrups.
+    exact = [item for item in exact if source.normalize(item.name).startswith(wanted)] or exact
+    exact = [item for item in exact if source.normalize(item.pharmaceutical_form).upper().startswith(SOLID_FORMS)] or exact
+    if exact:
+        return exact, None
+    names = [item.name for item in found]
+    return [], next((close for close in names if SequenceMatcher(None, source.normalize(close), wanted).ratio() >= 0.75), None)
+
+
+def with_strength(options: list[CatalogSuggestion], strength: str, form: str = "") -> list[CatalogSuggestion]:
+    """Those with that strength, and with that form if the catalog has it. "50" matches any unit; "50 mg" never matches 50 mcg."""
+    text = strength.replace(",", ".")
+    has_unit = bool(re.search(r"\d\s*[a-zA-Z]", text))
+    wanted = _first_amount(text if has_unit else re.sub(r"[^\d.]", "", text))
+    if not wanted:
+        return []
+    amounts = [(item, _first_amount(item.concentration if has_unit else re.sub(r"[a-zA-Z]", "", item.concentration))) for item in options]
+    # The catalog writes "1000.06 mg" where the box says 1000.
+    found = [item for item, amount in amounts if abs(amount - wanted) <= wanted * 0.01]
+    return [item for item in found if source.normalize(item.pharmaceutical_form).startswith(source.normalize(form))] or found
+
+
+def medication_details(item: CatalogSuggestion | None, dose: str, form: str) -> dict:
+    """Dose and identification of a new medication, from the catalog or as the person said it."""
+    if item is not None:
+        return {
+            "dose_label": item.dose_label[:120], "catalog_cum": item.cum, "active_ingredient": item.active_ingredient[:400],
+            "pharmaceutical_form": item.pharmaceutical_form[:120], "laboratory": item.laboratory[:255],
+        }
+    form = form.capitalize()
+    return {"dose_label": " · ".join(part for part in (dose, form) if part) or NO_DOSE, "pharmaceutical_form": form or None}
 
 
 def _as_utc(moment: datetime) -> datetime:

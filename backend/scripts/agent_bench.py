@@ -35,6 +35,7 @@ os.environ["MEDIVOZ_DATABASE_URL"] = f"sqlite:///{Path(TEMP.name) / 'bench.db'}"
 from sqlalchemy import select  # noqa: E402
 
 from app import database, models  # noqa: E402,F401
+from app.modules.catalog.service import seed_if_empty  # noqa: E402
 from app.modules.medications.models import Medication  # noqa: E402
 from app.modules.medications.schemas import MedicationCreate, MedicationSchedule  # noqa: E402
 from app.modules.medications.service import create_medication  # noqa: E402
@@ -62,9 +63,11 @@ ALARM = "Rosa, hora de tu Losartán. Toma 1 tableta. ¿Ya la tomaste?"
 
 def seed() -> None:
     """Losartán 50 mg (20 in stock, 08:00 and 20:00) and Metformina 850 mg (4 in stock, low, 13:00)."""
-    database.Base.metadata.drop_all(bind=database.engine)
+    tables = [table for table in database.Base.metadata.sorted_tables if not table.name.startswith("catalog_")]
+    database.Base.metadata.drop_all(bind=database.engine, tables=tables)
     database.Base.metadata.create_all(bind=database.engine)
     with database.SessionLocal() as db:
+        seed_if_empty(db)
         create_profile(db, "Rosa")
         for name, dose, stock, critical, times in [("Losartán", "50 mg", 20, 5, ["08:00", "20:00"]), ("Metformina", "850 mg", 4, 5, ["13:00"])]:
             schedule = MedicationSchedule(frequency_type="times_per_day", frequency_value=len(times), times=times)
@@ -109,6 +112,20 @@ def mentions(text: str, *words: str) -> bool:
 
 
 ACTIONS: list[str] = []
+
+
+def blames(texts: list[str]) -> str | None:
+    return next((f"blames the person: {text}" for text in texts if nlp.normalize(text).startswith(agent.NOT_UNDERSTOOD)), None)
+
+
+def asks_only(text: str) -> str | None:
+    return blames([text]) or (f"actions {ACTIONS}" if ACTIONS else None if "?" in text else "does not ask")
+
+
+def dose(name: str) -> str:
+    with database.SessionLocal() as db:
+        medication = _medication(db, name)
+        return medication.dose_label if medication else ""
 
 # name, user turns, end_conversation expected, check(texts) -> problem or None
 SCENARIOS = [
@@ -168,6 +185,31 @@ SCENARIOS = [
     ("alarma_si", ["sí señora, ya me la tomé"], False, lambda t: only_taken(("Losartán", "08:00"))),
     ("alarma_luego", ["ahorita, recuérdemelo en un ratico"], False, lambda t: only_taken() or (None if "posponer_alarma" in ACTIONS else f"actions {ACTIONS}")),
     ("despedida", ["gracias, eso es todo, hasta luego"], True, lambda t: None),
+    # The chat a tester reported on 2026-12-22: an invented alarm, then three "No te entendí" and a hang-up.
+    ("guia_vaga", ["me ayudas a acordar una nueva alarma"], False, lambda t: asks_only(t[-1])),
+    ("guia_reclamo", ["me ayudas a acordar una nueva alarma", "¿en qué momento te dije que era la metformina? necesito una nueva alarma"], False, lambda t: asks_only(t[-1])),
+    (
+        "guia_nueva",
+        [
+            "vale, ahora necesito generar un nuevo recordatorio para un nuevo medicamento",
+            "el medicamento se llama flucetamol y se da en presentación de una cantidad",
+            "viene en la presentación individual es una tableta grande y se toma todos los días a las",
+            "a las 7 de la mañana",
+            "sí, así está bien",
+        ],
+        False,
+        lambda t: blames(t) or (None if reminder_times("Flucetamol") == {"07:00"} else f"times {reminder_times('Flucetamol')}"),
+    ),
+    ("guia_dosis_a_medias", ["agrega la levotiroxina de 50, la tomo a las 6 de la mañana"], False, lambda t: None if "50 mcg" in dose("Levotiroxina") else f"dose {dose('Levotiroxina')}"),
+    ("guia_una_presentacion", ["agrega la glibenclamida, la tomo a las 6 de la mañana"], False, lambda t: None if "5 mg" in dose("Glibenclamida") else f"dose {dose('Glibenclamida')}"),
+    (
+        "guia_no_sabe",
+        ["quiero agregar el naproxeno, me lo tomo a las 8 de la noche", "no sé, no tengo la caja"],
+        False,
+        lambda t: blames(t) or (None if reminder_times("Naproxeno") == {"20:00"} else f"not saved: {reminder_times('Naproxeno')}"),
+    ),
+    ("borrar", ["borra la metformina, ya no la tomo más", "sí, bórrala"], False, lambda t: None if "?" in t[0] and stock("Metformina") is None else f"stock {stock('Metformina')}"),
+    ("corregir_dosis", ["la metformina no es de 850, es de 500 miligramos"], False, lambda t: None if "500" in dose("Metformina") else dose("Metformina")),
 ]
 
 
@@ -223,7 +265,7 @@ def run_scenario(config: agent.AgentConfig, turns: list[str], expect_end: bool, 
         latencies.append(time.perf_counter() - start)
         tokens_in, tokens_out = tokens_in + turn.tokens_in, tokens_out + turn.tokens_out
         texts.append(turn.text)
-        history.append(VoiceChatMessage(role="assistant", text=turn.text))
+        history.append(VoiceChatMessage(role="assistant", text=turn.text, actions=turn.actions))
         if (problem := style_problem(turn.text)) or turn.end != (expect_end and user_text == turns[-1]):
             return texts, latencies, tokens_in, tokens_out, problem or f"end_conversation={turn.end}"
     return texts, latencies, tokens_in, tokens_out, None
@@ -233,11 +275,12 @@ def main() -> None:
     sys.stdout.reconfigure(encoding="utf-8")  # Spanish answers on a Windows console.
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("models", nargs="+", help="provider:model, for example anthropic:claude-haiku-5-5")
+    parser.add_argument("--runs", type=int, default=1, help="times each scenario runs")
     parser.add_argument("--only", help="comma-separated scenario names")
     parser.add_argument("--catalog", help="OpenCode catalog JSON (GET /zen/go/v1/models) for prices missing from PRICES")
     args = parser.parse_args()
     only = set(args.only.split(",")) if args.only else None
-    scenarios = [scenario for scenario in SCENARIOS if only is None or scenario[0] in only]
+    scenarios = [scenario for scenario in SCENARIOS if only is None or scenario[0] in only] * args.runs
 
     rows = []
     for spec in args.models:

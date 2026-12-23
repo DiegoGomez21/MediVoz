@@ -21,6 +21,7 @@ from datetime import date, datetime
 
 from sqlalchemy.orm import Session
 
+from app.modules.medications import service as medications_service
 from app.modules.reminders import service as reminders_service
 from app.modules.reminders.models import Reminder
 from app.modules.voice import agent_tools, nlp, repository, service
@@ -53,6 +54,13 @@ SECOND_ANSWER = re.compile(r"(?<=[a-záéíóúñ0-9]{2}[.?!])(?=[¿¡A-ZÁÉÍ�
 # What the prompt makes it say to a phrase that is not for it. A television alone would keep the call open for hours.
 NOT_UNDERSTOOD = "no te entendi"
 MAX_NOT_UNDERSTOOD = 3
+BLAME = re.compile(r"^\s*no te entend[ií][^.,:;!?¿]*[.,:;!]?\s*", re.IGNORECASE)
+# Normalized words of somebody talking about their medicines: that phrase was understood, at most it lacks a datum.
+MEDICINE_WORDS = {
+    "medicamento", "medicamentos", "medicina", "medicinas", "remedio", "remedios", "droga", "pastilla", "pastillas", "pastica", "tableta",
+    "tabletas", "capsula", "capsulas", "jarabe", "gotas", "gotitas", "inyeccion", "insulina", "dosis", "recordatorio", "recordatorios",
+    "alarma", "alarmas", "miligramos", "mg", "inventario", "formula", "receta",
+}
 HANG_UP_TEXT = "No te escucho bien. Cuando quieras hablar conmigo, toca Hablar."
 SERVER_SIDE_FALLBACK_BETA = "server-side-fallback-2026-07-01"
 MAX_TOOL_ROUNDS = 4
@@ -71,10 +79,14 @@ SYSTEM_PROMPT = """Eres MediVoz, la voz de una aplicación de medicamentos para 
 Cómo respondes:
 - Tu respuesta se lee en voz alta: máximo 1 a 3 frases cortas, menos de 45 palabras, texto plano, sin listas, sin asteriscos, sin markdown ni emojis. Di las horas como se hablan («a las 8 de la noche»).
 - Todo dato sobre los medicamentos, tomas, inventario u horarios de la persona sale de «Situación de ahora» o de una herramienta, nunca lo inventes ni lo supongas. Si no hay dato, dilo.
-- Puedes registrar, omitir y corregir tomas, cambiar el inventario, crear medicamentos y cambiar sus horas. Haz lo que la persona pide sin dar rodeos, y si pide varias cosas en una frase, haz todas. Solo di que algo quedó hecho si la herramienta respondió «Listo»; cuéntalo en una frase. Si una herramienta da error, explica qué pasó y pregunta lo que falta.
-- Haz una sola pregunta a la vez. Si la persona se corrige («no, la otra», «todavía no»), arregla lo que hiciste sin que lo tenga que pedir.
-- La última frase viene de un micrófono y puede traer pedazos de un televisor o de otras personas, o palabras mal oídas. Atiende solo lo que la persona te diría a ti sobre sus medicinas o su salud. Si la frase no tiene que ver o no se entiende, no cambies nada: empieza exactamente con «No te entendí» y repite tu última pregunta, si había una.
-- Registra una toma solo si dice claramente que ya la tomó. Si dice «todavía» o solo nombra una medicina, pregúntale primero si ya se la tomó: el micrófono a veces pierde el «no».
+- Puedes registrar, omitir y corregir tomas, cambiar el inventario, y crear, corregir y borrar medicamentos y sus horas. Haz lo que la persona pide sin dar rodeos, y si pide varias cosas en una frase, haz todas. Solo di que algo quedó hecho si la herramienta respondió «Listo»; cuéntalo en una frase. Si una herramienta da error, haz tú la pregunta que falta, en palabras sencillas.
+- Llévala de la mano: una sola pregunta a la vez, corta, con un ejemplo si ayuda. Junta lo que ya te dijo en esta conversación y no lo vuelvas a preguntar. Si la frase quedó cortada («todos los días a las…»), aprovecha lo que sí dijo y pregunta solo lo que falta («¿A qué hora?»). Si no sabe algo, sigue sin ese dato.
+- Si pide una alarma o un recordatorio sin decir de qué, pregúntale si es para una medicina que ya tiene o para una nueva. Para una nueva pregunta primero el nombre, después a qué hora la toma, y guárdala con crear_medicamento apenas tengas eso: la herramienta busca la dosis y te dice si falta algo más. Se guarda aunque no esté en el catálogo.
+- Nunca supongas un medicamento, una hora ni una dosis que la persona no dijo. Si dice «a las 7» y no es claro, pregunta si es de la mañana o de la noche. Si reclama que hiciste algo que no pidió, discúlpate, deshazlo y pregunta qué quería.
+- Si tiene una orden o fórmula médica, cuéntale que en «Medicinas» puede tocar «Leer una orden médica» y tomarle una foto.
+- Si la persona se corrige («no, la otra») o desmiente lo que acabas de hacer («mentira, todavía no me la he tomado»), deshazlo ya con la herramienta, sin preguntar.
+- La última frase viene de un micrófono y puede traer pedazos de un televisor o de otras personas, o palabras mal oídas. Atiende solo lo que la persona te diría a ti sobre sus medicinas o su salud. Solo si la frase no tiene nada que ver con eso o con tu pregunta, no cambies nada: empieza exactamente con «No te entendí» y repite tu última pregunta, si había una. Si lo que falta es un dato, nunca digas «No te entendí»: pregunta el dato.
+- Registra una toma solo si dice claramente que ya la tomó. Si dice «todavía» de una que no has registrado, o solo nombra una medicina, pregúntale primero si ya se la tomó: el micrófono a veces pierde el «no».
 - Si está contestando una alarma, «ya», «sí» o «ya me la tomé» se refieren a esa medicina. Si dice que compró o le entregaron pastillas, súmalas al inventario sin preguntar.
 - La gente nombra sus pastillas por su uso («la de la presión», «la del azúcar») o con diminutivos («la pastica»). Si con su lista de medicamentos es claro cuál es, úsalo y nómbralo en la respuesta.
 - Si el medicamento sigue siendo ambiguo, falta una hora o una cantidad, o el cambio es grande (por ejemplo dejar el inventario en cero), confirma con una pregunta antes de usar la herramienta.
@@ -148,6 +160,11 @@ def _says_taken(text: str, asked_if_taken: bool) -> bool:
     return bool(said) and said.isdisjoint(NOT_YET_WORDS) and (not said.isdisjoint(TAKEN_WORDS) or (asked_if_taken and "no" not in said))
 
 
+def _saved(message: VoiceChatMessage) -> bool:
+    # Apps before 0.6.0 do not send `actions`; the answer to a saved change starts with "Listo".
+    return message.role == "assistant" and (bool(message.actions) or nlp.normalize(message.text).startswith("listo"))
+
+
 @dataclass
 class Turn:
     text: str
@@ -171,13 +188,17 @@ class _Run:
         # What each change answered: if the provider fails afterwards, this is the reply.
         self.done: list[str] = []
         self.tools = [*agent_tools.TOOLS, agent_tools.SNOOZE] if alarm else agent_tools.TOOLS
-        # Only the last phrase is an open request. Sent as chat turns, the model could not see that the earlier ones
-        # were already carried out, and did them again (it added the same purchase twice).
-        self.history = [{"role": "user", "content": messages[-1].text}]
+        # What came before the last saved change is closed. Sent as chat turns, the model did it again (it added the same
+        # purchase twice); from there on it is the request being built, and hiding that made it forget the name just said.
+        start = max((i + 1 for i, message in enumerate(messages) if _saved(message)), default=0)
+        while messages[start].role == "assistant":
+            start += 1
+        closed, opened = messages[:start], messages[start:]
+        self.history = [{"role": message.role, "content": message.text} for message in opened]
         self.answers = [message.text for message in messages if message.role == "assistant"]
         self.system = system_prompt(now, agent_tools.situation(db, now, alarm))
-        if len(messages) > 1:
-            said = "\n".join(f"{'Persona' if message.role == 'user' else 'Tú'}: {message.text}" for message in messages[:-1])
+        if closed:
+            said = "\n".join(f"{'Persona' if message.role == 'user' else 'Tú'}: {message.text}" for message in closed)
             self.system += (
                 "\n\nLo que ya hablaron (ya está atendido y guardado: úsalo solo para entender la última frase, "
                 f"no lo vuelvas a hacer):\n{said}"
@@ -191,6 +212,15 @@ class _Run:
         self.only_asks = _only_asks(messages[-1].text)
         asked_if_taken = asked and any(word.startswith("tom") for word in _words(messages[-2].text))
         self.says_taken = self.said_yes or _says_taken(messages[-1].text, asked_if_taken)
+        self.said = agent_tools.Said(
+            person=nlp.normalize(" . ".join(message.text for message in opened if message.role == "user")),
+            assistant=nlp.normalize(" . ".join(message.text for message in [*closed[-1:], *opened] if message.role == "assistant")),
+            yes=self.said_yes,
+        )
+        last = _words(messages[-1].text)
+        self.about_medicines = not last.isdisjoint(MEDICINE_WORDS) or any(
+            _words(medication.name) & last for medication in medications_service.list_medications(db)
+        )
         self.deadline = time.monotonic() + TIMEOUT_SECONDS
 
     def remaining(self) -> float:
@@ -211,7 +241,7 @@ class _Run:
         if name == "registrar_toma" and not self.says_taken:
             return agent_tools.ToolResult("La persona no dijo que ya la tomó: no la registres. Contéstale o pregúntale si ya la tomó.", True)
         args["confirmado"] = args.get("confirmado") is True and self.said_yes
-        result = agent_tools.run_tool(self.db, name, args, self.now)
+        result = agent_tools.run_tool(self.db, name, args, self.now, self.said)
         if name == agent_tools.END_TOOL:
             self.turn.end = True
         elif name in agent_tools.DATA_TOOLS | {agent_tools.SNOOZE_TOOL} and not result.is_error:
@@ -224,8 +254,15 @@ class _Run:
         self.turn.text = SECOND_ANSWER.split((text or "").strip())[0] or ("Hasta luego." if self.turn.end else "")
         if not self.turn.text:
             raise AgentUnavailable("empty answer")
+        if self.about_medicines:
+            # Being told "I did not understand" for a missing datum, and hung up at the third, is what drove people away.
+            text = BLAME.sub("", self.turn.text)
+            self.turn.text = text[:1].upper() + text[1:] if text else "¿Me lo dices con otras palabras?"
         latest = [*self.answers, self.turn.text][-MAX_NOT_UNDERSTOOD:]
-        if len(latest) == MAX_NOT_UNDERSTOOD and all(nlp.normalize(answer).startswith(NOT_UNDERSTOOD) for answer in latest):
+        missed = [nlp.normalize(answer).startswith(NOT_UNDERSTOOD) for answer in latest]
+        # Sometimes the model only repeats its question, without the words: that phrase was not for it either.
+        missed[-1] = missed[-1] or (not self.about_medicines and missed[-2:-1] == [True] and BLAME.sub("", latest[-2]) == self.turn.text)
+        if len(latest) == MAX_NOT_UNDERSTOOD and all(missed):
             self.turn.text, self.turn.end = HANG_UP_TEXT, True
         return self.turn
 

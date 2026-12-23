@@ -44,6 +44,8 @@ def _now_hhmm(now: datetime | None) -> str:
 def medication_label(medication: Medication) -> str:
     # Catalog doses look like "50 mg · Tableta recubierta"; only the strength is read aloud.
     strength = medication.dose_label.split(" · ")[0]
+    if not any(char.isdigit() for char in strength):
+        return medication.name  # Saved without a strength: "Tableta" or "Dosis sin anotar" adds nothing aloud.
     return f"{medication.name} {strength}".strip()
 
 

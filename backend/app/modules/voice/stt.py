@@ -115,6 +115,12 @@ def _echoes_the_hint(text: str, medication_names: list[str]) -> bool:
     return sum(bool(name & said) for name in names) >= 2 and said <= set().union(*names)
 
 
+def _echoes_the_question(text: str, question: str | None) -> bool:
+    """The model read back what it was told had been asked. A short piece of it ("la de la mañana") is a real answer."""
+    said, asked = nlp.normalize(text), nlp.normalize(question or "")
+    return bool(asked) and said in asked and len(said) >= 0.6 * len(asked)
+
+
 def is_enabled() -> bool:
     return bool(os.getenv("MEDIVOZ_STT_BASE_URL") and os.getenv("MEDIVOZ_STT_MODEL"))
 
@@ -154,7 +160,7 @@ def _prepare(audio_base64: str, audio_format: str) -> tuple[str, str] | None:
     return base64.b64encode(mp3).decode(), "mp3"
 
 
-def transcribe(audio_base64: str, audio_format: str, medication_names: list[str] = (), today: date | None = None) -> str | None:
+def transcribe(audio_base64: str, audio_format: str, medication_names: list[str] = (), today: date | None = None, question: str | None = None) -> str | None:
     """Returns the phrase, or None when the model heard nothing or failed. Raises if transcription is off."""
     if not is_enabled():
         raise TranscriptionUnavailable()
@@ -169,6 +175,8 @@ def transcribe(audio_base64: str, audio_format: str, medication_names: list[str]
         f"Nombres de medicamentos, solo para escribirlos bien si la persona los dice: {', '.join(medication_names)}. "
         "Nunca escribas un nombre que no se oiga en el audio. "
     ) if medication_names else ""
+    if question:
+        hint += f"Le acaban de preguntar: «{question}». No escribas esa pregunta. "
     try:
         choice = _post_json(
             os.environ["MEDIVOZ_STT_BASE_URL"].rstrip("/") + "/chat/completions",
@@ -206,6 +214,6 @@ def transcribe(audio_base64: str, audio_format: str, medication_names: list[str]
     message = choice.get("message", {})
     # Some audio models (MiMo) put the dictation in the reasoning field and leave content empty.
     text = (message.get("content") or message.get("reasoning_content") or "").strip()
-    if choice.get("finish_reason") != "stop" or not text or NO_SPEECH in text or _echoes_the_hint(text, medication_names):
+    if choice.get("finish_reason") != "stop" or not text or NO_SPEECH in text or _echoes_the_hint(text, medication_names) or _echoes_the_question(text, question):
         return None
     return text

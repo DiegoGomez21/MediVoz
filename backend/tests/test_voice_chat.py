@@ -6,7 +6,8 @@ from types import SimpleNamespace
 import pytest
 from fastapi.testclient import TestClient
 
-from app.modules.voice import agent
+from app.modules.catalog.schemas import CatalogSuggestion
+from app.modules.voice import agent, agent_tools
 
 
 def say(text: str) -> dict:
@@ -473,9 +474,12 @@ def test_sends_the_history_and_todays_date_to_the_model(client: TestClient, prov
 
     messages = requests[0]["body"]["messages"]
     assert messages[0]["role"] == "system" and "123" in messages[0]["content"]
-    # What was said before is context, not open requests: as chat turns the model carried them out again.
-    assert messages[1:] == [{"role": "user", "content": "quiero hablar de mis pastillas"}]
-    assert "Persona: hola\nTú: Hola, ¿en qué te ayudo?" in messages[0]["content"]
+    # Nothing was saved yet, so everything said belongs to the request being built.
+    assert messages[1:] == [
+        {"role": "user", "content": "hola"},
+        {"role": "assistant", "content": "Hola, ¿en qué te ayudo?"},
+        {"role": "user", "content": "quiero hablar de mis pastillas"},
+    ]
     # Thinking is off by default; MEDIVOZ_AGENT_THINKING=adaptive sends the effort instead.
     assert requests[0]["body"]["reasoning_effort"] == "none"
 
@@ -662,7 +666,7 @@ def test_falls_back_to_rules_when_claude_refuses(client: TestClient, claude, mon
     [
         [],
         [{"role": "user", "text": "hola"}, {"role": "assistant", "text": "Hola"}],
-        [{"role": "user", "text": "x"}] * 13,
+        [{"role": "user", "text": "x"}] * 25,
         [{"role": "user", "text": "x" * 501}],
         [{"role": "user", "text": "   "}],
         [{"role": "system", "text": "hola"}],
@@ -671,3 +675,154 @@ def test_falls_back_to_rules_when_claude_refuses(client: TestClient, claude, mon
 )
 def test_rejects_invalid_requests(client: TestClient, messages):
     assert client.post("/voice/chat", json={"messages": messages}).status_code == 400
+
+
+def turns(*texts: str) -> list[dict]:
+    """A conversation: the person and the assistant take turns."""
+    return [{"role": "assistant" if index % 2 else "user", "text": text} for index, text in enumerate(texts)]
+
+
+def tool_answer(requests: list[dict]) -> str:
+    return next(message["content"] for message in reversed(requests[-1]["body"]["messages"]) if message["role"] == "tool")
+
+
+@pytest.mark.parametrize(
+    "last", [{"text": "Anotado.", "actions": ["actualizar_inventario"]}, {"text": "Listo, ahora tienes 40."}], ids=["app 0.6.0", "older app"]
+)
+def test_what_came_before_a_saved_change_is_closed(client: TestClient, provider, last):
+    replies, requests = provider
+    replies += [say("¿Cómo se llama?")]
+    history = [{"role": "user", "text": "compré 30"}, {"role": "assistant", **last}, *turns("necesito una alarma", "¿Para cuál?")]
+
+    chat(client, "una nueva", history=history)
+
+    messages = requests[0]["body"]["messages"]
+    # As chat turns, the model carried out the finished requests again (it added the same purchase twice).
+    assert [message["content"] for message in messages[1:]] == ["necesito una alarma", "¿Para cuál?", "una nueva"]
+    assert f"Persona: compré 30\nTú: {last['text']}" in messages[0]["content"]
+
+
+def test_never_sets_an_alarm_nobody_asked_for(client: TestClient, provider):
+    """Reported on 2026-12-22: "me ayudas a acordar una nueva alarma" ended in ibuprofen at 2 a.m."""
+    replies, requests = provider
+    create_losartan(client)
+    client.post("/medications", json={"name": "Ibuprofeno", "dose_label": "400 mg"})
+    replies += [call("crear_recordatorio", medicamento="Ibuprofeno", hora="02:00"), say("¿Para qué medicina es?")]
+
+    response = chat(client, "me ayudas a acordar una nueva alarma").json()
+
+    assert response["actions"] == [] and client.get("/reminders").json() == []
+    assert "no ha dicho para qué medicamento" in tool_answer(requests)
+
+
+@pytest.mark.parametrize(
+    "tool", [call("crear_recordatorio", medicamento="losartan", hora="08:00"), call("cambiar_horario", medicamento="losartan", horas=["08:00"])]
+)
+def test_never_supposes_the_hour(client: TestClient, provider, tool):
+    replies, requests = provider
+    create_losartan(client)
+    replies += [tool, say("¿A qué hora?")]
+
+    chat(client, "recuérdame el losartán")
+
+    assert client.get("/reminders").json() == []
+    assert "no ha dicho la hora" in tool_answer(requests)
+
+
+def test_saves_a_medicine_that_is_not_in_the_catalog(client: TestClient, provider):
+    replies, _ = provider
+    replies += [call("crear_medicamento", nombre="flucetamol", forma="tableta", horas=["07:00"]), say("Listo, guardé Flucetamol.")]
+    history = turns("el medicamento se llama flucetamol", "¿A qué hora lo tomas?")
+
+    response = chat(client, "todos los días a las 7 de la mañana", history=history).json()
+
+    saved = client.get("/medications").json()[0]
+    assert response["actions"] == ["crear_medicamento"]
+    assert (saved["name"], saved["dose_label"], saved["catalog_cum"]) == ("Flucetamol", "Tableta", None)
+    assert [reminder["time_of_day"] for reminder in client.get("/reminders").json()] == ["07:00"]
+
+
+def test_the_name_of_a_new_medicine_was_said_by_somebody(client: TestClient, provider):
+    replies, requests = provider
+    replies += [call("crear_medicamento", nombre="Alarma nueva", sin_horario=True), say("¿Cómo se llama?")]
+
+    chat(client, "me ayudas a acordar una nueva alarma")
+
+    assert client.get("/medications").json() == []
+    assert "no ha dicho el nombre" in tool_answer(requests)
+
+
+def _suggestion(concentration: str, form: str = "Tableta") -> CatalogSuggestion:
+    return CatalogSuggestion(
+        name="Glibenclamida", concentration=concentration, pharmaceutical_form=form, dose_label=f"{concentration} · {form}",
+        cum=f"1-{concentration}", presentation="", product_name="Glibenclamida", administration_route="", laboratory="Lab", active_ingredient="Glibenclamida",
+    )
+
+
+def test_one_presentation_is_used_directly_and_several_are_asked(client: TestClient, provider, monkeypatch: pytest.MonkeyPatch):
+    replies, requests = provider
+    options = [_suggestion("5 mg")]
+    monkeypatch.setattr(agent_tools.catalog_service, "presentations", lambda db, name: (options, None))
+    create = call("crear_medicamento", nombre="glibenclamida", horas=["06:00"])
+    options.append(_suggestion("50 mcg"))
+    replies += [create, say("¿De 5 miligramos o de 50 microgramos?")]
+    chat(client, "agrega la glibenclamida a las 6 de la mañana")
+    assert client.get("/medications").json() == [] and "5 mg y 50 mcg" in tool_answer(requests)
+
+    options.pop()
+    replies += [create, say("Listo.")]
+    chat(client, "agrega la glibenclamida a las 6 de la mañana")
+    assert client.get("/medications").json()[0]["dose_label"] == "5 mg · Tableta"
+
+
+def test_a_strength_without_unit_takes_the_one_of_the_catalog(client: TestClient, provider, monkeypatch: pytest.MonkeyPatch):
+    replies, _ = provider
+    monkeypatch.setattr(agent_tools.catalog_service, "presentations", lambda db, name: ([_suggestion("50 mcg"), _suggestion("100 mcg")], None))
+    replies += [call("crear_medicamento", nombre="levotiroxina", dosis="50 mg", horas=["06:00"]), say("Listo.")]
+
+    chat(client, "agrega la levotiroxina de 50 a las 6 de la mañana")
+
+    assert client.get("/medications").json()[0]["dose_label"] == "50 mcg · Tableta"
+
+
+def test_deletes_only_after_a_yes_about_deleting(client: TestClient, provider):
+    replies, _ = provider
+    create_losartan(client)
+    delete = call("eliminar_medicamento", medicamento="losartan", confirmado=True)
+    replies += [delete, say("¿Quieres borrar el Losartán?"), delete, say("¿Quieres borrar el Losartán?"), delete, say("Listo, lo borré.")]
+
+    chat(client, "borra el losartán")
+    chat(client, "sí", history=turns("hola", "¿Ya te tomaste el Losartán?"))
+    assert len(client.get("/medications").json()) == 1
+
+    chat(client, "sí, bórralo", history=turns("borra el losartán", "¿Quieres borrar el Losartán?"))
+    assert client.get("/medications").json() == []
+
+
+def test_corrects_the_dose_and_keeps_the_form(client: TestClient, provider):
+    replies, _ = provider
+    client.post("/medications", json={"name": "Losartan", "dose_label": "50 mg · Tableta recubierta", "catalog_cum": "19965332-2"})
+    replies += [call("cambiar_medicamento", medicamento="losartan", dosis_nueva="100 mg"), say("Listo.")]
+
+    chat(client, "el losartán es de 100")
+
+    saved = client.get("/medications").json()[0]
+    assert (saved["dose_label"], saved["catalog_cum"]) == ("100 mg · Tableta recubierta", None)
+
+
+def test_a_phrase_about_medicines_is_never_blamed_or_hung_up(client: TestClient, provider):
+    replies, _ = provider
+    replies += [say("No te entendí. ¿Qué concentración tiene?")]
+    history = turns("un medicamento nuevo", "No te entendí. ¿Cuál?", "ese", "No te entendí. ¿Cuál?")
+
+    response = chat(client, "es una tableta grande", history=history).json()
+
+    assert response["response_text"] == "¿Qué concentración tiene?" and response["end_conversation"] is False
+
+
+def test_a_question_repeated_to_the_television_also_hangs_up(client: TestClient, provider):
+    replies, _ = provider
+    replies += [say("¿Ya la tomaste?")]
+    history = turns("noticias", "No te entendí. ¿Ya la tomaste?", "deportes", "No te entendí. ¿Ya la tomaste?")
+
+    assert chat(client, "el gran final de su novela", history=history).json()["end_conversation"] is True

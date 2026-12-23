@@ -31,6 +31,8 @@ class VoiceCommandRequest(BaseModel):
 class VoiceChatMessage(BaseModel):
     role: Literal["user", "assistant"]
     text: str = Field(min_length=1, max_length=500)
+    # What that answer saved: it closes a request, so what comes after it is the one still being built.
+    actions: list[str] = Field(default_factory=list, max_length=20)
 
     @field_validator("text")
     @classmethod
@@ -44,7 +46,7 @@ class VoiceChatMessage(BaseModel):
 class VoiceChatRequest(BaseModel):
     """The whole conversation, held by the app: the server keeps no history (RNF-02)."""
 
-    messages: list[VoiceChatMessage] = Field(min_length=1, max_length=12)
+    messages: list[VoiceChatMessage] = Field(min_length=1, max_length=24)
     allow_ai: bool = False
     # The dose whose alarm the person is answering, so "ya me la tomé" needs no name.
     alarm_reminder_id: int | None = None
@@ -69,6 +71,8 @@ class VoiceChatResponse(BaseModel):
 class TranscribeRequest(BaseModel):
     audio_base64: str
     format: str
+    # What the assistant asked last: it makes a short answer ("a las siete") easier to hear. Never stored.
+    question: str | None = Field(default=None, max_length=500)
 
 
 class TranscribeResponse(BaseModel):
