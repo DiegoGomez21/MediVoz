@@ -263,10 +263,11 @@ export function discardOldRecordings() {
 }
 
 // El teléfono graba y el servidor transcribe; la grabación se borra aunque falle el envío (RNF-02).
-export async function transcribeRecording(uri) {
+// `question`: lo último que preguntó MediVoz; ayuda a entender respuestas cortas («a las siete»).
+export async function transcribeRecording(uri, question) {
   try {
     const audio = uri.startsWith("file:") ? await readPhoneRecording(uri) : await readWebRecording(uri);
-    const { text } = await askJson("/voice/transcribe", audio, TRANSCRIBE_TIMEOUT_MS);
+    const { text } = await askJson("/voice/transcribe", question ? { ...audio, question } : audio, TRANSCRIBE_TIMEOUT_MS);
     return text;
   } finally {
     discardRecording(uri);

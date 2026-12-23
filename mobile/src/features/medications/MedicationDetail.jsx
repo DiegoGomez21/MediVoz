@@ -7,7 +7,7 @@ import { Stepper } from "../../components/Controls";
 import { PillArt } from "../../components/PillArt";
 import { Notice, Screen, Surface } from "../../components/Screen";
 import { makeStyles, useTheme } from "../../theme";
-import { ALL_DAYS, formatDays, formatTime, formatUnits, leftText, unitOf } from "../../utils/format";
+import { ALL_DAYS, formatDays, formatTime, formatUnits, kindOf, leftText, unitOf } from "../../utils/format";
 import { MOMENTS, momentOf, momentPalette } from "../../utils/moments";
 import { describeSchedule } from "./schedule";
 
@@ -86,7 +86,7 @@ export function MedicationDetail({ medication, times, isSaving, errorMessage, ba
   };
 
   return (
-    <Screen aside={<PillArt size={76} unit={unit} />} backLabel={backLabel} description={medication.dose_label} hideSettings onBack={onBack} title={medication.name}>
+    <Screen aside={<PillArt size={76} unit={kindOf(medication)} />} backLabel={backLabel} description={medication.dose_label} hideSettings onBack={onBack} title={medication.name}>
       {errorMessage ? <Notice>{errorMessage}</Notice> : null}
 
       <Surface style={styles.card}>

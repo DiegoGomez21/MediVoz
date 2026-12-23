@@ -10,7 +10,7 @@ import { notifySuccess } from "../../feedback/haptics";
 import { showToast } from "../../feedback/toastStore";
 import { useProfile } from "../../profile/profileStore";
 import { CONTENT_MAX_WIDTH, makeStyles, useTheme } from "../../theme";
-import { currentTime, formatTime, unitOf } from "../../utils/format";
+import { currentTime, formatTime, kindOf } from "../../utils/format";
 import { momentOf, momentPalette } from "../../utils/moments";
 import { snoozeAlarm } from "../notifications/doseNotifications";
 import { markReminderTaken } from "../reminders/remindersService";
@@ -63,7 +63,7 @@ export function AlarmView({ alarm, callState, inCall, level, errorMessage, onSto
       <ScrollView contentContainerStyle={styles.content}>
         <Text style={[styles.time, color]}>{formatTime(time)}</Text>
         <View style={[styles.art, { backgroundColor: palette.soft }]}>
-          <PillArt size={132} unit={unitOf({ dose_label: alarm.body })} />
+          <PillArt size={132} unit={kindOf({ dose_label: alarm.body })} />
         </View>
         <Text accessibilityRole="header" style={[styles.title, color]}>{`${name ? `${name}, es` : "Es"} ${title.charAt(0).toLowerCase()}${title.slice(1)}`}</Text>
         {alarm.body ? <Text style={[styles.body, color]}>{alarm.body}</Text> : null}

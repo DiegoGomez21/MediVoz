@@ -69,7 +69,7 @@ export function VoiceOptions({ onBack }) {
 
       <Surface>
         <SwitchRow
-          description="Para entenderte mejor, MediVoz envía lo que dices a un servicio de inteligencia artificial (OpenCode). No se guarda tu voz ni lo que dices."
+          description="Para entenderte mejor, MediVoz envía lo que dices, y las órdenes médicas que elijas, a un servicio de inteligencia artificial (OpenCode). No se guarda tu voz, lo que dices ni la foto."
           label="Entender mejor con inteligencia artificial"
           onValueChange={(value) => updateSetting("aiEnabled", value)}
           value={settings.aiEnabled}

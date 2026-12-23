@@ -30,17 +30,38 @@ export function formatDays(days = ALL_DAYS) {
   return [...days].sort((first, second) => first - second).map((day) => DAY_LABELS[day]).join(", ");
 }
 
-// Palabra con la que se cuenta el medicamento, según su forma: "tableta", "cápsula" o "unidad".
+const formText = (medication) => `${medication?.pharmaceutical_form ?? ""} ${medication?.dose_label ?? ""}`.toLowerCase();
+
+// Cómo viene la medicina, para dibujarla. El orden importa: "polvo para solución inyectable" es una inyección.
+const KINDS = [
+  ["inyección", /inyec|ampolla|vial|pluma/],
+  ["cápsula", /c[aá]psula/],
+  ["tableta", /tableta|comprimido|gragea/],
+  ["inhalador", /inhala|aerosol/],
+  ["gotas", /gota|oft[aá]lmic/],
+  ["crema", /crema|gel|ung[uü]ento|pomada/],
+  ["jarabe", /jarabe|suspensi[oó]n|soluci[oó]n|elixir|emulsi[oó]n/]
+];
+
+export function kindOf(medication) {
+  const text = formText(medication);
+  return KINDS.find(([, pattern]) => pattern.test(text))?.[0] ?? "tableta";
+}
+
+// Palabra con la que se cuenta el medicamento, según su forma: "tableta", "cápsula", "dosis" o "unidad".
 export function unitOf(medication) {
-  const form = `${medication?.pharmaceutical_form ?? ""} ${medication?.dose_label ?? ""}`.toLowerCase();
-  if (/c[aá]psula/.test(form)) {
+  const kind = kindOf(medication);
+  if (kind === "cápsula") {
     return "cápsula";
   }
-  return /tableta|comprimido|gragea/.test(form) ? "tableta" : "unidad";
+  if (["jarabe", "gotas", "crema", "inhalador"].includes(kind)) {
+    return "dosis";
+  }
+  return /tableta|comprimido|gragea/.test(formText(medication)) ? "tableta" : "unidad";
 }
 
 export function pluralUnit(unit) {
-  return unit === "unidad" ? "unidades" : `${unit}s`;
+  return { unidad: "unidades", dosis: "dosis" }[unit] ?? `${unit}s`;
 }
 
 export function formatUnits(quantity, unit = "unidad") {

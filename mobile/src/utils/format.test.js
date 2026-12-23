@@ -1,4 +1,4 @@
-import { formatClock, formatCount, formatDays, formatTime, formatUnits, joinNames, leftText, unitOf } from "./format";
+import { formatClock, formatCount, formatDays, formatTime, formatUnits, joinNames, kindOf, leftText, unitOf } from "./format";
 
 describe("format", () => {
   it("summarizes the days of a reminder", () => {
@@ -32,6 +32,15 @@ describe("format", () => {
     expect(leftText(0.5, "tableta")).toBe("Queda media tableta");
     expect(leftText(4, "cápsula")).toBe("Quedan 4 cápsulas");
     expect(joinNames(["Metformina", "Losartán", "Omeprazol"])).toBe("Metformina, Losartán y Omeprazol");
+  });
+
+  it("knows how each medicine comes, to draw it and to count it", () => {
+    expect(kindOf({ pharmaceutical_form: "Polvo para solución inyectable" })).toBe("inyección");
+    expect(kindOf({ pharmaceutical_form: "Solucion oral" })).toBe("jarabe");
+    expect(kindOf({ dose_label: "Gotas" })).toBe("gotas");
+    expect(kindOf({ dose_label: "50 mg" })).toBe("tableta");
+    expect(unitOf({ dose_label: "Jarabe" })).toBe("dosis");
+    expect(formatUnits(2, "dosis")).toBe("2 dosis");
   });
 
   it("shows the local time of a date sent by the API", () => {

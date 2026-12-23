@@ -4,12 +4,13 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 
 import { Button } from "../../components/Button";
 import { Stepper } from "../../components/Controls";
+import { PillArt } from "../../components/PillArt";
 import { PressableScale } from "../../components/PressableScale";
 import { Notice, Screen, Surface } from "../../components/Screen";
 import { TextField } from "../../components/TextField";
 import { tapLight } from "../../feedback/haptics";
 import { makeStyles, useTheme } from "../../theme";
-import { formatTime, formatUnits, unitOf } from "../../utils/format";
+import { formatTime, formatUnits, kindOf, unitOf } from "../../utils/format";
 import { MOMENTS, momentOf, momentPalette } from "../../utils/moments";
 import { MedicationNameField } from "./MedicationNameField";
 import { emptyScheduleForm, scheduleFormFor, schedulePayload, toggleMoment } from "./schedule";
@@ -17,6 +18,9 @@ import { ScheduleFields } from "./ScheduleFields";
 
 const EMPTY_CATALOG_FIELDS = { catalog_cum: null, active_ingredient: null, pharmaceutical_form: null, laboratory: null };
 const STEPS = 3;
+const FORMS = ["Tableta", "Cápsula", "Jarabe", "Gotas", "Inyección", "Crema", "Inhalador"];
+// La misma palabra que usa el servidor cuando la persona no sabe la dosis.
+const NO_DOSE = "Dosis sin anotar";
 
 function catalogEntryOf(medication) {
   if (!medication?.catalog_cum) {
@@ -68,20 +72,55 @@ function MomentToggle({ moment, times, onToggle }) {
   );
 }
 
+function FormChoice({ value, onChange }) {
+  const styles = useStyles();
+
+  return (
+    <View style={styles.formGroup}>
+      <Text style={styles.formLabel}>¿Cómo viene?</Text>
+      <View accessibilityRole="radiogroup" style={styles.forms}>
+        {FORMS.map((form) => {
+          const isOn = value === form;
+          return (
+            <PressableScale
+              accessibilityLabel={form}
+              accessibilityRole="radio"
+              accessibilityState={{ checked: isOn }}
+              contentStyle={[styles.form, isOn ? styles.formOn : null]}
+              key={form}
+              onPress={() => {
+                tapLight();
+                onChange(isOn ? null : form);
+              }}
+              style={styles.formItem}
+            >
+              <PillArt size={44} unit={form.toLowerCase()} />
+              <Text style={[styles.formText, isOn ? styles.formTextOn : null]}>{form}</Text>
+            </PressableScale>
+          );
+        })}
+      </View>
+    </View>
+  );
+}
+
 /** Agregar en tres pasos, o cambiar una medicina en una sola pantalla. `times` son sus recordatorios actuales. */
 export function MedicationForm({ medication, times = [], backLabel, isSaving, errorMessage, onSave, onBack, onVoice }) {
   const styles = useStyles();
   const [initialSchedule] = useState(() => (medication ? scheduleFormFor(medication, times) : emptyScheduleForm()));
   const [step, setStep] = useState(1);
   const [name, setName] = useState(medication?.name ?? "");
-  const [doseLabel, setDoseLabel] = useState(medication?.dose_label ?? "");
+  // Lo que se guarda cuando no se sabe la dosis no se muestra como si lo fuera.
+  const [doseLabel, setDoseLabel] = useState(medication && ![...FORMS, NO_DOSE].includes(medication.dose_label) ? medication.dose_label : "");
   const [stock, setStock] = useState(medication ? String(medication.stock_quantity ?? 0).replace(".", ",") : "");
   const [criticalStock, setCriticalStock] = useState(String(medication?.critical_stock_quantity ?? 5));
   const [catalogEntry, setCatalogEntry] = useState(() => catalogEntryOf(medication));
+  // Solo para lo que se escribe a mano: una medicina del catálogo ya trae cómo viene.
+  const [ownForm, setOwnForm] = useState(() => (medication?.pharmaceutical_form ? FORMS.find((form) => form.toLowerCase() === kindOf(medication)) ?? null : null));
   const [schedule, setSchedule] = useState(initialSchedule);
   const [showsAllOptions, setShowsAllOptions] = useState(false);
   const [formError, setFormError] = useState(null);
-  const unit = unitOf({ dose_label: doseLabel, pharmaceutical_form: catalogEntry?.pharmaceutical_form });
+  const unit = unitOf({ dose_label: doseLabel, pharmaceutical_form: catalogEntry ? catalogEntry.pharmaceutical_form : ownForm });
   const hasMixedTimes = Boolean(medication) && !initialSchedule.enabled && times.some((reminder) => reminder.is_active);
 
   const selectSuggestion = (suggestion) => {
@@ -91,7 +130,7 @@ export function MedicationForm({ medication, times = [], backLabel, isSaving, er
     setFormError(null);
   };
 
-  const nameError = () => (name.trim() && doseLabel.trim() ? null : "Escribe el nombre y la dosis de la medicina.");
+  const nameError = () => (name.trim() ? null : "Escribe el nombre de la medicina.");
   const scheduleError = () => (schedule.enabled ? schedulePayload(schedule).error ?? null : null);
 
   const goNext = () => {
@@ -126,7 +165,7 @@ export function MedicationForm({ medication, times = [], backLabel, isSaving, er
       return;
     }
 
-    const values = { name: name.trim(), dose_label: doseLabel.trim(), stock_quantity: stockQuantity, critical_stock_quantity: criticalQuantity };
+    const values = { name: name.trim(), dose_label: doseLabel.trim() || ownForm || NO_DOSE, stock_quantity: stockQuantity, critical_stock_quantity: criticalQuantity };
     // La pauta solo se envía si cambió: enviarla vuelve a encender las alarmas que estaban en pausa.
     if (!medication || JSON.stringify(schedule) !== JSON.stringify(initialSchedule)) {
       if (schedule.enabled) {
@@ -145,6 +184,9 @@ export function MedicationForm({ medication, times = [], backLabel, isSaving, er
     } else if (medication?.catalog_cum) {
       Object.assign(values, EMPTY_CATALOG_FIELDS);
     }
+    if (!catalogEntry && (ownForm || medication?.pharmaceutical_form)) {
+      values.pharmaceutical_form = ownForm;
+    }
     await onSave(values);
   };
 
@@ -152,7 +194,8 @@ export function MedicationForm({ medication, times = [], backLabel, isSaving, er
   const nameFields = (
     <Surface style={styles.card}>
       <MedicationNameField catalogEntry={catalogEntry} onChangeText={setName} onClearCatalog={() => setCatalogEntry(null)} onSelect={selectSuggestion} value={name} />
-      <TextField accessibilityLabel="Dosis de la medicina" helper="Como aparece en la caja." label="Dosis" onChangeText={setDoseLabel} placeholder="Ej. 50 mg" value={doseLabel} />
+      <TextField accessibilityLabel="Dosis de la medicina" helper="Como aparece en la caja. Si no la sabes, déjala vacía." label="Dosis" onChangeText={setDoseLabel} placeholder="Ej. 50 mg" value={doseLabel} />
+      {catalogEntry ? null : <FormChoice onChange={setOwnForm} value={ownForm} />}
     </Surface>
   );
   const stockFields = (
@@ -229,6 +272,14 @@ export function MedicationForm({ medication, times = [], backLabel, isSaving, er
 const useStyles = makeStyles((theme) => ({
   flex: { flex: 1 },
   card: { gap: theme.spacing.lg, padding: theme.spacing.mdl },
+  formGroup: { gap: theme.spacing.sm },
+  formLabel: theme.type.label,
+  forms: { flexDirection: "row", flexWrap: "wrap", gap: theme.spacing.sm },
+  formItem: { minWidth: 96, width: "31%" },
+  form: { alignItems: "center", backgroundColor: theme.colors.surfaceMuted, borderColor: "transparent", borderCurve: "continuous", borderRadius: theme.radius.sm, borderWidth: 2, gap: theme.spacing.xs, minHeight: 88, justifyContent: "center", padding: theme.spacing.sm },
+  formOn: { backgroundColor: theme.colors.brandSoft, borderColor: theme.colors.brand },
+  formText: { ...theme.type.caption, color: theme.colors.ink },
+  formTextOn: { color: theme.colors.brand, fontFamily: theme.fonts.bold },
   steps: { flexDirection: "row", gap: theme.spacing.sm },
   step: { backgroundColor: theme.colors.canvasLine, borderRadius: theme.radius.full, flex: 1, height: 8, opacity: theme.isHighContrast ? 0.3 : 1 },
   stepDone: { backgroundColor: theme.colors.canvasAccent, opacity: 1 },

@@ -233,7 +233,7 @@ describe("VoiceAssistantScreen", () => {
     });
 
     expect(mockRecorder.stop).toHaveBeenCalled();
-    expect(transcribeRecording).toHaveBeenCalledWith("file:///cache/recording-1.m4a");
+    expect(transcribeRecording).toHaveBeenCalledWith("file:///cache/recording-1.m4a", undefined);
     expect(runVoiceCommand).toHaveBeenCalledWith("ya me tomé el losartán");
     expect(visibleText(screen)).toEqual(expect.arrayContaining(["ya me tomé el losartán", "Listo, registré la toma de Losartán."]));
     expect(speak).toHaveBeenCalledWith("Listo, registré la toma de Losartán.", expect.any(Object));
@@ -356,7 +356,7 @@ describe("VoiceAssistantScreen", () => {
       await sayAPhrase();
 
       expect(mockRecorder.stop).toHaveBeenCalledTimes(1);
-      expect(transcribeRecording).toHaveBeenCalledWith("file:///cache/recording-1.m4a");
+      expect(transcribeRecording).toHaveBeenCalledWith("file:///cache/recording-1.m4a", undefined);
       expect(runVoiceChat).toHaveBeenCalledWith([{ role: "user", text: "ya me tomé el losartán" }]);
       expect(runVoiceCommand).not.toHaveBeenCalled();
       expect(visibleText(screen)).toEqual(expect.arrayContaining(["ya me tomé el losartán", "Listo, registré la toma."]));
@@ -388,6 +388,20 @@ describe("VoiceAssistantScreen", () => {
         { role: "assistant", text: "Listo, registré la toma." },
         { role: "user", text: "¿y cuántas me quedan?" }
       ]);
+    });
+
+    it("tells the server what each answer already saved, and the transcription what was asked", async () => {
+      runVoiceChat.mockResolvedValue({ response_text: "Listo, sumé 30.", success: true, end_conversation: false, resolved_by: "ai", actions: ["actualizar_inventario"] });
+      await openCall();
+      await sayAPhrase();
+      await act(async () => {
+        speak.mock.calls[0][1].onDone();
+      });
+
+      await sayAPhrase();
+
+      expect(runVoiceChat.mock.calls[1][0][1]).toEqual({ role: "assistant", text: "Listo, sumé 30.", actions: ["actualizar_inventario"] });
+      expect(transcribeRecording).toHaveBeenLastCalledWith(expect.any(String), "Listo, sumé 30.");
     });
 
     it("ends the call after the farewell when the agent says so", async () => {

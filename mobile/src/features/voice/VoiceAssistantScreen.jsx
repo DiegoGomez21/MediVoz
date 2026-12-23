@@ -33,6 +33,8 @@ const DONE_LABELS = {
   crear_medicamento: "Medicina agregada",
   crear_recordatorio: "Hora agregada",
   cambiar_horario: "Horario actualizado",
+  cambiar_medicamento: "Medicina corregida",
+  eliminar_medicamento: "Medicina borrada",
   posponer_alarma: "Te aviso en 10 minutos"
 };
 

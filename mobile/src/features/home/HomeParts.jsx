@@ -5,7 +5,7 @@ import { Button } from "../../components/Button";
 import { PillArt } from "../../components/PillArt";
 import { PressableScale } from "../../components/PressableScale";
 import { makeStyles, useTheme } from "../../theme";
-import { formatClock, formatCount, formatTime, formatUnits, joinNames, unitOf, WEEK_DAYS } from "../../utils/format";
+import { formatClock, formatCount, formatTime, formatUnits, joinNames, kindOf, unitOf, WEEK_DAYS } from "../../utils/format";
 import { isEarly, isLate, momentPalette } from "../../utils/moments";
 
 const nameOf = (reminder) => reminder.medication?.name ?? "Medicina";
@@ -72,7 +72,7 @@ function OpenDoses({ moment, group, now, other, isBusy, onTaken, onSkip, onSnooz
             {reminder.medication?.dose_label ? <Text style={[styles.doseDetails, color]}>{reminder.medication.dose_label}</Text> : null}
             {reminder.instructions ? <Text style={[styles.doseDetails, color]}>{reminder.instructions}</Text> : null}
           </View>
-          <PillArt size={64} unit={unitOf(reminder.medication)} />
+          <PillArt size={64} unit={kindOf(reminder.medication)} />
         </View>
       ))}
       {onTaken ? (

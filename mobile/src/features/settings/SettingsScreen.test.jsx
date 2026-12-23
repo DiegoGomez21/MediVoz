@@ -95,7 +95,7 @@ describe("SettingsScreen", () => {
     await press(screen, "Voz de MediVoz");
 
     expect(getSettings().aiEnabled).toBe(true);
-    expect(visibleText(screen)).toContain("Para entenderte mejor, MediVoz envía lo que dices a un servicio de inteligencia artificial (OpenCode). No se guarda tu voz ni lo que dices.");
+    expect(visibleText(screen)).toContain("Para entenderte mejor, MediVoz envía lo que dices, y las órdenes médicas que elijas, a un servicio de inteligencia artificial (OpenCode). No se guarda tu voz, lo que dices ni la foto.");
 
     await act(async () => {
       findSwitch(screen, "Entender mejor con inteligencia artificial").props.onValueChange(false);

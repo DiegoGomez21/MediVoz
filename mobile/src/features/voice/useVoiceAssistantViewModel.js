@@ -22,8 +22,8 @@ export const SPEECH_RECORDING = { ...RecordingPresets.HIGH_QUALITY, sampleRate: 
 export const LEVEL_POLL_MS = 120;
 // El micrófono reporta decibeles de -160 (silencio) a 0; la voz cercana ronda -30 a -10.
 const QUIET_DB = -50;
-// El servidor acepta hasta 12 mensajes de 500 caracteres por turno.
-const HISTORY_MESSAGES = 12;
+// El servidor acepta hasta 24 mensajes de 500 caracteres por turno.
+const HISTORY_MESSAGES = 24;
 const HISTORY_TEXT_MAX = 500;
 const NO_SPEECH_TEXT = "Cuando quieras seguir, toca «Hablar».";
 const FIRST_NUDGE_TEXT = "Te escucho. Puedes decirme, por ejemplo: «¿qué me toca ahora?».";
@@ -54,7 +54,8 @@ function historyOf(messages) {
     // `isLocal`: frases que dice el teléfono solo; el asistente no necesita leerlas.
     .filter((message) => !message.isTranscribing && !message.isLocal && message.text)
     .slice(-HISTORY_MESSAGES)
-    .map((message) => ({ role: message.role, text: message.text.slice(0, HISTORY_TEXT_MAX) }));
+    // `actions`: con eso el servidor sabe qué ya quedó hecho y qué petición sigue abierta.
+    .map((message) => ({ role: message.role, text: message.text.slice(0, HISTORY_TEXT_MAX), ...(message.actions?.length ? { actions: message.actions } : {}) }));
 }
 
 // Sin conexión no sirve pedir que repita; un audio que no se entendió, sí.
@@ -317,7 +318,8 @@ export function useVoiceAssistantViewModel() {
     let heard;
     try {
       await finishRecording();
-      heard = await transcribeRecording(recorder.uri);
+      const question = historyOf(messagesRef.current).findLast((message) => message.role === "assistant")?.text;
+      heard = await transcribeRecording(recorder.uri, question);
     } catch (error) {
       console.warn("MediVoz: transcription failed", error);
       removeMessage(voiceMessageId);

@@ -135,11 +135,23 @@ describe("MedicationsScreen", () => {
       expect(onExit).toHaveBeenCalled();
     });
 
+    it("saves a medicine without its dose, with the form the person chose", async () => {
+      screen = await render({ initialView: "new" });
+      await typeInto(screen, "Nombre de la medicina", "Flucetamol");
+      await press(screen, "Jarabe");
+      await press(screen, "Seguir");
+      await press(screen, "Seguir");
+      await typeInto(screen, "Cuántas tienes", "1");
+      await press(screen, "Guardar medicina");
+
+      expect(createMedication).toHaveBeenCalledWith(expect.objectContaining({ name: "Flucetamol", dose_label: "Jarabe", pharmaceutical_form: "Jarabe" }));
+    });
+
     it("does not go on without what each step needs", async () => {
       screen = await render({ initialView: "new" });
 
       await press(screen, "Seguir");
-      expect(visibleText(screen)).toContain("Escribe el nombre y la dosis de la medicina.");
+      expect(visibleText(screen)).toContain("Escribe el nombre de la medicina.");
 
       await fillNameAndDose(screen);
       await press(screen, "Seguir");
@@ -342,7 +354,7 @@ describe("MedicationsScreen", () => {
       await press(screen, "Quitar los datos del INVIMA");
       await press(screen, "Guardar cambios");
 
-      expect(updateMedication).toHaveBeenCalledWith(4, expect.objectContaining({ catalog_cum: null, active_ingredient: null, pharmaceutical_form: null, laboratory: null }));
+      expect(updateMedication).toHaveBeenCalledWith(4, expect.objectContaining({ catalog_cum: null, active_ingredient: null, pharmaceutical_form: "Tableta", laboratory: null }));
     });
 
     it("rejects quantities that are not numbers", async () => {

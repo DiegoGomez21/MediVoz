@@ -10,14 +10,16 @@ import { notifySuccess } from "../../feedback/haptics";
 import { showToast } from "../../feedback/toastStore";
 import { otherPersonOf, useProfile } from "../../profile/profileStore";
 import { makeStyles, useTheme } from "../../theme";
-import { unitOf } from "../../utils/format";
+import { kindOf } from "../../utils/format";
 import { MOMENTS, momentOf, momentPalette } from "../../utils/moments";
 import { useHardwareBack } from "../../utils/useHardwareBack";
+import { OrderScreen } from "../orders/OrderScreen";
 import { MedicationDetail, supplyText } from "./MedicationDetail";
 import { MedicationForm } from "./MedicationForm";
 import { timesOf, useMedicationsViewModel } from "./useMedicationsViewModel";
 
 const NEW = "new";
+const ORDER = "order";
 
 function MedicationRow({ medication, times, isFirst, onPress }) {
   const theme = useTheme();
@@ -35,7 +37,7 @@ function MedicationRow({ medication, times, isFirst, onPress }) {
       contentStyle={[styles.row, isFirst ? null : styles.rowSeparator]}
       onPress={onPress}
     >
-      <View style={styles.pill}><PillArt size={48} unit={unitOf(medication)} /></View>
+      <View style={styles.pill}><PillArt size={48} unit={kindOf(medication)} /></View>
       <View style={styles.rowText}>
         <Text style={styles.name}>{medication.name}</Text>
         <Text style={styles.details}>{medication.dose_label}</Text>
@@ -67,7 +69,7 @@ export function MedicationsScreen({ initialView = null, onExit, onVoice }) {
   const theme = useTheme();
   const styles = useStyles();
   const other = otherPersonOf(useProfile());
-  // null es la lista, "new" es agregar y un número es el detalle de esa medicina.
+  // null es la lista, "new" es agregar, "order" es leer una orden y un número es el detalle de esa medicina.
   const [view, setView] = useState(initialView);
   const [isEditing, setIsEditing] = useState(false);
   const listTitle = other ? `Medicinas de ${other}` : "Tus medicinas";
@@ -86,8 +88,8 @@ export function MedicationsScreen({ initialView = null, onExit, onVoice }) {
     }
   };
 
-  // El botón "atrás" de Android sale primero del formulario o del detalle.
-  useHardwareBack(view !== null, goBack);
+  // El botón "atrás" de Android sale primero del formulario o del detalle; la orden médica maneja el suyo.
+  useHardwareBack(view !== null && view !== ORDER, goBack);
 
   // Devuelve true si se guardó; cuando algo falla el ViewModel deja el mensaje en pantalla.
   const attempt = async (action, message, tone = "success") => {
@@ -116,6 +118,10 @@ export function MedicationsScreen({ initialView = null, onExit, onVoice }) {
       goBack();
     }
   };
+
+  if (view === ORDER) {
+    return <OrderScreen backLabel={backLabel} errorMessage={viewModel.errorMessage} isSaving={viewModel.isSaving} onExit={goBack} onSave={viewModel.saveMedication} />;
+  }
 
   if (view === NEW || (medication && isEditing)) {
     return (
@@ -166,11 +172,13 @@ export function MedicationsScreen({ initialView = null, onExit, onVoice }) {
           ))}
         </Surface>
       ) : null}
+      {hasMedications ? <Button accessibilityLabel="Leer una orden médica" icon="document-text-outline" onPress={() => setView(ORDER)} title="Leer una orden médica" variant="inverse" /> : null}
       {viewModel.hasLoaded && !hasMedications ? (
         <Surface style={styles.empty}>
           <PillArt size={72} />
-          <Text style={styles.emptyText}>Aún no hay medicinas. Agrega la primera: son tres pasos.</Text>
-          <Button accessibilityLabel="Agregar una medicina" icon="add" onPress={() => setView(NEW)} size="lg" title="Agregar una medicina" />
+          <Text style={styles.emptyText}>Aún no hay medicinas. Si tienes la orden del médico, tómale una foto y MediVoz las escribe por ti.</Text>
+          <Button accessibilityLabel="Leer una orden médica" icon="camera-outline" onPress={() => setView(ORDER)} size="lg" title="Leer una orden médica" />
+          <Button accessibilityLabel="Agregar una medicina" icon="add" onPress={() => setView(NEW)} title="Agregar a mano" variant="secondary" />
         </Surface>
       ) : null}
     </Screen>
