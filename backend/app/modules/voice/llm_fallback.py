@@ -115,8 +115,13 @@ def openai_headers(api_key: str | None) -> dict:
     return headers
 
 
-def _post_json(url: str, body: dict, headers: dict, timeout: float = TIMEOUT_SECONDS) -> dict:
-    response = _http.post(url, json=body, headers=headers, timeout=timeout)
+def _post_json(url: str, body: dict, headers: dict, timeout: float = TIMEOUT_SECONDS, files: dict | None = None) -> dict:
+    """The body travels as JSON, or as a form when there are files."""
+    if files:
+        headers = {name: value for name, value in headers.items() if name != "Content-Type"}  # httpx writes the form's own
+        response = _http.post(url, data=body, files=files, headers=headers, timeout=timeout)
+    else:
+        response = _http.post(url, json=body, headers=headers, timeout=timeout)
     if response.is_error:
         raise urllib.error.HTTPError(url, response.status_code, response.reason_phrase, response.headers, io.BytesIO(response.content))
     return response.json()

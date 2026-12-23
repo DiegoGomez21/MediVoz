@@ -111,6 +111,7 @@ Registro cronológico de las iteraciones del MVP. Las fechas y hashes salen de `
 - **Medicinas:** se guardan aunque no estén en el catálogo o no se sepa la dosis; se elige cómo vienen (tableta, cápsula, jarabe, gotas, inyección, crema, inhalador), con dibujo propio.
 - **Órdenes médicas:** foto, galería o PDF desde «Medicinas»; la persona revisa cada medicina antes de guardarla. Ver ADR-019.
 - **Pruebas:** 262 en el backend y 267 en el móvil.
+- **Micrófono y modelo de voz:** comparación de dispositivos económicos y de modelos de transcripción; el servidor ya acepta los modelos solo de transcripción (268 pruebas en el backend). Ver ADR-020 y `docs/propuesta-microfono-y-voz.md`.
 
 ## Próximos pasos
 

@@ -222,3 +222,25 @@ Cada decisión registra el contexto, las alternativas consideradas, lo elegido y
   - No se ha probado con órdenes reales ni con letra de médicos.
   - Los nombres poco comunes siguen siendo lo más difícil de oír («glibenclamida»); el catálogo propone el parecido y el asistente lo confirma.
   - Si Android cierra la app mientras la cámara está abierta, por poca memoria, hay que tomar la foto otra vez.
+
+## ADR-020 · Modelo solo de transcripción y micrófono cerca de la persona (2026-12-23)
+
+- **Contexto:** con ruido, sin aliento o lejos del celular, la transcripción pierde las palabras importantes. Hoy transcribe un modelo de chat que oye (`mimo-v2.6-flash`), incluido en OpenCode Go.
+- **Decisión:**
+  - El servidor acepta modelos solo de transcripción: si el nombre contiene «whisper» o «transcribe», usa `/audio/transcriptions` con el idioma, los nombres de las medicinas y la última pregunta como texto previo. Se descartan las frases que Whisper escribe sobre ruido («Suscríbete al canal»).
+  - Modelo propuesto: `whisper-large-v3-turbo` en OpenCode. **Pendiente:** se paga del saldo, que está vacío; hasta entonces sigue `mimo-v2.6-flash`.
+  - Dispositivo propuesto: primero un parlante Bluetooth con micrófono; después, un prototipo con M5StickS3. Detalle en `docs/propuesta-microfono-y-voz.md`.
+- **Medición** (mismos audios y misma limpieza, una corrida; Whisper y Parakeet en el PC, con pesos comprimidos a int8):
+
+| Audios | mimo-v2.6-flash (actual) | whisper-large-v3-turbo | Parakeet TDT 0.6B v3 |
+|---|---|---|---|
+| Voces colombianas reales, con ocho condiciones | 94 de 152 | 146 de 152 | 127 de 152 |
+| Frases sintéticas difíciles | 67 de 96 | 85 de 96 | 55 de 96 |
+| Respuestas cortas sintéticas | 51 de 72 | 50 de 72 | 47 de 72 |
+
+  - Mismo ruido, frases sin aliento, modelo actual: celular a 2 m, 3 de 32; micrófono a 25 cm, 30 de 32; a 25 cm con calidad de Bluetooth antiguo (8 kHz), 31 de 32.
+- **Consecuencias:**
+  - El modelo alojado en OpenCode puede dar algo distinto al medido en el PC: hay que repetir `voice_bench.py` al activarlo.
+  - Las voces reales son grabaciones públicas leídas, no de adultos mayores, y los modelos abiertos pudieron conocerlas en su entrenamiento.
+  - Whisper tarda 8 a 12 s por frase en un procesador de 6 núcleos: no sirve en el servidor sin tarjeta gráfica. Parakeet tarda menos de 1 s, pero transcribe el televisor en vez de la persona.
+  - «Glibenclamida» falla en todos. El modelo actual llegó a escribir otra medicina real («ibuprofeno», «rivaroxabán»); los otros escriben un nombre parecido, que el catálogo puede corregir.

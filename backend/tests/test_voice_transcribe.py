@@ -6,10 +6,11 @@ import subprocess
 import urllib.error
 from array import array
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from app.modules.voice import stt
+from app.modules.voice import llm_fallback, stt
 
 AUDIO = base64.b64encode(b"fake-m4a-bytes").decode()
 
@@ -272,3 +273,56 @@ def test_daily_limit_stops_transcriptions(client: TestClient, fake_stt, monkeypa
     assert client.post("/voice/transcribe", json={"audio_base64": AUDIO, "format": "m4a"}).status_code == 200
     assert client.post("/voice/transcribe", json={"audio_base64": AUDIO, "format": "m4a"}).status_code == 503
     assert len(calls) == 1
+
+
+@pytest.fixture()
+def dedicated_stt(fake_stt, monkeypatch: pytest.MonkeyPatch):
+    """A speech-to-text model: it has its own endpoint, which takes the file itself and answers {"text": ...}."""
+    calls: list[tuple] = []
+    answer = {"text": " Ya me tomé el losartán. "}
+    monkeypatch.setenv("MEDIVOZ_STT_MODEL", "whisper-large-v3-turbo")
+
+    def fake_post(url: str, body: dict, headers: dict, timeout: float, files: dict | None = None) -> dict:
+        calls.append((url, body, files))
+        return answer
+
+    monkeypatch.setattr(stt, "_post_json", fake_post)
+    return calls, answer
+
+
+def test_a_speech_to_text_model_uses_the_transcriptions_endpoint(dedicated_stt):
+    calls, _ = dedicated_stt
+
+    heard = stt.transcribe(AUDIO, "m4a", ["Losartán"], question="¿Cuál tomaste?")
+
+    assert heard == "Ya me tomé el losartán."
+    url, body, files = calls[0]
+    assert url == "https://stt.example/v1/audio/transcriptions"
+    assert (body["model"], body["language"]) == ("whisper-large-v3-turbo", "es")
+    assert "Losartán" in body["prompt"] and "¿Cuál tomaste?" in body["prompt"]
+    assert files == {"file": ("audio.m4a", b"fake-m4a-bytes")}
+
+
+@pytest.mark.parametrize("text", ["", "¡Suscríbete al canal!", "Subtítulos realizados por la comunidad de Amara.org", "Losartán, Metformina."])
+def test_what_whisper_writes_over_noise_is_not_taken_as_said(dedicated_stt, text: str):
+    _, answer = dedicated_stt
+    answer["text"] = text
+
+    assert stt.transcribe(AUDIO, "m4a", ["Losartán", "Metformina"]) is None
+
+
+def test_the_file_travels_as_a_form(monkeypatch: pytest.MonkeyPatch):
+    sent: list[httpx.Request] = []
+
+    def server(request: httpx.Request) -> httpx.Response:
+        sent.append(request)
+        return httpx.Response(200, json={"text": "hola"})
+
+    monkeypatch.setattr(llm_fallback, "_http", httpx.Client(transport=httpx.MockTransport(server)))
+
+    answer = llm_fallback._post_json("https://stt.example/v1/audio/transcriptions", {"model": "m"}, llm_fallback.openai_headers("k"), files={"file": ("a.mp3", b"bytes")})
+
+    assert answer == {"text": "hola"}
+    assert sent[0].headers["content-type"].startswith("multipart/form-data; boundary=")
+    assert sent[0].headers["authorization"] == "Bearer k"
+    assert b'name="model"' in sent[0].content and b'filename="a.mp3"' in sent[0].content

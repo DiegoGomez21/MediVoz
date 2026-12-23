@@ -1,4 +1,7 @@
-"""Speech to text: the phone records, an audio-capable model behind an OpenAI-compatible server transcribes.
+"""Speech to text: the phone records, a model behind an OpenAI-compatible server transcribes.
+
+It can be a chat model that listens (mimo-v2.6-flash) or a speech-to-text one (whisper-large-v3-turbo, gpt-transcribe,
+voxtral-mini-transcribe-3); the model's name tells which endpoint to call.
 
 Configured only on the server: MEDIVOZ_STT_BASE_URL, MEDIVOZ_STT_MODEL and MEDIVOZ_STT_API_KEY (for example
 OpenCode Go with mimo-v2.6-flash, zero data retention). The audio is sent once and never stored here (RNF-02).
@@ -44,6 +47,8 @@ PROMPT = (
     "se oye un televisor o gente al fondo, transcribe solo la voz más cercana. Responde solo con el texto, sin comillas. "
     f"Únicamente si no hay ninguna voz, solo ruido o silencio, responde {NO_SPEECH}."
 )
+# What Whisper learned from video subtitles and writes over noise or silence (measured with voice_bench.py).
+INVENTED = re.compile(r"suscr[ií]bete al canal|subt[ií]tulos (realizados )?por|amara\.org", re.IGNORECASE)
 
 _usage: dict = {"day": None, "count": 0}
 
@@ -160,6 +165,53 @@ def _prepare(audio_base64: str, audio_format: str) -> tuple[str, str] | None:
     return base64.b64encode(mp3).decode(), "mp3"
 
 
+def _ask_chat_model(audio_base64: str, audio_format: str, medication_names: list[str], question: str | None) -> str | None:
+    hint = (
+        f"Nombres de medicamentos, solo para escribirlos bien si la persona los dice: {', '.join(medication_names)}. "
+        "Nunca escribas un nombre que no se oiga en el audio. "
+    ) if medication_names else ""
+    if question:
+        hint += f"Le acaban de preguntar: «{question}». No escribas esa pregunta. "
+    choice = _post_json(
+        os.environ["MEDIVOZ_STT_BASE_URL"].rstrip("/") + "/chat/completions",
+        {
+            "model": os.environ["MEDIVOZ_STT_MODEL"],
+            "max_tokens": MAX_TOKENS,
+            "temperature": 0,
+            # A dictation needs no thinking; with it on, mimo-v2.6-flash sometimes answers nothing.
+            "reasoning_effort": os.getenv("MEDIVOZ_STT_REASONING_EFFORT", "none"),
+            "messages": [
+                {
+                    "role": "user",
+                    "content": [
+                        {"type": "text", "text": hint + PROMPT},
+                        # The model takes only mp3/flac/m4a/wav/ogg; mp4 audio is the same container as m4a.
+                        {"type": "input_audio", "input_audio": {"data": audio_base64, "format": "m4a" if audio_format == "mp4" else audio_format}},
+                    ],
+                },
+            ],
+        },
+        openai_headers(os.getenv("MEDIVOZ_STT_API_KEY")),
+        timeout=TIMEOUT_SECONDS,
+    )["choices"][0]
+    message = choice.get("message", {})
+    # Some audio models (MiMo) put the dictation in the reasoning field and leave content empty.
+    text = message.get("content") or message.get("reasoning_content")
+    return text if choice.get("finish_reason") == "stop" else None
+
+
+def _ask_speech_model(audio_base64: str, audio_format: str, medication_names: list[str], question: str | None) -> str | None:
+    """These models take no instructions: the prompt is text that "came before", which only helps with the spelling."""
+    names = f"Medicamentos: {', '.join(medication_names)}." if medication_names else ""
+    return _post_json(
+        os.environ["MEDIVOZ_STT_BASE_URL"].rstrip("/") + "/audio/transcriptions",
+        {"model": os.environ["MEDIVOZ_STT_MODEL"], "language": "es", "prompt": f"{question or ''} {names}".strip()},
+        openai_headers(os.getenv("MEDIVOZ_STT_API_KEY")),
+        timeout=TIMEOUT_SECONDS,
+        files={"file": (f"audio.{audio_format}", base64.b64decode(audio_base64))},
+    ).get("text")
+
+
 def transcribe(audio_base64: str, audio_format: str, medication_names: list[str] = (), today: date | None = None, question: str | None = None) -> str | None:
     """Returns the phrase, or None when the model heard nothing or failed. Raises if transcription is off."""
     if not is_enabled():
@@ -171,35 +223,9 @@ def transcribe(audio_base64: str, audio_format: str, medication_names: list[str]
     if not take_daily_quota(_usage, int(os.getenv("MEDIVOZ_STT_DAILY_LIMIT", DEFAULT_DAILY_LIMIT)), today or date.today()):
         logger.warning("STT daily limit reached")
         return None
-    hint = (
-        f"Nombres de medicamentos, solo para escribirlos bien si la persona los dice: {', '.join(medication_names)}. "
-        "Nunca escribas un nombre que no se oiga en el audio. "
-    ) if medication_names else ""
-    if question:
-        hint += f"Le acaban de preguntar: «{question}». No escribas esa pregunta. "
+    dedicated = re.search("whisper|transcribe", os.environ["MEDIVOZ_STT_MODEL"])
     try:
-        choice = _post_json(
-            os.environ["MEDIVOZ_STT_BASE_URL"].rstrip("/") + "/chat/completions",
-            {
-                "model": os.environ["MEDIVOZ_STT_MODEL"],
-                "max_tokens": MAX_TOKENS,
-                "temperature": 0,
-                # A dictation needs no thinking; with it on, mimo-v2.6-flash sometimes answers nothing.
-                "reasoning_effort": os.getenv("MEDIVOZ_STT_REASONING_EFFORT", "none"),
-                "messages": [
-                    {
-                        "role": "user",
-                        "content": [
-                            {"type": "text", "text": hint + PROMPT},
-                            # The model takes only mp3/flac/m4a/wav/ogg; mp4 audio is the same container as m4a.
-                            {"type": "input_audio", "input_audio": {"data": audio_base64, "format": "m4a" if audio_format == "mp4" else audio_format}},
-                        ],
-                    },
-                ],
-            },
-            openai_headers(os.getenv("MEDIVOZ_STT_API_KEY")),
-            timeout=TIMEOUT_SECONDS,
-        )["choices"][0]
+        text = (_ask_speech_model if dedicated else _ask_chat_model)(audio_base64, audio_format, medication_names, question)
     except urllib.error.HTTPError as error:
         # The provider's reason ("invalid audio format...") never contains the person's words (RNF-02).
         # The container header (MP4 "ftyp" brand) helps tell a bad recording format apart; it holds no speech.
@@ -211,9 +237,7 @@ def transcribe(audio_base64: str, audio_format: str, medication_names: list[str]
     except Exception as error:  # Network, timeout or quota errors: the person is asked to repeat.
         logger.warning("STT unavailable: %s", type(error).__name__)
         return None
-    message = choice.get("message", {})
-    # Some audio models (MiMo) put the dictation in the reasoning field and leave content empty.
-    text = (message.get("content") or message.get("reasoning_content") or "").strip()
-    if choice.get("finish_reason") != "stop" or not text or NO_SPEECH in text or _echoes_the_hint(text, medication_names) or _echoes_the_question(text, question):
+    text = (text or "").strip()
+    if not text or NO_SPEECH in text or INVENTED.search(text) or _echoes_the_hint(text, medication_names) or _echoes_the_question(text, question):
         return None
     return text

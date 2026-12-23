@@ -110,7 +110,7 @@ random = np.random.default_rng(7)
 def words(text: str) -> list[str]:
     plain = unicodedata.normalize("NFD", text.lower().replace("|", " "))
     text = "".join(c if c.isalnum() else "" if unicodedata.combining(c) else " " for c in plain)
-    numbers = {"30": "treinta", "6": "seis", "5": "cinco", "10": "diez", "00": "", "530": "cinco media"}
+    numbers = {"50": "cincuenta", "30": "treinta", "8": "ocho", "7": "siete", "6": "seis", "5": "cinco", "10": "diez", "00": "", "530": "cinco media"}
     return " ".join(numbers.get(word, word) for word in text.replace("5 30", "530").split()).split()
 
 
