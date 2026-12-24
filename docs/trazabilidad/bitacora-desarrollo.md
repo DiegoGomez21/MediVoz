@@ -125,7 +125,7 @@ Registro cronológico de las iteraciones del MVP. Las fechas y hashes salen de `
 - **Salud:** síntomas y datos médicos de cada persona, también del cuidador. Ver ADR-023.
 - **Voz:** un círculo animado distinto al escuchar, pensar y hablar, y la frase se envía cerca de un segundo antes. Ver ADR-024.
 - **Publicación:** consentimiento, política de privacidad, borrado de datos, copias y firma propia. Ver ADR-025.
-- **Pruebas:** 303 en el móvil y 461 en el backend.
+- **Pruebas:** 304 en el móvil y 461 en el backend.
 
 ## Próximos pasos
 

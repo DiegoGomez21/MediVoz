@@ -8,6 +8,7 @@ import { Notice, Screen, Surface } from "../../components/Screen";
 import { TextField } from "../../components/TextField";
 import { getProfile, ROLES, setProfile } from "../../profile/profileStore";
 import { makeStyles, useTheme } from "../../theme";
+import { useHardwareBack } from "../../utils/useHardwareBack";
 import { createProfile, getProfiles } from "./profilesService";
 import { ScanScreen } from "./ScanScreen";
 
@@ -62,6 +63,8 @@ export function ProfileScreen({ onDone, onBack, startAtPeople = false }) {
       setIsSaving(false);
     }
   };
+
+  useHardwareBack(isScanning || (role !== null && !startAtPeople), () => (isScanning ? setIsScanning(false) : setRole(null)));
 
   if (isScanning) {
     return <ScanScreen onBack={() => setIsScanning(false)} onDone={onDone} />;

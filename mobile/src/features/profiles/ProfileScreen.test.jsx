@@ -1,4 +1,5 @@
 import React from "react";
+import { BackHandler } from "react-native";
 import { act, create } from "react-test-renderer";
 
 import { forgetProfile, getProfile, setProfile } from "../../profile/profileStore";
@@ -79,5 +80,24 @@ describe("ProfileScreen", () => {
     const screen = await render({ startAtPeople: true });
 
     expect(visibleText(screen)).toContain("¿A quién cuidas?");
+  });
+
+  it("goes back one step with Android's back button instead of closing the app", async () => {
+    let goBack;
+    const listener = jest.spyOn(BackHandler, "addEventListener").mockImplementation((_event, handler) => {
+      goBack = handler;
+      return { remove: () => { goBack = null; } };
+    });
+    const screen = await render();
+    expect(goBack).toBeUndefined();
+
+    await press(screen, "Soy cuidador");
+    await press(screen, "Conectar con otro celular");
+    await act(async () => goBack());
+    expect(visibleText(screen)).toContain("¿A quién cuidas?");
+    await act(async () => goBack());
+    expect(visibleText(screen)).toContain("¿Quién usa este celular?");
+    expect(goBack).toBeNull();
+    listener.mockRestore();
   });
 });
