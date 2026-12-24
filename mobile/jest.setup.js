@@ -5,6 +5,8 @@ jest.mock("@react-native-async-storage/async-storage", () => require("@react-nat
 require("react-native-reanimated").setUpTests();
 // Sin medición nativa: márgenes del sistema en cero.
 jest.mock("react-native-safe-area-context", () => require("react-native-safe-area-context/jest/mock").default);
+// La clave del celular ya existe: sin ella, cada petición de prueba pediría una antes.
+jest.mock("./src/api/deviceToken", () => ({ deviceToken: () => Promise.resolve("clave-de-prueba"), forgetDeviceToken: jest.fn(() => Promise.resolve()) }));
 // The dose alerts start with the app; screen tests don't need the native module.
 jest.mock("./src/features/notifications/doseNotifications", () => ({
   startDoseNotifications: () => () => {},

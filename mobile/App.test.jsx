@@ -1,8 +1,10 @@
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import React from "react";
 import { BackHandler } from "react-native";
 import { act, create } from "react-test-renderer";
 
 import { forgetProfile, getProfile, setProfile } from "./src/profile/profileStore";
+import { CONSENT_VERSION, getSettings, restoreDefaultsSilently, updateSetting } from "./src/settings/settingsStore";
 import { press } from "./src/testUtils";
 
 import App from "./App";
@@ -83,6 +85,7 @@ describe("App", () => {
   }
 
   beforeEach(() => {
+    updateSetting("acceptedConsent", CONSENT_VERSION);
     setProfile("patient", { id: 1, name: "Diego" });
     backHandlers = [];
     jest.spyOn(BackHandler, "addEventListener").mockImplementation((_event, handler) => {
@@ -94,6 +97,19 @@ describe("App", () => {
   afterEach(() => {
     act(() => app.unmount());
     jest.restoreAllMocks();
+  });
+
+  it("asks for consent before anything else, and remembers a no to the AI", async () => {
+    restoreDefaultsSilently();
+    await AsyncStorage.clear();
+    await open();
+    expect(content(app)).toContain("Antes de empezar");
+    expect(content(app)).not.toContain("Inicio activo");
+
+    await press(app, "Acepto, sin enviar mi voz");
+
+    expect(content(app)).toContain("Inicio activo");
+    expect(getSettings()).toMatchObject({ acceptedConsent: CONSENT_VERSION, aiEnabled: false });
   });
 
   it("starts on the home section and changes to the medicines", async () => {

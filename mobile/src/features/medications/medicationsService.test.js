@@ -24,7 +24,7 @@ describe("medicationsService", () => {
     await expect(createMedication({ name: "Losartan", dose_label: "50 mg" })).resolves.toEqual(medication);
     expect(global.fetch).toHaveBeenCalledWith("http://10.0.2.2:8000/medications", expect.objectContaining({
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: expect.objectContaining({ "Content-Type": "application/json" }),
       body: JSON.stringify({ name: "Losartan", dose_label: "50 mg" })
     }));
   });
@@ -36,7 +36,7 @@ describe("medicationsService", () => {
 
     expect(global.fetch).toHaveBeenCalledWith("http://10.0.2.2:8000/medications/4", expect.objectContaining({
       method: "PATCH",
-      headers: { "Content-Type": "application/json" },
+      headers: expect.objectContaining({ "Content-Type": "application/json" }),
       body: JSON.stringify({ name: "Losartan", dose_label: "100 mg" })
     }));
   });

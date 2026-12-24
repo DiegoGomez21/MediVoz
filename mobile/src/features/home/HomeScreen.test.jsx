@@ -172,7 +172,7 @@ describe("HomeScreen", () => {
 
     expect(visibleText(screen)).toContain("A María le quedan 2 tomas hoy");
     const labels = screen.root.findAll(isPressable).map((button) => button.props.accessibilityLabel);
-    expect(new Set(labels)).toEqual(new Set(["Cambiar de persona"]));
+    expect(new Set(labels)).toEqual(new Set(["Cambiar de persona", "Salud de María"]));
     await press(screen, "Cambiar de persona");
     expect(onNavigate).toHaveBeenCalledWith("people");
   });

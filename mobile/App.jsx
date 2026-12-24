@@ -14,14 +14,17 @@ import { HomeScreen } from "./src/features/home/HomeScreen";
 import { MedicationsScreen } from "./src/features/medications/MedicationsScreen";
 import { onAlarmCall } from "./src/features/notifications/alarmCall";
 import { startDoseNotifications } from "./src/features/notifications/doseNotifications";
+import { OwnProfileScreen } from "./src/features/profiles/OwnProfileScreen";
 import { ProfileScreen } from "./src/features/profiles/ProfileScreen";
+import { ConsentScreen } from "./src/features/settings/ConsentScreen";
 import { SettingsScreen } from "./src/features/settings/SettingsScreen";
+import { HealthScreen } from "./src/features/symptoms/HealthScreen";
 import { discardOldRecordings, prepareSound } from "./src/features/voice/voiceService";
 import { VoiceAssistantScreen } from "./src/features/voice/VoiceAssistantScreen";
 import { ScreenActionsProvider } from "./src/navigation/ScreenActions";
 import { TabBar } from "./src/navigation/TabBar";
 import { isReadOnly, loadProfile, setProfile, useProfile } from "./src/profile/profileStore";
-import { loadSettings } from "./src/settings/settingsStore";
+import { CONSENT_VERSION, loadSettings, useSettings } from "./src/settings/settingsStore";
 import { palettes, TAB_BAR_CLEARANCE, useTheme } from "./src/theme";
 
 // La pantalla de inicio de Android se queda hasta que hay letra y ajustes: sin parpadeo en blanco.
@@ -37,6 +40,9 @@ const VOICE = "voice";
 // El día de una sola persona, abierto desde el inicio del cuidador.
 const PERSON = "person";
 const SETTINGS = "settings";
+// Síntomas y datos médicos de la persona elegida; "own" crea la persona del propio cuidador.
+const HEALTH = "health";
+const OWN = "own";
 // "profile" pregunta quién usa el celular; "people" solo cambia la persona atendida.
 const PROFILE = "profile";
 const PEOPLE = "people";
@@ -133,7 +139,7 @@ function AppContent() {
   const screenActions = useMemo(() => ({ openSettings }), [openSettings]);
   // Con el teclado abierto la barra se oculta: en Android quedaría flotando sobre el teclado y tapando el formulario.
   // El familiar solo consulta la pantalla de hoy: sin barra no llega a donde se cambian los datos.
-  const showTabBar = !isKeyboardVisible && !isReadOnly(profile) && ![VOICE, PROFILE, PEOPLE].includes(activeSection);
+  const showTabBar = !isKeyboardVisible && !isReadOnly(profile) && ![VOICE, PROFILE, PEOPLE, OWN].includes(activeSection);
 
   if (!profile.role) {
     return (
@@ -147,7 +153,7 @@ function AppContent() {
   return (
     <ScreenActionsProvider value={screenActions}>
       <View style={{ backgroundColor: theme.colors.canvas, flex: 1, paddingTop: activeSection === VOICE ? 0 : insets.top }}>
-        {activeSection === HOME && isCaregiver ? <CaregiverScreen onAddPerson={() => setActiveSection(PEOPLE)} onOpenPerson={openPerson} /> : null}
+        {activeSection === HOME && isCaregiver ? <CaregiverScreen onAddPerson={() => setActiveSection(PEOPLE)} onOpenPerson={openPerson} onStartOwnHealth={() => setActiveSection(OWN)} /> : null}
         {activeSection === PERSON || (activeSection === HOME && !isCaregiver) ? (
           <HomeScreen onBack={isCaregiver ? goHome : undefined} onNavigate={selectSection} onOpenMedication={openMedication} />
         ) : null}
@@ -156,13 +162,31 @@ function AppContent() {
         ) : null}
         {activeSection === VOICE ? <VoiceAssistantScreen onBack={goHome} onStartHandled={clearVoiceStart} startRequest={voiceStartRequested} /> : null}
         {activeSection === SETTINGS ? <SettingsScreen onBack={closeSettings} onChangeProfile={() => setActiveSection(PROFILE)} /> : null}
+        {activeSection === HEALTH ? <HealthScreen onBack={goToDay} /> : null}
+        {activeSection === OWN ? <OwnProfileScreen onBack={goHome} onDone={() => setActiveSection(HEALTH)} /> : null}
         {activeSection === PROFILE ? <ProfileScreen onBack={goHome} onDone={goHome} /> : null}
         {activeSection === PEOPLE ? <ProfileScreen onBack={goHome} onDone={goToDay} startAtPeople /> : null}
         <ToastHost bottomOffset={showTabBar ? TAB_BAR_CLEARANCE - 24 : 16} />
-        {showTabBar ? <TabBar activeKey={activeSection === PERSON ? HOME : activeSection} onSelect={selectSection} tabs={[HOME_TAB, MEDICATIONS_TAB]} voiceTab={VOICE_TAB} /> : null}
+        {showTabBar ? <TabBar activeKey={[PERSON, HEALTH].includes(activeSection) ? HOME : activeSection} onSelect={selectSection} tabs={[HOME_TAB, MEDICATIONS_TAB]} voiceTab={VOICE_TAB} /> : null}
         {activeSection === VOICE ? null : <StatusBar style={theme.isDark ? "light" : "dark"} />}
       </View>
     </ScreenActionsProvider>
+  );
+}
+
+// Nada se guarda ni se envía antes de aceptar cómo se usan los datos.
+function ConsentGate({ children }) {
+  const { acceptedConsent } = useSettings();
+  const theme = useTheme();
+  const insets = useSafeAreaInsets();
+  if (acceptedConsent === CONSENT_VERSION) {
+    return children;
+  }
+  return (
+    <View style={{ backgroundColor: theme.colors.canvas, flex: 1, paddingTop: insets.top }}>
+      <ConsentScreen />
+      <StatusBar style={theme.isDark ? "light" : "dark"} />
+    </View>
   );
 }
 
@@ -188,7 +212,9 @@ export default function App() {
 
   return (
     <SafeAreaProvider initialMetrics={initialWindowMetrics ?? FALLBACK_METRICS}>
-      <AppContent />
+      <ConsentGate>
+        <AppContent />
+      </ConsentGate>
     </SafeAreaProvider>
   );
 }

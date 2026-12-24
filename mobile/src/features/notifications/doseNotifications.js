@@ -64,8 +64,10 @@ function alertOf(reminder, other) {
 }
 
 // La llamada pregunta "¿ya la tomaste?": solo tiene sentido en el celular de quien toma el medicamento.
-function callsOnAlarm() {
-  return getSettings().alarmCallEnabled && !otherPersonOf(getProfile());
+// Un cuidador también puede tener sus propias medicinas: la llamada es con quien está elegido en la app.
+function callsOnAlarm({ profileId } = {}) {
+  const profile = getProfile();
+  return getSettings().alarmCallEnabled && !otherPersonOf(profile) && (!profileId || profileId === profile.profileId);
 }
 
 /**
@@ -143,7 +145,7 @@ function schedule({ title, body, ...data }, date) {
 async function planFor(person, now) {
   const [reminders, today] = await Promise.all([getReminders(person?.id), getTodayReminders(person?.id)]);
   const handled = today.filter((item) => item.today_status !== "pending").map((item) => item.id);
-  const plan = planDoseNotifications(reminders, new Set(handled), now, DAYS_AHEAD, person?.name);
+  const plan = planDoseNotifications(reminders, new Set(handled), now, DAYS_AHEAD, person ? (person.role === "patient" ? "" : person.name) : undefined);
   // Recording the dose from the alert must reach the right person, whoever is open in the app.
   return { handled, plan: person ? plan.map(({ date, ...alert }) => ({ date, alert: { ...alert, profileId: person.id } })) : plan.map(({ date, ...alert }) => ({ date, alert })) };
 }
@@ -175,14 +177,15 @@ async function replaceAlerts(plan, handledToday) {
  */
 export async function syncDoseNotifications(now = new Date()) {
   if (!isSupported()) return 0;
-  // El familiar solo consulta: su celular no suena con las tomas de otra persona.
-  if (getProfile().role === "family") {
+  const { role } = getProfile();
+  // El familiar solo consulta: su celular no suena con las tomas de otra persona. Tampoco uno desconectado.
+  if (!role || role === "family") {
     await Notifications.cancelAllScheduledNotificationsAsync();
     return 0;
   }
   if (!(await ensureSetup())) return 0;
   // El cuidador recibe las alarmas de todas las personas que cuida, no solo de la que abrió de último.
-  const people = getProfile().role === "caregiver" ? await getProfiles() : [undefined];
+  const people = role === "caregiver" ? (await getProfiles()).filter((person) => person.role !== "family") : [undefined];
   const plans = await Promise.all(people.map((person) => planFor(person, now)));
   const handledToday = new Set(plans.flatMap((item) => item.handled));
   const plan = plans.flatMap((item) => item.plan).sort((a, b) => a.date - b.date).slice(0, MAX_SCHEDULED);
@@ -209,7 +212,7 @@ export function announceDose(content) {
  */
 export function openDose(content) {
   if (!content.data?.reminderId) return;
-  if (callsOnAlarm()) {
+  if (callsOnAlarm(content.data)) {
     requestAlarmCall({
       reminderId: content.data.reminderId,
       title: content.title,
@@ -278,7 +281,7 @@ export function startDoseNotifications() {
       shouldShowBanner: true,
       shouldShowList: true,
       // With the app open the call plays its own alarm; two sounds at once would cover the voice.
-      shouldPlaySound: !(callsOnAlarm() && notification.request.content.data?.reminderId),
+      shouldPlaySound: !(notification.request.content.data?.reminderId && callsOnAlarm(notification.request.content.data)),
       shouldSetBadge: false
     })
   });

@@ -1,5 +1,6 @@
 import { forgetProfile, getProfile, setProfile } from "../profile/profileStore";
 import { ApiError, askJson, deleteRequest, getJson, onDataChanged, postJson } from "./client";
+import { forgetDeviceToken } from "./deviceToken";
 
 describe("API client", () => {
   beforeEach(() => {
@@ -104,7 +105,7 @@ describe("API client", () => {
     await getJson("/medications");
     await postJson("/reminders/1/taken", { note: "x" });
 
-    expect(global.fetch.mock.calls[0][1].headers).toEqual({ Authorization: "Bearer s3creto" });
+    expect(global.fetch.mock.calls[0][1].headers).toEqual({ Authorization: "Bearer s3creto", "X-Device-Token": "clave-de-prueba" });
     expect(global.fetch.mock.calls[1][1].headers).toMatchObject({ Authorization: "Bearer s3creto", "Content-Type": "application/json" });
     delete process.env.EXPO_PUBLIC_API_TOKEN;
   });
@@ -125,5 +126,30 @@ describe("API client", () => {
     await expect(getJson("/medications")).rejects.toThrow("Elige de nuevo quién usa MediVoz.");
 
     expect(getProfile().role).toBeNull();
+  });
+
+  it("keeps the chosen person when a late answer was about another one", async () => {
+    setProfile("caregiver", { id: 7, name: "María" });
+    global.fetch.mockResolvedValue({ ok: false, status: 404, json: async () => ({ detail: "Profile not found" }) });
+
+    await expect(getJson("/reminders", 3)).rejects.toThrow("Elige de nuevo quién usa MediVoz.");
+
+    expect(getProfile().profileId).toBe(7);
+  });
+
+  it("starts over when the server no longer knows this phone", async () => {
+    setProfile("patient", { id: 7, name: "Diego" });
+    global.fetch.mockResolvedValue({ ok: false, status: 401, json: async () => ({ detail: "Device not linked" }) });
+
+    await expect(getJson("/medications")).rejects.toThrow("Este celular se desconectó de MediVoz.");
+
+    expect(forgetDeviceToken).toHaveBeenCalledWith("clave-de-prueba");
+    expect(getProfile().role).toBeNull();
+  });
+
+  it("shows the explanation the API gives for a used code or a missing permission", async () => {
+    global.fetch.mockResolvedValue({ ok: false, status: 410, json: async () => ({ detail: "Ese código ya no sirve." }) });
+
+    await expect(postJson("/invites/redeem", { code: "ABCDEFGH" })).rejects.toThrow("Ese código ya no sirve.");
   });
 });

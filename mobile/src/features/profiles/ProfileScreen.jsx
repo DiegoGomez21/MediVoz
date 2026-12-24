@@ -8,10 +8,8 @@ import { Notice, Screen, Surface } from "../../components/Screen";
 import { TextField } from "../../components/TextField";
 import { getProfile, ROLES, setProfile } from "../../profile/profileStore";
 import { makeStyles, useTheme } from "../../theme";
-import { createProfile, getProfiles, renameProfile } from "./profilesService";
-
-// Nombre que el servidor da al primer perfil mientras nadie le pone el suyo.
-const UNNAMED = "Mi perfil";
+import { createProfile, getProfiles } from "./profilesService";
+import { ScanScreen } from "./ScanScreen";
 
 function Choice({ icon, title, description, accessibilityLabel, onPress }) {
   const theme = useTheme();
@@ -33,6 +31,7 @@ function Choice({ icon, title, description, accessibilityLabel, onPress }) {
 export function ProfileScreen({ onDone, onBack, startAtPeople = false }) {
   const styles = useStyles();
   const [role, setRole] = useState(startAtPeople ? getProfile().role : null);
+  const [isScanning, setIsScanning] = useState(false);
   const [people, setPeople] = useState(null);
   const [name, setName] = useState("");
   const [isSaving, setIsSaving] = useState(false);
@@ -49,9 +48,6 @@ export function ProfileScreen({ onDone, onBack, startAtPeople = false }) {
     onDone();
   };
 
-  // El primer perfil guarda lo que ya estaba en MediVoz: el primer nombre que se escribe es para él.
-  const placeholder = people?.length === 1 && people[0].name === UNNAMED ? people[0] : null;
-
   const add = async () => {
     const cleanName = name.trim();
     if (!cleanName) {
@@ -60,12 +56,20 @@ export function ProfileScreen({ onDone, onBack, startAtPeople = false }) {
     }
     setIsSaving(true);
     try {
-      choose(placeholder ? await renameProfile(placeholder.id, cleanName) : await createProfile(cleanName));
+      choose(await createProfile(cleanName, role));
     } catch (error) {
       setErrorMessage(error.message);
       setIsSaving(false);
     }
   };
+
+  if (isScanning) {
+    return <ScanScreen onBack={() => setIsScanning(false)} onDone={onDone} />;
+  }
+
+  const scanChoice = (
+    <Choice accessibilityLabel="Conectar con otro celular" description="Si las medicinas ya están en otro celular." icon="qr-code-outline" onPress={() => setIsScanning(true)} title="Conectar con otro celular" />
+  );
 
   if (!role) {
     return (
@@ -84,12 +88,14 @@ export function ProfileScreen({ onDone, onBack, startAtPeople = false }) {
           {ROLES.map((option) => (
             <Choice accessibilityLabel={option.label} description={option.description} icon={option.icon} key={option.value} onPress={() => setRole(option.value)} title={option.label} />
           ))}
+          {scanChoice}
         </View>
       </Screen>
     );
   }
 
-  const listed = placeholder ? [] : people ?? [];
+  // Quien solo consulta a alguien no puede llevar sus medicinas; el familiar puede mirar a cualquiera.
+  const listed = (people ?? []).filter((person) => role === "family" || person.role !== "family");
   // Sin lista solo se pide un nombre: el botón sigue adelante en vez de "agregar" a alguien.
   const addLabel = listed.length > 0 ? "Agregar" : "Continuar";
 
@@ -100,8 +106,10 @@ export function ProfileScreen({ onDone, onBack, startAtPeople = false }) {
         {listed.map((person) => (
           <Choice accessibilityLabel={`Elegir a ${person.name}`} icon="person-circle-outline" key={person.id} onPress={() => choose(person)} title={person.name} />
         ))}
+        {role === "patient" ? null : scanChoice}
       </View>
-      {people ? (
+      {role === "family" ? <Text style={styles.subtitle}>Pide que te muestren su código: en el otro celular, Ajustes, «Mis datos y celulares», «Un familiar».</Text> : null}
+      {people && role !== "family" ? (
         <Surface style={styles.list}>
           <TextField autoCapitalize="words" label={listed.length > 0 ? "Otra persona" : "Nombre"} accessibilityLabel="Nombre" maxLength={80} onChangeText={setName} placeholder="Por ejemplo, María" value={name} />
           <Button accessibilityLabel={addLabel} disabled={isSaving} icon={listed.length > 0 ? "add" : "arrow-forward"} onPress={add} title={isSaving ? "Guardando..." : addLabel} />

@@ -10,7 +10,18 @@ export const ROLES = [
   { value: "family", label: "Soy familiar", description: "Quiero ver si se tomó sus medicinas, sin cambiar nada.", icon: "people-outline", question: "¿De quién quieres estar pendiente?", summary: "Estás pendiente de" }
 ];
 
-// `profileId` y `name` son de la persona que toma los medicamentos, no de quien sostiene el celular.
+/**
+ * Cómo se usa un celular según las personas que ve y su permiso con cada una (`person.role`, que da el servidor):
+ * "patient" es quien lo sostiene, "caregiver" alguien a quien cuida y "family" alguien a quien solo consulta.
+ */
+export function roleFor(people) {
+  if (people.every((person) => person.role === "family")) {
+    return "family";
+  }
+  return people.length === 1 ? people[0].role : "caregiver";
+}
+
+// `profileId` y `name` son de la persona elegida, no siempre de quien sostiene el celular; `access` es el permiso con ella.
 const EMPTY = Object.freeze({ role: null, profileId: null, name: "" });
 
 let profile = EMPTY;
@@ -35,7 +46,7 @@ export function subscribeProfile(listener) {
 }
 
 export function setProfile(role, person) {
-  set({ role, profileId: person.id, name: person.name });
+  set({ role, profileId: person.id, name: person.name, access: person.role });
 }
 
 /** Vuelve a preguntar quién usa el celular (por ejemplo, si la persona ya no existe). */
@@ -47,7 +58,7 @@ export async function loadProfile() {
   try {
     const stored = JSON.parse(await AsyncStorage.getItem(STORAGE_KEY));
     if (ROLES.some((role) => role.value === stored?.role) && Number.isInteger(stored.profileId)) {
-      profile = { role: stored.role, profileId: stored.profileId, name: String(stored.name ?? "") };
+      profile = { role: stored.role, profileId: stored.profileId, name: String(stored.name ?? ""), access: stored.access };
     }
   } catch {
     // Perfil ilegible: se vuelve a preguntar.
@@ -59,12 +70,12 @@ export function useProfile() {
   return useSyncExternalStore(subscribeProfile, getProfile, getProfile);
 }
 
-/** Nombre de la persona atendida cuando no es quien usa el celular; vacío si es la misma. */
+/** Nombre de la persona atendida cuando no es quien usa el celular; vacío si es la misma (también el cuidador con sus propios datos). */
 export function otherPersonOf(current) {
-  return current.role && current.role !== "patient" ? current.name : "";
+  return current.role && current.role !== "patient" && current.access !== "patient" ? current.name : "";
 }
 
 /** El familiar solo consulta. */
 export function isReadOnly(current) {
-  return current.role === "family";
+  return current.role === "family" || current.access === "family";
 }

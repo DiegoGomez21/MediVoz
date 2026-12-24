@@ -11,6 +11,7 @@ import { ROLES, useProfile } from "../../profile/profileStore";
 import { TEXT_SIZES, THEMES, updateSetting, useSettings } from "../../settings/settingsStore";
 import { makeStyles, palettes, useTheme } from "../../theme";
 import { useHardwareBack } from "../../utils/useHardwareBack";
+import { DataScreen } from "../profiles/DataScreen";
 import { requestAlarmCall } from "../notifications/alarmCall";
 import { LockedAlarmTest } from "./LockedAlarmTest";
 import { MicrophoneTest } from "./MicrophoneTest";
@@ -88,7 +89,7 @@ export function SettingsScreen({ onBack, onChangeProfile }) {
   const styles = useStyles();
   const [Page, setPage] = useState(null);
   const closePage = () => setPage(null);
-  const role = ROLES.find((option) => option.value === person.role);
+  const role = ROLES.find((option) => option.value === (person.access ?? person.role));
   useHardwareBack(Boolean(Page), closePage);
 
   if (Page) {
@@ -144,6 +145,7 @@ export function SettingsScreen({ onBack, onChangeProfile }) {
 
       <Surface style={styles.list}>
         {role ? <LinkRow label="Quién usa este celular" onPress={onChangeProfile} value={`${role.summary} ${person.name}`} /> : null}
+        <LinkRow label="Mis datos y celulares" onPress={() => setPage(() => DataScreen)} value="Conectar otro celular, privacidad y borrar" />
         <LinkRow isLast label="Más opciones" onPress={() => setPage(() => MoreOptions)} />
       </Surface>
     </Screen>

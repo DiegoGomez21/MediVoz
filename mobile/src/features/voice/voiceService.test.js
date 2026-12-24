@@ -63,7 +63,7 @@ describe("voiceService", () => {
     await expect(runVoiceCommand("¿Qué medicamento sigue?")).resolves.toEqual(result);
     expect(global.fetch).toHaveBeenCalledWith("http://10.0.2.2:8000/voice/command", expect.objectContaining({
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: expect.objectContaining({ "Content-Type": "application/json" }),
       body: JSON.stringify({ text: "¿Qué medicamento sigue?" })
     }));
   });
@@ -236,6 +236,7 @@ describe("voiceService", () => {
     expect(Speech.stop).toHaveBeenCalled();
   });
   it("reads the phone recording from disk, sends it and returns what the person said", async () => {
+    updateSetting("aiEnabled", true);
     mockFiles["file:///cache/Audio/rec-1.m4a"] = { exists: true, size: 24000, extension: ".m4a", base64: async () => "QUJD" };
     global.fetch.mockResolvedValueOnce({ ok: true, json: async () => ({ text: "ya me tomé el losartán" }) });
 
@@ -245,7 +246,7 @@ describe("voiceService", () => {
     expect(global.fetch).toHaveBeenCalledTimes(1);
     const [url, options] = global.fetch.mock.calls[0];
     expect(url).toMatch(/\/voice\/transcribe$/);
-    expect(JSON.parse(options.body)).toEqual({ audio_base64: "QUJD", format: "m4a" });
+    expect(JSON.parse(options.body)).toEqual({ audio_base64: "QUJD", format: "m4a", allow_ai: true });
   });
 
   it("deletes each recording after sending it, also when the server fails", async () => {

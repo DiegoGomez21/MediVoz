@@ -4,7 +4,7 @@ import { Text, View } from "react-native";
 import { Button } from "../../components/Button";
 import { SegmentedControl, SwitchRow } from "../../components/Controls";
 import { Screen, Surface } from "../../components/Screen";
-import { SPEECH_PITCHES, SPEECH_RATES, SPEECH_VOLUMES, updateSetting, useSettings } from "../../settings/settingsStore";
+import { LISTEN_PAUSES, SPEECH_PITCHES, SPEECH_RATES, SPEECH_VOLUMES, updateSetting, useSettings } from "../../settings/settingsStore";
 import { makeStyles } from "../../theme";
 import { listSpanishVoices, speak, stopSpeaking } from "../voice/voiceService";
 
@@ -67,10 +67,16 @@ export function VoiceOptions({ onBack }) {
         <Button accessibilityLabel="Oír la voz" icon="volume-high" onPress={() => speak(VOICE_SAMPLE)} title="Oír otra vez" variant="secondary" />
       </Surface>
 
+      <Surface style={styles.card}>
+        <Text accessibilityRole="header" style={styles.title}>Cuánto espero cuando te callas</Text>
+        <SegmentedControl accessibilityLabel="Cuánto espera MediVoz" onChange={(value) => updateSetting("listenPause", value)} options={LISTEN_PAUSES} value={settings.listenPause} />
+        <Text style={styles.helper}>Si te corto antes de terminar, elige «Mucho». Si respondo tarde, elige «Poco».</Text>
+      </Surface>
+
       <Surface>
         <SwitchRow
-          description="Para entenderte mejor, MediVoz envía lo que dices, y las órdenes médicas que elijas, a un servicio de inteligencia artificial (OpenCode). No se guarda tu voz, lo que dices ni la foto."
-          label="Entender mejor con inteligencia artificial"
+          description="Para entenderte, MediVoz envía lo que dices, y las órdenes médicas que elijas, a un servicio de inteligencia artificial (OpenCode). No se guarda tu voz, lo que dices ni la foto."
+          label="Hablar con MediVoz"
           onValueChange={(value) => updateSetting("aiEnabled", value)}
           value={settings.aiEnabled}
         />

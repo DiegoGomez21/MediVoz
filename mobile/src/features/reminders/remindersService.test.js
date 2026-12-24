@@ -24,7 +24,7 @@ describe("remindersService", () => {
     await expect(markReminderTaken(2)).resolves.toEqual(doseLog);
     expect(global.fetch).toHaveBeenCalledWith("http://10.0.2.2:8000/reminders/2/taken", expect.objectContaining({
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: expect.objectContaining({ "Content-Type": "application/json" }),
       body: undefined
     }));
   });
@@ -36,7 +36,7 @@ describe("remindersService", () => {
 
     expect(global.fetch).toHaveBeenCalledWith("http://10.0.2.2:8000/reminders/2", expect.objectContaining({
       method: "PATCH",
-      headers: { "Content-Type": "application/json" },
+      headers: expect.objectContaining({ "Content-Type": "application/json" }),
       body: JSON.stringify({ is_active: false })
     }));
   });

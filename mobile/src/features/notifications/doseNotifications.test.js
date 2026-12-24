@@ -78,7 +78,7 @@ function reminder(overrides) {
 beforeEach(() => {
   jest.clearAllMocks();
   Notifications.getAllScheduledNotificationsAsync.mockImplementation(() => Promise.resolve([]));
-  forgetProfile();
+  setProfile("patient", { id: 1, name: "Diego", role: "patient" });
 });
 
 test("plans one alert per dose for the next days, skipping times already past", () => {
@@ -325,6 +325,27 @@ describe("alerts for someone else's medication", () => {
     await Promise.all([syncDoseNotifications(NOW), syncDoseNotifications(NOW)]);
 
     expect(stored.size).toBe(DAYS_AHEAD);
+  });
+
+  it("alerts caregivers about their own doses as theirs, and skips whoever they only follow", async () => {
+    setProfile("caregiver", { id: 2, name: "María", role: "caregiver" });
+    getJson.mockImplementation((path, profileId) => Promise.resolve({
+      "/profiles": [{ id: 2, name: "Ana", role: "patient" }, { id: 3, name: "José", role: "family" }],
+      "/reminders": [reminder({ id: profileId * 10, time_of_day: "21:00" })],
+      "/reminders/today": []
+    }[path]));
+
+    expect(await syncDoseNotifications(NOW)).toBe(DAYS_AHEAD);
+
+    expect(Notifications.scheduleNotificationAsync.mock.calls[0][0].content).toMatchObject({ title: "Hora de tu Losartán", data: { reminderId: 20, profileId: 2 } });
+  });
+
+  it("silences a phone that was disconnected", async () => {
+    forgetProfile();
+
+    expect(await syncDoseNotifications(NOW)).toBe(0);
+
+    expect(Notifications.cancelAllScheduledNotificationsAsync).toHaveBeenCalled();
   });
 
   it("schedules nothing on a family member's phone", async () => {

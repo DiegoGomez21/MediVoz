@@ -122,6 +122,15 @@ export function HomeScreen({ onNavigate, onOpenMedication, onBack }) {
 
       {viewModel.hasLoaded && !isStarting && reminders.length === 0 && !readOnly ? <Button accessibilityLabel="Ver las medicinas" onPress={() => onOpenMedication()} title="Ver las medicinas" variant="inverse" /> : null}
 
+      <PressableScale accessibilityLabel={other ? `Salud de ${other}` : "¿Cómo te sientes hoy?"} accessibilityRole="button" contentStyle={[styles.health, theme.surfaceBorder]} onPress={() => onNavigate("health")}>
+        <Ionicons color={theme.colors.brand} name="pulse" size={26} />
+        <View style={styles.healthText}>
+          <Text style={styles.healthTitle}>{other ? `Salud de ${other}` : "¿Cómo te sientes hoy?"}</Text>
+          <Text style={styles.healthHint}>{readOnly ? "Síntomas y datos médicos" : "Anota síntomas y datos médicos"}</Text>
+        </View>
+        <Ionicons color={theme.colors.inkMuted} name="chevron-forward" size={22} />
+      </PressableScale>
+
       {lowStock.length > 0 ? (
         <PressableScale
           accessibilityLabel={`${lowStockText(lowStock)}${readOnly ? "" : ". Ver"}`}
@@ -144,6 +153,10 @@ const useStyles = makeStyles((theme) => ({
   person: { alignItems: "center", backgroundColor: theme.colors.brandSoft, borderRadius: theme.radius.sm, flexDirection: "row", gap: theme.spacing.sm, minHeight: 52, paddingHorizontal: theme.spacing.md },
   personText: { ...theme.type.bodyStrong, color: theme.colors.brand, flex: 1 },
   personAction: { ...theme.type.bodyStrong, color: theme.colors.brand, textDecorationLine: "underline" },
+  health: { alignItems: "center", backgroundColor: theme.colors.surface, borderCurve: "continuous", borderRadius: theme.radius.md, flexDirection: "row", gap: theme.spacing.smd, minHeight: 68, paddingHorizontal: theme.spacing.md, paddingVertical: theme.spacing.smd },
+  healthText: { flex: 1, gap: 2 },
+  healthTitle: theme.type.bodyStrong,
+  healthHint: theme.type.subhead,
   start: { backgroundColor: theme.colors.surface, borderCurve: "continuous", borderRadius: theme.radius.lg, boxShadow: theme.shadows.card, gap: theme.spacing.md, padding: theme.spacing.mdl },
   startArt: { alignSelf: "center", backgroundColor: theme.colors.morning, borderRadius: theme.radius.md, flexDirection: "row", gap: theme.spacing.md, paddingHorizontal: theme.spacing.lg, paddingVertical: theme.spacing.md },
   lowStock: { alignItems: "center", backgroundColor: theme.colors.alertSoft, borderColor: theme.isHighContrast ? theme.colors.alert : "transparent", borderCurve: "continuous", borderRadius: theme.radius.md, borderWidth: 2, flexDirection: "row", gap: theme.spacing.smd, minHeight: 60, paddingHorizontal: theme.spacing.md, paddingVertical: theme.spacing.smd },

@@ -267,7 +267,7 @@ export function discardOldRecordings() {
 export async function transcribeRecording(uri, question) {
   try {
     const audio = uri.startsWith("file:") ? await readPhoneRecording(uri) : await readWebRecording(uri);
-    const { text } = await askJson("/voice/transcribe", question ? { ...audio, question } : audio, TRANSCRIBE_TIMEOUT_MS);
+    const { text } = await askJson("/voice/transcribe", { ...audio, allow_ai: getSettings().aiEnabled, ...(question ? { question } : {}) }, TRANSCRIBE_TIMEOUT_MS);
     return text;
   } finally {
     discardRecording(uri);

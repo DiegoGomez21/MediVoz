@@ -15,6 +15,9 @@ import { useCaregiverViewModel } from "./useCaregiverViewModel";
 
 const lateDoses = (person, now) => person.reminders.filter((reminder) => isPending(reminder) && isLate(reminder.time_of_day, now));
 
+// El propio cuidador también puede estar en la lista.
+const isOwn = (person) => person.role === "patient";
+
 function headline(people, now) {
   const late = people.filter((person) => lateDoses(person, now).length > 0);
   if (late.length === 0) {
@@ -24,7 +27,7 @@ function headline(people, now) {
     return `${joinNames(late.map((person) => person.name))} tienen tomas atrasadas`;
   }
   const count = lateDoses(late[0], now).length;
-  return `${late[0].name} tiene ${count === 1 ? "una toma atrasada" : `${count} tomas atrasadas`}`;
+  return `${isOwn(late[0]) ? "Tienes" : `${late[0].name} tiene`} ${count === 1 ? "una toma atrasada" : `${count} tomas atrasadas`}`;
 }
 
 function MiniSlot({ slot }) {
@@ -53,7 +56,7 @@ function PersonCard({ person, now, isBusy, onTaken, onOpen }) {
     ? `Falta ${names}, ${formatTime(late[0].time_of_day)}`
     : next
       ? `Sigue ${next.medication.name}, ${formatTime(next.time_of_day)}`
-      : person.reminders.length > 0 ? "Ya terminó las tomas de hoy" : "Hoy no tiene tomas";
+      : person.reminders.length > 0 ? `Ya ${isOwn(person) ? "terminaste" : "terminó"} las tomas de hoy` : `Hoy no ${isOwn(person) ? "tienes" : "tiene"} tomas`;
 
   return (
     <View style={[styles.card, theme.surfaceBorder]}>
@@ -62,7 +65,7 @@ function PersonCard({ person, now, isBusy, onTaken, onOpen }) {
           <Text style={[styles.initialText, late.length > 0 ? styles.lateText : null]}>{person.name.charAt(0).toUpperCase()}</Text>
         </View>
         <View style={styles.flex}>
-          <Text style={styles.name}>{person.name}</Text>
+          <Text style={styles.name}>{isOwn(person) ? `${person.name} (tú)` : person.name}</Text>
           <Text style={[styles.status, late.length > 0 ? styles.lateText : null]}>{status}</Text>
         </View>
         <Ionicons color={theme.colors.inkMuted} name="chevron-forward" size={24} />
@@ -70,14 +73,14 @@ function PersonCard({ person, now, isBusy, onTaken, onOpen }) {
       <View style={styles.slots}>
         {dayBox(person.reminders, now).map((slot) => <MiniSlot key={slot.key} slot={slot} />)}
       </View>
-      {late.length > 0 ? (
+      {late.length > 0 && person.role !== "family" ? (
         <Button
           accessibilityLabel={`Registrar la toma de ${person.name}: ${names}`}
           disabled={isBusy}
           icon="checkmark"
           onPress={() => onTaken(person, late)}
           size="lg"
-          title={isBusy ? "Guardando..." : late.length > 1 ? "Ya se las tomó" : "Ya se la tomó"}
+          title={isBusy ? "Guardando..." : `Ya ${isOwn(person) ? "me" : "se"} ${late.length > 1 ? "las" : "la"} ${isOwn(person) ? "tomé" : "tomó"}`}
         />
       ) : null}
     </View>
@@ -85,7 +88,7 @@ function PersonCard({ person, now, isBusy, onTaken, onOpen }) {
 }
 
 /** Inicio del cuidador: todas las personas que cuida y a quién le falta algo. */
-export function CaregiverScreen({ onOpenPerson, onAddPerson }) {
+export function CaregiverScreen({ onOpenPerson, onAddPerson, onStartOwnHealth }) {
   const viewModel = useCaregiverViewModel();
   const styles = useStyles();
   const now = useCurrentTime();
@@ -111,6 +114,7 @@ export function CaregiverScreen({ onOpenPerson, onAddPerson }) {
       {viewModel.errorMessage ? <Notice onRetry={viewModel.load}>{viewModel.errorMessage}</Notice> : null}
       {(people ?? []).map((person) => <PersonCard isBusy={viewModel.busyPersonId === person.id} key={person.id} now={now} onOpen={onOpenPerson} onTaken={take} person={person} />)}
       {people ? <Button accessibilityLabel="Agregar otra persona" icon="person-add-outline" onPress={onAddPerson} style={styles.add} title="Agregar otra persona" variant="inverse" /> : null}
+      {people && !people.some(isOwn) ? <Button accessibilityLabel="Llevar mi propia salud" icon="pulse" onPress={onStartOwnHealth} title="Llevar mi propia salud" variant="inverse" /> : null}
     </Screen>
   );
 }

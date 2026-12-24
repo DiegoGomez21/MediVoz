@@ -3,6 +3,9 @@ import { useSyncExternalStore } from "react";
 
 const STORAGE_KEY = "medivoz.settings.v1";
 
+// Sube cuando cambia lo que se autoriza (backend/app/privacy.py): MediVoz vuelve a preguntar.
+export const CONSENT_VERSION = 1;
+
 export const TEXT_SIZES = [
   { value: "normal", label: "Normal", scale: 1 },
   { value: "grande", label: "Grande", scale: 1.15 },
@@ -47,6 +50,13 @@ export const MICROPHONES = [
   { value: "bluetooth", label: "Audífonos", accessibilityLabel: "Audífonos Bluetooth" }
 ];
 
+// Silencio que da por terminada una frase. Si la persona ya hizo una pausa larga hablando, MediVoz espera más.
+export const LISTEN_PAUSES = [
+  { value: "corta", label: "Poco", accessibilityLabel: "Esperar poco", silenceMs: 1000 },
+  { value: "normal", label: "Normal", accessibilityLabel: "Espera normal", silenceMs: 1500 },
+  { value: "larga", label: "Mucho", accessibilityLabel: "Esperar mucho", silenceMs: 2500 }
+];
+
 // Cuánto espera el micrófono abierto después de una alarma antes de colgar.
 export const ALARM_WAITS = [
   { value: 15, label: "15 s" },
@@ -67,8 +77,9 @@ export const DEFAULT_SETTINGS = Object.freeze({
   // Identificador de una voz del celular; null deja que MediVoz elija.
   speechVoice: null,
   microphone: "celular",
-  // Off by default: the conversation only goes to the AI provider with explicit consent.
-  // On by default so voice works when the app opens; Ajustes explains it and turns it off.
+  listenPause: "normal",
+  // Nada se usa antes de `acceptedConsent`: la primera pantalla pregunta y deja aquí la respuesta.
+  acceptedConsent: 0,
   aiEnabled: true,
   alarmCallEnabled: true,
   alarmWaitSeconds: 30
@@ -85,6 +96,8 @@ const ALLOWED_VALUES = {
   speechPitch: SPEECH_PITCHES.map((option) => option.value),
   speechVolume: SPEECH_VOLUMES.map((option) => option.value),
   microphone: MICROPHONES.map((option) => option.value),
+  listenPause: LISTEN_PAUSES.map((option) => option.value),
+  acceptedConsent: [CONSENT_VERSION],
   aiEnabled: [true, false],
   alarmCallEnabled: [true, false],
   alarmWaitSeconds: ALARM_WAITS.map((option) => option.value)
@@ -145,7 +158,8 @@ export function updateSetting(key, value) {
 }
 
 export function resetSettings() {
-  setSettings(DEFAULT_SETTINGS);
+  // La autorización no es un ajuste de comodidad: restablecer no la cambia.
+  setSettings({ ...DEFAULT_SETTINGS, acceptedConsent: settings.acceptedConsent, aiEnabled: settings.aiEnabled });
   persist();
 }
 
@@ -184,4 +198,8 @@ export function speechPitchOf(currentSettings) {
 
 export function speechVolumeOf(currentSettings) {
   return SPEECH_VOLUMES.find((option) => option.value === currentSettings.speechVolume)?.volume ?? 1;
+}
+
+export function listenPauseOf(currentSettings) {
+  return LISTEN_PAUSES.find((option) => option.value === currentSettings.listenPause)?.silenceMs ?? 1500;
 }

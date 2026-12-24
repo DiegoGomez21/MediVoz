@@ -16,7 +16,7 @@ describe("catalogService", () => {
     await expect(searchCatalog("losar")).resolves.toEqual(suggestions);
     expect(global.fetch).toHaveBeenCalledWith("http://10.0.2.2:8000/catalog/search", expect.objectContaining({
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: expect.objectContaining({ "Content-Type": "application/json" }),
       body: JSON.stringify({ query: "losar", limit: 5 })
     }));
   });

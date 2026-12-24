@@ -1,4 +1,5 @@
 import { forgetProfile, getProfile } from "../profile/profileStore";
+import { deviceToken, forgetDeviceToken } from "./deviceToken";
 
 const DEFAULT_API_URL = "http://10.0.2.2:8000";
 
@@ -17,9 +18,11 @@ export class ApiError extends Error {
   }
 }
 
-async function errorFromResponse(response) {
-  // Cuando un servicio externo falla (5xx), la API lo explica en español dentro de "detail".
-  if (response.status >= 500) {
+// Respuestas que la API explica en español dentro de "detail": sin permiso, único celular, código vencido y fallas de otro servicio.
+const isExplained = (status) => status >= 500 || [403, 409, 410].includes(status);
+
+async function errorFromResponse(response, { profileId, token } = {}) {
+  if (isExplained(response.status)) {
     try {
       const body = await response.json();
       if (typeof body?.detail === "string") {
@@ -29,11 +32,22 @@ async function errorFromResponse(response) {
       // Respuesta sin cuerpo JSON.
     }
   }
+  if (response.status === 401) {
+    const body = await response.json().catch(() => null);
+    if (body?.detail === "Device not linked") {
+      await forgetDeviceToken(token);
+      forgetProfile();
+      return new ApiError("Este celular se desconectó de MediVoz. Conéctalo de nuevo.", 401);
+    }
+  }
   if (response.status === 404) {
-    // La persona elegida ya no existe en este servidor: se vuelve a preguntar quién usa MediVoz.
+    // Este celular ya no ve a la persona elegida: se vuelve a preguntar quién usa MediVoz.
     const body = await response.json().catch(() => null);
     if (body?.detail === "Profile not found") {
-      forgetProfile();
+      // Una respuesta tardía sobre otra persona no borra a la que está elegida ahora.
+      if (profileId === getProfile().profileId) {
+        forgetProfile();
+      }
       return new ApiError("Elige de nuevo quién usa MediVoz.", 404);
     }
     return new ApiError("Eso ya no está guardado. Vuelve a abrir la pantalla.", 404);
@@ -58,34 +72,48 @@ export function notifyDataChanged() {
 
 /**
  * A public server (MEDIVOZ_API_TOKEN) needs the token baked into the build as EXPO_PUBLIC_API_TOKEN.
- * X-Profile-Id names the person whose medication the request reads or changes: the one chosen
- * in the app, unless the request names another (a caregiver looks after several people).
  */
-function withHeaders(options, profileId = getProfile().profileId) {
+async function send(path, options, timeoutMs, headers) {
   const token = process.env.EXPO_PUBLIC_API_TOKEN;
-  if (!token && !profileId) {
-    return options;
-  }
-  const headers = { ...options?.headers };
-  if (token) headers.Authorization = `Bearer ${token}`;
-  if (profileId) headers["X-Profile-Id"] = String(profileId);
-  return { ...options, headers };
-}
-
-async function request(path, plainOptions, { profileId, timeoutMs = TIMEOUT_MS, changesData = Boolean(plainOptions?.method) } = {}) {
   const abort = new globalThis.AbortController();
   const timer = setTimeout(() => abort.abort(), timeoutMs);
-  let response;
   try {
-    response = await fetch(`${API_URL}${path}`, { ...withHeaders(plainOptions, profileId), signal: abort.signal });
+    return await fetch(`${API_URL}${path}`, {
+      ...options,
+      headers: { ...options?.headers, ...(token ? { Authorization: `Bearer ${token}` } : {}), ...headers },
+      signal: abort.signal
+    });
   } catch {
     throw new ApiError(abort.signal.aborted ? SLOW_MESSAGE : OFFLINE_MESSAGE, 0);
   } finally {
     clearTimeout(timer);
   }
+}
 
+/** The first request of a new phone asks the server for the phone's own secret. */
+async function registerDevice() {
+  const response = await send("/devices", { method: "POST" }, TIMEOUT_MS);
   if (!response.ok) {
     throw await errorFromResponse(response);
+  }
+  return (await response.json()).token;
+}
+
+/**
+ * X-Device-Token says which phone asks. X-Profile-Id names the person whose data the request reads or
+ * changes: the one chosen in the app, unless the request names another (a caregiver looks after several).
+ */
+async function request(path, options, { profileId = getProfile().profileId, timeoutMs = TIMEOUT_MS, changesData = Boolean(options?.method) } = {}) {
+  let token;
+  try {
+    token = await deviceToken(registerDevice);
+  } catch (error) {
+    throw error instanceof ApiError ? error : new ApiError("MediVoz no pudo guardar su clave en este celular. Cierra la app y ábrela de nuevo.", 0);
+  }
+  const response = await send(path, options, timeoutMs, { "X-Device-Token": token, ...(profileId ? { "X-Profile-Id": String(profileId) } : {}) });
+
+  if (!response.ok) {
+    throw await errorFromResponse(response, { profileId, token });
   }
   if (changesData) {
     notifyDataChanged();
@@ -114,6 +142,10 @@ export function postJson(path, body, profileId) {
 /** A POST that only asks (a conversation, a transcription): it must not make every screen load again. */
 export function askJson(path, body, timeoutMs) {
   return requestJson(path, "POST", body, { timeoutMs, changesData: false });
+}
+
+export function putJson(path, body) {
+  return requestJson(path, "PUT", body);
 }
 
 export function patchJson(path, body) {
