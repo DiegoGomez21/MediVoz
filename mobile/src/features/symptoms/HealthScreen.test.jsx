@@ -44,6 +44,19 @@ describe("HealthScreen", () => {
     expect(postJson).toHaveBeenCalledWith("/symptoms", { name: "Falta de aire", intensity: null, note: null });
   });
 
+  it("shows the latest symptoms and the rest on request", async () => {
+    const many = Array.from({ length: 25 }, (_, index) => ({ id: index + 1, name: `Dolor ${index + 1}`, intensity: null, note: null, occurred_at: "2026-12-24T10:00:00" }));
+    getJson.mockImplementation(async (path) => (path.startsWith("/symptoms") ? many : MEDICAL));
+    const screen = await render();
+    expect(visibleText(screen)).toContain("Dolor 10");
+    expect(visibleText(screen)).not.toContain("Dolor 11");
+
+    await press(screen, "Ver más síntomas");
+
+    expect(visibleText(screen)).toContain("Dolor 25");
+    expect(findButton(screen, "Ver más síntomas")).toBeUndefined();
+  });
+
   it("saves the medical data and rejects an impossible date", async () => {
     putJson.mockResolvedValue({});
     const screen = await render();

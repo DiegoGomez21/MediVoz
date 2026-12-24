@@ -148,7 +148,25 @@ Registro cronológico de las iteraciones del MVP. Las fechas y hashes salen de `
 - **Hoy, Medicinas y la vista del cuidador** se abren sin conexión con lo último guardado y dicen a qué hora se guardó.
 - **Registrar sin internet:** «Ya me la tomé», «No la tomo hoy», posponer y deshacer funcionan sin conexión, también desde la alarma. Se envían solos al volver el internet, con la hora real. Ver ADR-026.
 - **Elegir:** «Usar sin internet», en «Mis datos y celulares», guarda la copia en el celular o la borra.
-- **Pruebas:** 322 en el móvil y 480 en el backend.
+- **Pruebas:** 329 en el móvil y 492 en el backend.
+
+### Carga: muchas personas, medicinas y celulares
+
+Servidor con 300 personas, 3.360 medicinas y 1,56 millones de tomas, en el computador de desarrollo:
+
+| Medición | Antes | Después |
+|---|---|---|
+| 80 celulares a la vez, respuestas por segundo | 28 | 157 |
+| 80 celulares a la vez, errores | 105 | 0 |
+| 80 celulares a la vez, Hoy (mediana) | 31,3 s | 0,6 s |
+| 200 celulares a la vez | no se midió | 0 errores, Hoy en 1,8 s |
+| Consultas a la base para 40 medicinas | 43 | 4 |
+
+- **Conexiones:** con más de 15 solicitudes a la vez el servidor se bloqueaba a sí mismo. Ya no hay ese límite, y leer no espera a quien escribe.
+- **Descuento doble:** la misma toma registrada desde varios celulares a la vez podía descontarse dos veces. Ahora se descuenta una. Solo vale con un proceso de la API, como está desplegada.
+- **Alarmas:** sonaba una por medicina. Con muchas personas el celular llenaba su cupo de 200 y quedaba cubierto solo unos dos días. Ahora suena una por persona y hora (ADR-027).
+- **Textos:** el cuidador ve «9 personas tienen tomas atrasadas» y «Falta Losartán, Metformina y 12 más», no la lista completa.
+- **Síntomas:** con 300 anotados, abrir Salud costaba 8,4 s de procesador en el emulador. Ahora muestra los 10 más recientes y «Ver más».
 
 ## Próximos pasos
 

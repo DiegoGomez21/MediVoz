@@ -17,6 +17,9 @@ import { useRetry } from "../../utils/useRetry";
 import { MedicalProfile } from "./MedicalProfile";
 import { COMMON_SYMPTOMS, createSymptom, deleteSymptom, getMedical, getSymptoms, INTENSITIES, isUrgent } from "./symptomsService";
 
+const FIRST_SHOWN = 10;
+const MORE_SHOWN = 30;
+
 const intensityLabel = (value) => INTENSITIES.find((option) => option.value === value)?.label;
 
 function whenText(isoDate) {
@@ -100,6 +103,8 @@ export function HealthScreen({ onBack }) {
   const other = otherPersonOf(profile);
   const readOnly = isReadOnly(profile);
   const [data, setData] = useState(null);
+  // Los más recientes primero: dibujar cientos de una vez congela un celular modesto y aleja los datos médicos.
+  const [shown, setShown] = useState(FIRST_SHOWN);
   const [errorMessage, setErrorMessage] = useState(null);
 
   const load = useCallback(async () => {
@@ -142,7 +147,7 @@ export function HealthScreen({ onBack }) {
           <Surface style={styles.group}>
             <Text accessibilityRole="header" style={styles.title}>Últimos 30 días</Text>
             {data.symptoms.length === 0 ? <Text style={styles.text}>No hay síntomas anotados.</Text> : null}
-            {data.symptoms.map((symptom) => (
+            {data.symptoms.slice(0, shown).map((symptom) => (
               <View key={symptom.id} style={styles.symptom}>
                 <Text style={styles.label}>{symptom.intensity ? `${symptom.name}, ${intensityLabel(symptom.intensity).toLowerCase()}` : symptom.name}</Text>
                 <Text style={styles.helper}>{whenText(symptom.occurred_at)}</Text>
@@ -150,6 +155,7 @@ export function HealthScreen({ onBack }) {
                 {readOnly ? null : <ConfirmButton accessibilityLabel={`Borrar ${symptom.name}`} confirmTitle="Sí, borrar" icon="trash-outline" onConfirm={() => remove(symptom)} style={styles.remove} title="Borrar" />}
               </View>
             ))}
+            {data.symptoms.length > shown ? <Button accessibilityLabel="Ver más síntomas" onPress={() => setShown(shown + MORE_SHOWN)} title={`Ver más (${data.symptoms.length - shown})`} variant="secondary" /> : null}
           </Surface>
           <MedicalProfile medical={data.medical} readOnly={readOnly} />
         </>

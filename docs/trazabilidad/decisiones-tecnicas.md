@@ -300,3 +300,11 @@ Cada decisión registra el contexto, las alternativas consideradas, lo elegido y
 - **Choques:** si otra persona registró la misma toma después, se conserva el registro más reciente.
 - **Privacidad:** «Usar sin internet» viene encendido y se explica al aceptar (versión 2 del consentimiento, que se vuelve a pedir). Al apagarlo, o al desconectar el celular, se borra la copia. Las tomas pendientes no llevan nombres.
 - **Límites:** agregar o cambiar medicinas, anotar síntomas y hablar con MediVoz siguen necesitando internet. Un cambio hecho desde otro celular no se ve hasta volver a tener conexión; por eso el aviso dice a qué hora se guardó la copia. La copia no se cifra aparte: la protege Android, que no deja que otras apps la lean.
+
+## ADR-027 · Una alarma por hora (2026-12-24)
+
+- **Contexto:** cada medicina tenía su propia alarma. Quien toma ocho pastillas a las 8:00 oía ocho alarmas seguidas y tenía que contestar cada una.
+- **Decisión:** las medicinas de una persona a la misma hora comparten una alarma, que las nombra todas. «Ya me las tomé» las registra juntas, con el botón o hablando.
+- **Voz:** la app envía las tomas de la alarma (`alarm_reminder_ids`). El asistente las registra todas con una herramienta (`registrar_alarma`) que solo existe si la alarma tiene varias; «todas menos la metformina» registra las demás. Sin IA, las reglas piden decirlas una por una en ese caso.
+- **Compatibilidad:** `alarm_reminder_id` sigue funcionando para la app anterior.
+- **Límite:** posponer una alarma compartida la repite completa, aunque una de las medicinas ya se haya registrado.

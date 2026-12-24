@@ -70,7 +70,12 @@ export function AlarmView({ alarm, callState, inCall, level, errorMessage, onSto
           <PillArt size={inCall ? 64 : 132} unit={kindOf({ dose_label: alarm.body })} />
         </View>
         <Text accessibilityRole="header" style={[styles.title, color]}>{`${name ? `${name}, es` : "Es"} ${title.charAt(0).toLowerCase()}${title.slice(1)}`}</Text>
-        {alarm.body ? <Text style={[styles.body, color]}>{alarm.body}</Text> : null}
+        {alarm.body && doseIds.length < 2 ? <Text style={[styles.body, color]}>{alarm.body}</Text> : null}
+        {doseIds.length > 1 ? (
+          <View style={styles.list}>
+            {alarm.body.split("\n").map((dose, index) => <Text key={index} style={[styles.listItem, color]}>{dose}</Text>)}
+          </View>
+        ) : null}
         {inCall ? (
           <View style={styles.voice}>
             <VoiceOrb color={palette.foreground} ink={palette.background} level={level} state={callState} />
@@ -96,6 +101,8 @@ const useStyles = makeStyles((theme) => ({
   artSmall: { height: 96, width: 96 },
   title: { ...theme.type.display, fontSize: theme.headingFont(34), lineHeight: theme.headingFont(41), textAlign: "center" },
   body: { ...theme.type.title, fontFamily: theme.fonts.regular, textAlign: "center" },
+  list: { alignSelf: "stretch", gap: theme.spacing.smd },
+  listItem: theme.type.bodyStrong,
   voice: { alignItems: "center", gap: theme.spacing.sm },
   prompt: { ...theme.type.bodyStrong, textAlign: "center" },
   actions: { alignSelf: "center", gap: theme.spacing.smd, maxWidth: CONTENT_MAX_WIDTH, paddingHorizontal: theme.spacing.mdl, width: "100%" }

@@ -682,8 +682,8 @@ describe("VoiceAssistantScreen", () => {
 
     it("records every medicine of a shared alarm", async () => {
       markReminderTaken.mockResolvedValue({});
-      const { screen, onBack } = await openAlarm({ ...alarm, reminderIds: [4, 5], title: "Hora de tus 2 medicinas" });
-      expect(visibleText(screen)).toContain("Es hora de tus 2 medicinas");
+      const { screen, onBack } = await openAlarm({ ...alarm, reminderIds: [4, 5], title: "Hora de tus 2 medicinas", body: "Losartán: 1 tableta.\nMetformina: 1 tableta." });
+      expect(visibleText(screen)).toEqual(expect.arrayContaining(["Es hora de tus 2 medicinas", "Losartán: 1 tableta.", "Metformina: 1 tableta."]));
 
       await act(async () => {
         await findButton(screen, "Ya me las tomé").props.onPress();
@@ -751,7 +751,7 @@ describe("VoiceAssistantScreen", () => {
     });
 
     it("keeps the question of a very long alarm, so a yes has something to answer", async () => {
-      await openAlarm({ ...alarm, reminderIds: [4, 5], text: `Hora de tus 20 medicinas. ${"Losartán: 1 tableta. ".repeat(40)}¿Ya las tomaste?` });
+      await openAlarm({ ...alarm, reminderIds: [4, 5], body: "Losartán: 1 tableta.", text: `Hora de tus 20 medicinas. ${"Losartán: 1 tableta. ".repeat(40)}¿Ya las tomaste?` });
       await endSpeech();
 
       await sayAPhrase();
