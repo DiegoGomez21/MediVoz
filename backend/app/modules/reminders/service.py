@@ -23,6 +23,20 @@ def _local_date(moment: datetime) -> date:
     return as_utc(moment).astimezone().date()
 
 
+def moment_ago(seconds: int) -> datetime | None:
+    """When a dose sent late really happened; None when it happens now."""
+    return utc_now() - timedelta(seconds=seconds) if seconds else None
+
+
+def _changed_after(dose_log: DoseLog, at: datetime | None) -> bool:
+    """Somebody recorded this dose after a late record was made: the newest decision stays."""
+    return at is not None and dose_log.status != STATUS_PENDING and as_utc(dose_log.taken_at) > at
+
+
+def _day_of(on: date | None, at: datetime | None) -> date:
+    return on or (_local_date(at) if at else local_today())
+
+
 def list_reminders(db: Session) -> list[Reminder]:
     return repository.list_reminders(db)
 
@@ -74,24 +88,26 @@ def _restore_units(reminder: Reminder, dose_log: DoseLog) -> None:
         dose_log.units_deducted = 0
 
 
-def log_dose(db: Session, reminder_id: int, dose_status: str, on: date | None = None) -> tuple[DoseLog, bool]:
-    """Record today's dose as taken or skipped. Returns the log and whether it was created.
+def log_dose(
+    db: Session, reminder_id: int, dose_status: str, on: date | None = None, at: datetime | None = None
+) -> tuple[DoseLog, bool]:
+    """Record today's dose, or the one of the day of `at`, as taken or skipped. Returns the log and whether it was created.
 
     There is one log per reminder and day, so confirming twice never discounts the inventory twice.
     """
     reminder = get_reminder_or_404(db, reminder_id)
-    day = on or local_today()
+    day = _day_of(on, at)
     dose_log = repository.get_dose_log(db, reminder.id, day)
-    if dose_log is not None and dose_log.status == dose_status:
+    if dose_log is not None and (dose_log.status == dose_status or _changed_after(dose_log, at)):
         return dose_log, False
 
     created = dose_log is None
     if dose_log is None:
-        dose_log = DoseLog(reminder_id=reminder.id, scheduled_date=day)
+        dose_log = DoseLog(reminder_id=reminder.id, scheduled_date=day, taken_at=at or utc_now())
         db.add(dose_log)
     else:
         _restore_units(reminder, dose_log)
-        dose_log.taken_at = utc_now()
+        dose_log.taken_at = at or utc_now()
     dose_log.status = dose_status
 
     if dose_status == STATUS_TAKEN:
@@ -109,10 +125,12 @@ def mark_taken(db: Session, reminder_id: int, on: date | None = None) -> DoseLog
     return log_dose(db, reminder_id, STATUS_TAKEN, on)[0]
 
 
-def snooze_dose(db: Session, reminder_id: int, on: date | None = None) -> tuple[DoseLog, bool]:
+def snooze_dose(
+    db: Session, reminder_id: int, on: date | None = None, at: datetime | None = None
+) -> tuple[DoseLog, bool]:
     """Count a postponed alarm. A new log stays pending until the dose is taken or skipped."""
     reminder = get_reminder_or_404(db, reminder_id)
-    day = on or local_today()
+    day = _day_of(on, at)
     dose_log = repository.get_dose_log(db, reminder.id, day)
     created = dose_log is None
     if created:
@@ -124,11 +142,11 @@ def snooze_dose(db: Session, reminder_id: int, on: date | None = None) -> tuple[
     return dose_log, created
 
 
-def undo_dose(db: Session, reminder_id: int, on: date | None = None) -> None:
+def undo_dose(db: Session, reminder_id: int, on: date | None = None, at: datetime | None = None) -> None:
     """Remove today's log and give the discounted units back to the inventory."""
     reminder = get_reminder_or_404(db, reminder_id)
-    dose_log = repository.get_dose_log(db, reminder.id, on or local_today())
-    if dose_log is None:
+    dose_log = repository.get_dose_log(db, reminder.id, _day_of(on, at))
+    if dose_log is None or _changed_after(dose_log, at):
         return
     _restore_units(reminder, dose_log)
     db.delete(dose_log)
