@@ -1,4 +1,4 @@
-import { API_URL, deleteRequest, getJson, patchJson, postJson } from "../../api/client";
+import { API_URL, deleteRequest, getJson, postJson } from "../../api/client";
 import { clearSaved, readThrough } from "../../api/offline";
 import { forgetProfile, roleFor, setProfile } from "../../profile/profileStore";
 import { keepPendingOf } from "../reminders/pendingDoses";
@@ -22,10 +22,6 @@ export function getPeople() {
 /** `role`: "patient" si la persona es quien tiene este celular, "caregiver" si la cuida. */
 export function createProfile(name, role) {
   return postJson("/profiles", { name, role });
-}
-
-export function renameProfile(profileId, name) {
-  return patchJson(`/profiles/${profileId}`, { name });
 }
 
 export function deleteProfile(profileId) {

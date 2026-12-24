@@ -307,4 +307,4 @@ Cada decisión registra el contexto, las alternativas consideradas, lo elegido y
 - **Decisión:** las medicinas de una persona a la misma hora comparten una alarma, que las nombra todas. «Ya me las tomé» las registra juntas, con el botón o hablando.
 - **Voz:** la app envía las tomas de la alarma (`alarm_reminder_ids`). El asistente las registra todas con una herramienta (`registrar_alarma`) que solo existe si la alarma tiene varias; «todas menos la metformina» registra las demás. Sin IA, las reglas piden decirlas una por una en ese caso.
 - **Compatibilidad:** `alarm_reminder_id` sigue funcionando para la app anterior.
-- **Límite:** posponer una alarma compartida la repite completa, aunque una de las medicinas ya se haya registrado.
+- **Posponer:** desde la 0.9.1 solo repite las medicinas que faltan. Si no se puede consultar el día, repite todas: es mejor avisar de más que callar.

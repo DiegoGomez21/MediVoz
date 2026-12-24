@@ -12,6 +12,7 @@ import { useProfile } from "../../profile/profileStore";
 import { CONTENT_MAX_WIDTH, makeStyles, useTheme } from "../../theme";
 import { currentTime, formatTime, kindOf } from "../../utils/format";
 import { momentOf, momentPalette } from "../../utils/moments";
+import { useSave } from "../../utils/useSave";
 import { doseIdsOf } from "../notifications/alarmCall";
 import { snoozeAlarm } from "../notifications/doseNotifications";
 import { markReminderTaken } from "../reminders/remindersService";
@@ -32,8 +33,7 @@ export function AlarmView({ alarm, callState, inCall, level, errorMessage, onSto
   const { name } = useProfile();
   // La hora de la alarma no cambia mientras se responde.
   const [time] = useState(() => currentTime());
-  const [isSaving, setIsSaving] = useState(false);
-  const [saveError, setSaveError] = useState(null);
+  const { isSaving, errorMessage: saveError, save } = useSave();
   const moment = momentOf(time);
   const palette = momentPalette(moment, theme.colors);
   const isNight = moment === "night";
@@ -45,19 +45,14 @@ export function AlarmView({ alarm, callState, inCall, level, errorMessage, onSto
   const takenTitle = doseIds.length > 1 ? "Ya me las tomé" : "Ya me la tomé";
   const title = alarm.title ?? "Hora de tu medicina";
 
-  const answer = (action, message) => async () => {
+  const answer = (action, message) => () => {
     onStop();
-    setSaveError(null);
-    setIsSaving(true);
-    try {
+    return save(async () => {
       const done = isSample ? true : await action();
       notifySuccess();
       showToast(isSample ? { message: "Así sonará a la hora de cada toma" } : done === false ? { message: "Activa los avisos de MediVoz en los ajustes del celular" } : message);
       onDone();
-    } catch (error) {
-      setSaveError(error.message);
-      setIsSaving(false);
-    }
+    });
   };
 
   return (

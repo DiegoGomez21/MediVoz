@@ -168,6 +168,14 @@ Servidor con 300 personas, 3.360 medicinas y 1,56 millones de tomas, en el compu
 - **Textos:** el cuidador ve «9 personas tienen tomas atrasadas» y «Falta Losartán, Metformina y 12 más», no la lista completa.
 - **Síntomas:** con 300 anotados, abrir Salud costaba 8,4 s de procesador en el emulador. Ahora muestra los 10 más recientes y «Ver más».
 
+## 2026-12-24 · Código más ordenado (0.9.1)
+
+- **Punto de partida:** el código repetido era poco (0,4 % de las líneas). Se trabajó solo en lo repetido y en los archivos que mezclaban tareas.
+- **Servidor:** la conexión con la IA está en un solo módulo (`app/ai_client.py`), que usan la voz, la transcripción y las órdenes médicas. Las reglas de una medicina se escriben una vez y sirven para crear y para editar. El intérprete de comandos se dividió en entender, preguntar lo que falta y actuar.
+- **App:** todos los formularios guardan y muestran errores con `useSave`. El plan de alarmas (`dosePlan.js`), los mensajes de la conversación (`useConversationMessages.js`) y los ajustes de grabación (`speechRecording.js`) quedaron en archivos propios.
+- **Posponer:** si ya registraste una de las medicinas de una alarma, posponer repite solo las que faltan (ADR-027).
+- **Comprobación:** la descripción de la API es idéntica a la anterior, así que la app 0.9.0 sigue funcionando. Pruebas: 330 en el móvil y 492 en el backend.
+
 ## Próximos pasos
 
 1. Levantar backend y app en el dispositivo y hacer la QA manual del flujo completo, incluida la voz.

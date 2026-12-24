@@ -12,7 +12,7 @@ import { snoozeAlarm } from "../notifications/doseNotifications";
 import { markReminderTaken } from "../reminders/remindersService";
 import { discardRecording, playAlarm, runVoiceChat, runVoiceCommand, speak, stopSpeaking, transcribeRecording } from "./voiceService";
 import { VoiceAssistantScreen } from "./VoiceAssistantScreen";
-import { audioLevelOf } from "./useVoiceAssistantViewModel";
+import { audioLevelOf } from "./speechRecording";
 import { SILENCE_END_MS } from "./speechDetector";
 
 jest.mock("../reminders/remindersService", () => ({ markReminderTaken: jest.fn() }));

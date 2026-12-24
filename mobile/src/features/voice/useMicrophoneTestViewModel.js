@@ -2,8 +2,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { requestRecordingPermissionsAsync, useAudioRecorder } from "expo-audio";
 
 import { getSettings } from "../../settings/settingsStore";
+import { messageOf } from "../../utils/errors";
 import { closeMicrophone, headsetInUse, openMicrophone } from "./microphone";
-import { audioLevelOf, LEVEL_POLL_MS, SPEECH_RECORDING } from "./useVoiceAssistantViewModel";
+import { audioLevelOf, LEVEL_POLL_MS, SPEECH_RECORDING } from "./speechRecording";
 import { discardRecording, stopSpeaking, transcribeRecording } from "./voiceService";
 
 // Prueba de punta a punta: permiso, grabación, volumen y transcripción en el servidor, igual que la llamada.
@@ -70,7 +71,7 @@ export function useMicrophoneTestViewModel() {
       const text = await transcribeRecording(recorder.uri);
       setResult({ permission: true, level, source, text, error: null });
     } catch (error) {
-      setResult({ permission: true, level, source, text: null, error: error instanceof Error && error.message ? error.message : "No pude entender la grabación. Inténtalo de nuevo." });
+      setResult({ permission: true, level, source, text: null, error: messageOf(error, "No pude entender la grabación. Inténtalo de nuevo.") });
     }
     setPhase("done");
   }, [recorder]);

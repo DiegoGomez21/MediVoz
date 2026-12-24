@@ -1,13 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { RecordingPresets, requestRecordingPermissionsAsync, useAudioRecorder } from "expo-audio";
+import { requestRecordingPermissionsAsync, useAudioRecorder } from "expo-audio";
 import { useSharedValue } from "react-native-reanimated";
 
 import { ApiError } from "../../api/client";
 import { getSettings, listenPauseOf, updateSetting, useSettings } from "../../settings/settingsStore";
+import { messageOf } from "../../utils/errors";
 import { doseIdsOf } from "../notifications/alarmCall";
 import { snoozeAlarm } from "../notifications/doseNotifications";
 import { closeMicrophone, openMicrophone } from "./microphone";
 import { createSpeechDetector, NO_SPEECH_MS } from "./speechDetector";
+import { audioLevelOf, LEVEL_POLL_MS, SPEECH_RECORDING } from "./speechRecording";
+import { historyOf, openQuestionOf, useConversationMessages } from "./useConversationMessages";
 import { discardRecording, playAlarm, runVoiceChat, runVoiceCommand, speak, stopSpeaking, transcribeRecording } from "./voiceService";
 
 export const SUGGESTED_COMMANDS = [
@@ -17,16 +20,6 @@ export const SUGGESTED_COMMANDS = [
   "Ayuda"
 ];
 
-// Voz, no música: mono a 16 kHz pesa ~8 veces menos y sube más rápido, y el modelo entiende igual.
-// El nivel del micrófono (metering) mueve el icono que muestra que MediVoz te escucha.
-export const SPEECH_RECORDING = { ...RecordingPresets.HIGH_QUALITY, sampleRate: 16000, numberOfChannels: 1, bitRate: 32000, isMeteringEnabled: true };
-
-export const LEVEL_POLL_MS = 120;
-// El micrófono reporta decibeles de -160 (silencio) a 0; la voz cercana ronda -30 a -10.
-const QUIET_DB = -50;
-// El servidor acepta hasta 24 mensajes de 500 caracteres por turno.
-const HISTORY_MESSAGES = 24;
-const HISTORY_TEXT_MAX = 500;
 const NO_SPEECH_TEXT = "Cuando quieras seguir, toca «Hablar».";
 const FIRST_NUDGE_TEXT = "Te escucho. Puedes decirme, por ejemplo: «¿qué me toca ahora?».";
 const REPEAT_TEXT = "No te entendí bien. ¿Me lo repites?";
@@ -42,27 +35,6 @@ const MAX_REPEATS = 2;
 const SPEECH_WATCHDOG_MS = 15000;
 const SPEECH_WATCHDOG_PER_CHAR_MS = 100;
 
-export function audioLevelOf(metering) {
-  if (typeof metering !== "number") {
-    return 0;
-  }
-  return Math.min(1, Math.max(0, (metering - QUIET_DB) / -QUIET_DB));
-}
-
-function messageOf(error, fallback) {
-  return error instanceof Error && error.message ? error.message : fallback;
-}
-
-function historyOf(messages) {
-  return messages
-    // `isLocal`: frases que dice el teléfono solo; el asistente no necesita leerlas.
-    .filter((message) => !message.isTranscribing && !message.isLocal && message.text)
-    .slice(-HISTORY_MESSAGES)
-    // Una alarma de muchas medicinas es larga: del asistente se conserva el final, donde está la pregunta.
-    // `actions`: con eso el servidor sabe qué ya quedó hecho y qué petición sigue abierta.
-    .map((message) => ({ role: message.role, text: message.role === "assistant" ? message.text.slice(-HISTORY_TEXT_MAX) : message.text.slice(0, HISTORY_TEXT_MAX), ...(message.actions?.length ? { actions: message.actions } : {}) }));
-}
-
 // Sin conexión no sirve pedir que repita; un audio que no se entendió, sí.
 function canRepeat(error) {
   return !(error instanceof ApiError) || error.status === 503;
@@ -77,15 +49,13 @@ export function useVoiceAssistantViewModel() {
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [inCall, setInCall] = useState(false);
   const [commandText, setCommandText] = useState("");
-  const [messages, setMessages] = useState([]);
+  const { messages, messagesRef, addMessage, updateMessage, removeMessage } = useConversationMessages();
   const [isProcessing, setIsProcessing] = useState(false);
   // La preferencia de voz vive en Ajustes, así se conserva entre sesiones.
   const { speechEnabled: isSpeechEnabled, aiEnabled, microphone } = useSettings();
   const [errorMessage, setErrorMessage] = useState(null);
   const [pending, setPending] = useState(null);
-  const nextMessageId = useRef(1);
   // Los pasos asíncronos de una llamada solo siguen si `callId` no cambió: terminar la llamada los invalida.
-  const messagesRef = useRef([]);
   const callId = useRef(0);
   const callActive = useRef(false);
   const listeningRef = useRef(false);
@@ -102,26 +72,6 @@ export function useVoiceAssistantViewModel() {
   const wasNudged = useRef(false);
   const repeats = useRef(0);
   const toldNoHeadset = useRef(false);
-
-  const changeMessages = useCallback((change) => {
-    messagesRef.current = change(messagesRef.current);
-    setMessages(messagesRef.current);
-  }, []);
-
-  const addMessage = useCallback((message) => {
-    const id = nextMessageId.current;
-    nextMessageId.current += 1;
-    changeMessages((currentMessages) => [...currentMessages, { id, ...message }]);
-    return id;
-  }, [changeMessages]);
-
-  const updateMessage = useCallback((id, changes) => {
-    changeMessages((currentMessages) => currentMessages.map((message) => (message.id === id ? { ...message, ...changes } : message)));
-  }, [changeMessages]);
-
-  const removeMessage = useCallback((id) => {
-    changeMessages((currentMessages) => currentMessages.filter((message) => message.id !== id));
-  }, [changeMessages]);
 
   const finishRecording = useCallback(async () => {
     setIsListening(false);
@@ -298,7 +248,7 @@ export function useVoiceAssistantViewModel() {
     } finally {
       setIsProcessing(false);
     }
-  }, [addMessage, aiEnabled, continueCall, endConversation, failCall, isSpeechEnabled, pending, updateMessage]);
+  }, [addMessage, aiEnabled, continueCall, endConversation, failCall, isSpeechEnabled, messagesRef, pending, updateMessage]);
 
   // Con `alarm.text` (una toma pendiente) suena la alarma, hay un silencio, MediVoz dice la toma y abre el micrófono.
   // Sin texto, la persona ya oyó la alarma y tocó "Responder hablando".
@@ -369,7 +319,7 @@ export function useVoiceAssistantViewModel() {
       return null;
     }
     return sendCommand(heard, voiceMessageId);
-  }, [addMessage, continueCall, failCall, finishRecording, isSpeechEnabled, recorder, removeMessage, sendCommand]);
+  }, [addMessage, continueCall, failCall, finishRecording, isSpeechEnabled, messagesRef, recorder, removeMessage, sendCommand]);
 
   // Nadie habló. Si MediVoz espera una respuesta, insiste una vez; si no, la llamada termina sin molestar.
   const handleSilence = useCallback(async () => {
@@ -377,8 +327,7 @@ export function useVoiceAssistantViewModel() {
       return;
     }
     const id = callId.current;
-    const last = [...messagesRef.current].reverse().find((message) => message.role === "assistant" && !message.isLocal);
-    const question = last?.text.match(/¿[^¿?]*\?\s*$/)?.[0];
+    const question = openQuestionOf(messagesRef.current);
     if (wasNudged.current || (hasSpoken.current && !question)) {
       addMessage({ role: "assistant", text: NO_SPEECH_TEXT, success: true, isLocal: true });
       endConversation();
@@ -396,7 +345,7 @@ export function useVoiceAssistantViewModel() {
     if (id === callId.current) {
       continueCall(alarm?.text ?? (hasSpoken.current ? `Sigo aquí. ${question}` : FIRST_NUDGE_TEXT), false, id);
     }
-  }, [addMessage, continueCall, endConversation, finishRecording, recorder]);
+  }, [addMessage, continueCall, endConversation, finishRecording, messagesRef, recorder]);
 
   // Cada ~120 ms el detector mira el nivel del micrófono y decide si la persona ya terminó.
   useEffect(() => {
@@ -429,7 +378,7 @@ export function useVoiceAssistantViewModel() {
   }, [isSpeechEnabled]);
 
   const repeatLastResponse = useCallback(() => {
-    const lastResponse = [...messages].reverse().find((message) => message.role === "assistant");
+    const lastResponse = messages.findLast((message) => message.role === "assistant");
     if (lastResponse) {
       speak(lastResponse.text);
     }
@@ -457,7 +406,7 @@ export function useVoiceAssistantViewModel() {
     interrupt,
     isSpeechEnabled,
     errorMessage,
-    pendingQuestion: pending ? [...messages].reverse().find((message) => message.isQuestion)?.text ?? null : null,
+    pendingQuestion: pending ? messages.findLast((message) => message.isQuestion)?.text ?? null : null,
     cancelPending,
     suggestedCommands: SUGGESTED_COMMANDS,
     sendCommand,

@@ -9,6 +9,7 @@ import { TextField } from "../../components/TextField";
 import { getProfile, ROLES, setProfile } from "../../profile/profileStore";
 import { makeStyles, useTheme } from "../../theme";
 import { useHardwareBack } from "../../utils/useHardwareBack";
+import { useSave } from "../../utils/useSave";
 import { createProfile, getProfiles } from "./profilesService";
 import { ScanScreen } from "./ScanScreen";
 
@@ -35,14 +36,13 @@ export function ProfileScreen({ onDone, onBack, startAtPeople = false }) {
   const [isScanning, setIsScanning] = useState(false);
   const [people, setPeople] = useState(null);
   const [name, setName] = useState("");
-  const [isSaving, setIsSaving] = useState(false);
-  const [errorMessage, setErrorMessage] = useState("");
+  const { isSaving, errorMessage, setErrorMessage, save } = useSave();
 
   const loadPeople = () => {
-    setErrorMessage("");
+    setErrorMessage(null);
     getProfiles().then(setPeople).catch((error) => setErrorMessage(error.message));
   };
-  useEffect(loadPeople, []);
+  useEffect(loadPeople, [setErrorMessage]);
 
   const choose = (person) => {
     setProfile(role, person);
@@ -55,13 +55,7 @@ export function ProfileScreen({ onDone, onBack, startAtPeople = false }) {
       setErrorMessage("Escribe un nombre.");
       return;
     }
-    setIsSaving(true);
-    try {
-      choose(await createProfile(cleanName, role));
-    } catch (error) {
-      setErrorMessage(error.message);
-      setIsSaving(false);
-    }
+    await save(async () => choose(await createProfile(cleanName, role)));
   };
 
   useHardwareBack(isScanning || (role !== null && !startAtPeople), () => (isScanning ? setIsScanning(false) : setRole(null)));

@@ -14,12 +14,6 @@ export function notifySuccess() {
   }
 }
 
-export function notifyWarning() {
-  if (canVibrate()) {
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => {});
-  }
-}
-
 export function tapLight() {
   if (canVibrate()) {
     Haptics.selectionAsync().catch(() => {});

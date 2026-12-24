@@ -2,13 +2,10 @@ import { useCallback, useEffect, useState } from "react";
 
 import { keepIfSame, recall, remember, seenKey } from "../../api/lastSeen";
 import { useOffline } from "../../api/offline";
+import { messageOf } from "../../utils/errors";
 import { useRetry } from "../../utils/useRetry";
 import { getReminders, updateReminder } from "../reminders/remindersService";
 import { createMedication, deleteMedication, getMedications, updateMedication } from "./medicationsService";
-
-function messageOf(error, fallback) {
-  return error instanceof Error ? error.message : fallback;
-}
 
 /**
  * Recordatorios de una medicina, por hora. Al cambiar la pauta el servidor conserva apagados los que ya

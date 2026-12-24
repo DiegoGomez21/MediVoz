@@ -4,12 +4,11 @@ import * as Notifications from "expo-notifications";
 import { onDataChanged } from "../../api/client";
 import { getProfile, otherPersonOf, subscribeProfile } from "../../profile/profileStore";
 import { getSettings } from "../../settings/settingsStore";
-import { formatUnits, unitOf } from "../../utils/format";
-import { isScheduledOn } from "../../utils/schedule";
 import { getPeople } from "../profiles/profilesService";
 import { speak } from "../voice/voiceService";
 import { showToast } from "../../feedback/toastStore";
 import { doseIdsOf, requestAlarmCall } from "./alarmCall";
+import { alertOf, DAYS_AHEAD, MAX_SCHEDULED, planDoseNotifications } from "./dosePlan";
 import { getReminders, getTodayReminders, markReminderSnoozed, markReminderTaken } from "../reminders/remindersService";
 
 // Android never changes the sound of a channel that exists: a new sound needs a new id.
@@ -22,71 +21,14 @@ const SHARED_CATEGORY_ID = "doses";
 export const ACTION_TAKE = "take";
 export const ACTION_SNOOZE = "snooze";
 export const SNOOZE_MINUTES = 10;
-// Alerts keep sounding this long without opening MediVoz.
-export const DAYS_AHEAD = 14;
-// iOS keeps at most 64 pending notifications and Android 500 alarms per app.
-export const MAX_SCHEDULED = Platform.OS === "android" ? 200 : 60;
 export const TEST_ALERT_SECONDS = 15;
 const RESYNC_DELAY_MS = 1000;
-
-function startOfDay(date) {
-  return new Date(date.getFullYear(), date.getMonth(), date.getDate());
-}
-
-function doseBody(reminder, other) {
-  const amount = formatUnits(reminder.dose_quantity, unitOf(reminder.medication));
-  const dose = other ? `Le toca ${amount}.` : `Toma ${amount}.`;
-  return reminder.instructions ? `${dose} ${reminder.instructions}` : dose;
-}
-
-function alertOf(reminders, other) {
-  const [reminder] = reminders;
-  if (reminders.length > 1) {
-    return {
-      reminderId: reminder.id,
-      reminderIds: reminders.map((item) => item.id),
-      title: other ? `Hora de ${reminders.length} medicinas de ${other}` : `Hora de tus ${reminders.length} medicinas`,
-      body: reminders.map((item) => `${item.medication.name}: ${formatUnits(item.dose_quantity, unitOf(item.medication))}.${item.instructions ? ` ${item.instructions}` : ""}`).join("\n")
-    };
-  }
-  return {
-    reminderId: reminder.id,
-    title: other ? `Hora del ${reminder.medication.name} de ${other}` : `Hora de tu ${reminder.medication.name}`,
-    body: doseBody(reminder, other)
-  };
-}
 
 // La llamada pregunta "¿ya la tomaste?": solo tiene sentido en el celular de quien toma el medicamento.
 // Un cuidador también puede tener sus propias medicinas: la llamada es con quien está elegido en la app.
 function callsOnAlarm({ profileId } = {}) {
   const profile = getProfile();
   return getSettings().alarmCallEnabled && !otherPersonOf(profile) && (!profileId || profileId === profile.profileId);
-}
-
-/**
- * Upcoming dose alerts for the next days, one per hour: twenty medicines at 8:00 ring once. Today's doses already taken or skipped are left out.
- * `handledToday` is a Set of reminder ids whose dose was already recorded today.
- */
-export function planDoseNotifications(reminders, handledToday, now = new Date(), days = DAYS_AHEAD, other = otherPersonOf(getProfile())) {
-  const today = startOfDay(now);
-  const plan = [];
-  for (let offset = 0; offset < days; offset += 1) {
-    const day = new Date(today.getFullYear(), today.getMonth(), today.getDate() + offset);
-    const byHour = new Map();
-    reminders.forEach((reminder) => {
-      if (!reminder.is_active || !isScheduledOn(reminder, day)) return;
-      if (offset === 0 && handledToday.has(reminder.id)) return;
-      byHour.set(reminder.time_of_day, [...(byHour.get(reminder.time_of_day) ?? []), reminder]);
-    });
-    byHour.forEach((doses, time) => {
-      const [hour, minute] = time.split(":").map(Number);
-      const date = new Date(day.getFullYear(), day.getMonth(), day.getDate(), hour, minute);
-      if (date <= now) return;
-      plan.push({ date, ...alertOf(doses, other) });
-    });
-  }
-  plan.sort((a, b) => a.date - b.date);
-  return plan.slice(0, MAX_SCHEDULED);
 }
 
 function isSupported() {
@@ -211,8 +153,7 @@ export function openDose(content) {
   if (!content.data?.reminderId) return;
   if (callsOnAlarm(content.data)) {
     requestAlarmCall({
-      reminderId: content.data.reminderId,
-      ...(content.data.reminderIds ? { reminderIds: content.data.reminderIds } : {}),
+      ...dosesOf(content.data),
       title: content.title,
       body: content.body,
       text: `${content.title}. ${content.body} ¿Ya ${content.data.reminderIds ? "las" : "la"} tomaste?`
@@ -222,11 +163,38 @@ export function openDose(content) {
   }
 }
 
+/** What identifies the doses of an alert, without the empty fields. */
+function dosesOf({ reminderId, reminderIds, profileId }) {
+  return { reminderId, ...(reminderIds ? { reminderIds } : {}), ...(profileId ? { profileId } : {}) };
+}
+
+/** The part of a shared alert still to take: whoever took one of three must hear about the other two. Null when none is left. */
+async function stillPending(alert) {
+  const ids = doseIdsOf(alert);
+  if (ids.length < 2) return alert;
+  const today = (await getTodayReminders(alert.profileId)).filter((item) => ids.includes(item.id));
+  const left = today.filter((item) => item.today_status === "pending");
+  if (today.length === 0 || left.length === ids.length) return alert;
+  // The alert only carries the person's name in its title, which alertOf writes.
+  const other = alert.title.match(/ medicinas de (.+)$/)?.[1];
+  return left.length === 0 ? null : { ...alertOf(left, other), ...(alert.profileId ? { profileId: alert.profileId } : {}) };
+}
+
 /** Repeats an alert ten minutes from now and records it. */
-async function snoozeAlert(alert, now) {
-  await schedule({ ...alert, snoozed: true }, new Date(now.getTime() + SNOOZE_MINUTES * 60000));
+async function snoozeAlert({ title, body, ...data }, now) {
+  const alert = { title, body, ...dosesOf(data) };
+  const date = new Date(now.getTime() + SNOOZE_MINUTES * 60000);
+  const repeat = (item) => schedule({ ...item, snoozed: true }, date);
+  // The whole alert first: it must ring even if what follows fails or Android closes the app.
+  const identifier = await repeat(alert);
   try {
-    await Promise.all(doseIdsOf(alert).map((id) => markReminderSnoozed(id, alert.profileId)));
+    // Without a list of today's doses, all of them stay.
+    const pending = await stillPending(alert).catch(() => alert);
+    if (pending !== alert) {
+      if (pending) await repeat(pending);
+      await Notifications.cancelScheduledNotificationAsync(identifier);
+    }
+    await Promise.all(doseIdsOf(pending).map((id) => markReminderSnoozed(id, alert.profileId)));
   } catch {
     // The alert is already repeated; losing the adherence count offline is acceptable.
   }
@@ -251,23 +219,23 @@ export async function snoozeDoses(reminders, now = new Date()) {
 }
 
 /** The same for an alarm already on screen: { reminderId, reminderIds, title, body }. */
-export async function snoozeAlarm({ reminderId, reminderIds, title, body, profileId }, now = new Date()) {
+export async function snoozeAlarm(alarm, now = new Date()) {
   if (!(await ensureSetup())) return false;
-  await snoozeAlert({ title, body, reminderId, ...(reminderIds ? { reminderIds } : {}), ...(profileId ? { profileId } : {}) }, now);
+  await snoozeAlert(alarm, now);
   return true;
 }
 
 /** Handles a tap on a dose alert and its "Ya la tomé" and "Posponer" buttons. */
 export async function handleDoseResponse(response, now = new Date()) {
   const { content } = response.notification.request;
-  const { reminderId, reminderIds, profileId } = content.data ?? {};
+  const { reminderId, profileId } = content.data ?? {};
   if (!reminderId) return;
   if (response.actionIdentifier === Notifications.DEFAULT_ACTION_IDENTIFIER) {
     openDose(content);
   } else if (response.actionIdentifier === ACTION_TAKE) {
     await Promise.all(doseIdsOf(content.data).map((id) => markReminderTaken(id, profileId)));
   } else if (response.actionIdentifier === ACTION_SNOOZE) {
-    await snoozeAlert({ title: content.title, body: content.body, reminderId, ...(reminderIds ? { reminderIds } : {}), ...(profileId ? { profileId } : {}) }, now);
+    await snoozeAlert({ title: content.title, body: content.body, ...content.data }, now);
   }
 }
 

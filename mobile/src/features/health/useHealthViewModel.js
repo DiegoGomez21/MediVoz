@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 
 import { API_URL } from "../../api/client";
+import { messageOf } from "../../utils/errors";
 import { getHealthStatus } from "./healthService";
 
 export function useHealthViewModel() {
@@ -19,7 +20,7 @@ export function useHealthViewModel() {
     } catch (error) {
       setServiceName(null);
       setConnectionState("error");
-      setErrorMessage(error instanceof Error ? error.message : "MediVoz no tiene conexión.");
+      setErrorMessage(messageOf(error, "MediVoz no tiene conexión."));
     }
   }, []);
 

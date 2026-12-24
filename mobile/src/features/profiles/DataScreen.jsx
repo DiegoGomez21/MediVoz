@@ -14,6 +14,7 @@ import { useSettings } from "../../settings/settingsStore";
 import { makeStyles, useTheme } from "../../theme";
 import { formatLongDate } from "../../utils/format";
 import { useHardwareBack } from "../../utils/useHardwareBack";
+import { useSave } from "../../utils/useSave";
 import { qrTextOf, readableCode } from "./inviteCode";
 import { chooseRemaining, createInvite, deleteProfile, getLinkedPhones, getProfiles, PRIVACY_URL, unlinkPhone } from "./profilesService";
 import { QrCode } from "./QrCode";
@@ -54,8 +55,7 @@ export function DataScreen({ onBack }) {
   const [phones, setPhones] = useState(null);
   const [invite, setInvite] = useState(null);
   const [isScanning, setIsScanning] = useState(false);
-  const [isBusy, setIsBusy] = useState(false);
-  const [errorMessage, setErrorMessage] = useState(null);
+  const { isSaving: isBusy, errorMessage, setErrorMessage, save: run } = useSave();
   const person = people.find((item) => item.id === selectedId);
   const canChange = Boolean(person) && person.role !== "family";
   useHardwareBack(isScanning, () => setIsScanning(false));
@@ -67,7 +67,7 @@ export function DataScreen({ onBack }) {
       setPhones(nextPhones);
       setErrorMessage(null);
     }
-  }).catch((error) => isCurrent() && setErrorMessage(error.message)), [selectedId]);
+  }).catch((error) => isCurrent() && setErrorMessage(error.message)), [selectedId, setErrorMessage]);
 
   useEffect(() => {
     let active = true;
@@ -98,18 +98,6 @@ export function DataScreen({ onBack }) {
       clearInterval(timer);
     };
   }, [invite, selectedId]);
-
-  const run = async (action) => {
-    setIsBusy(true);
-    setErrorMessage(null);
-    try {
-      await action();
-    } catch (error) {
-      setErrorMessage(error.message);
-    } finally {
-      setIsBusy(false);
-    }
-  };
 
   const show = (option) => run(async () => {
     const { code } = await createInvite(option.profileId, option.role);

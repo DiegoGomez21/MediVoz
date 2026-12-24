@@ -8,6 +8,7 @@ import { TextField } from "../../components/TextField";
 import { notifySuccess } from "../../feedback/haptics";
 import { showToast } from "../../feedback/toastStore";
 import { makeStyles } from "../../theme";
+import { useSave } from "../../utils/useSave";
 import { joinNames } from "../../utils/format";
 import { codeFrom, codeFromQr } from "./inviteCode";
 import { linkPhone } from "./profilesService";
@@ -19,8 +20,7 @@ export function ScanScreen({ onDone, onBack }) {
   const styles = useStyles();
   const [permission, requestPermission] = useCameraPermissions();
   const [typed, setTyped] = useState("");
-  const [isLinking, setIsLinking] = useState(false);
-  const [errorMessage, setErrorMessage] = useState(null);
+  const { isSaving: isLinking, errorMessage, setErrorMessage, save } = useSave();
   // La cámara avisa varias veces por segundo del mismo código: cada uno se intenta una sola vez.
   const lastScanned = useRef(null);
 
@@ -29,17 +29,12 @@ export function ScanScreen({ onDone, onBack }) {
       setErrorMessage(wrongCodeMessage);
       return;
     }
-    setIsLinking(true);
-    setErrorMessage(null);
-    try {
+    await save(async () => {
       const people = await linkPhone(code);
       notifySuccess();
       showToast({ message: `Listo: ya ves a ${joinNames(people.map((person) => person.name))}`, tone: "success" });
       onDone();
-    } catch (error) {
-      setErrorMessage(error.message);
-      setIsLinking(false);
-    }
+    });
   };
 
   const linkTyped = () => link(codeFrom(typed), "El código tiene 8 letras y números. Revísalo.");

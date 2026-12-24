@@ -1,10 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 
+import { messageOf } from "../../utils/errors";
 import { getCatalogStatus, updateCatalog } from "./catalogService";
-
-function messageOf(error, fallback) {
-  return error instanceof Error ? error.message : fallback;
-}
 
 // Estado del catálogo CUM local y su actualización manual desde la fuente oficial.
 export function useCatalogStatusViewModel() {

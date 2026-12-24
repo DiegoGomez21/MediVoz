@@ -8,6 +8,7 @@ import { TextField } from "../../components/TextField";
 import { notifySuccess } from "../../feedback/haptics";
 import { showToast } from "../../feedback/toastStore";
 import { makeStyles } from "../../theme";
+import { useSave } from "../../utils/useSave";
 import { BLOOD_TYPES, formatBirthDate, parseBirthDate, saveMedical } from "./symptomsService";
 
 const TEXT_FIELDS = [
@@ -21,11 +22,10 @@ function MedicalForm({ medical, onClose }) {
   const styles = useStyles();
   const [birth, setBirth] = useState(formatBirthDate(medical.birth_date));
   const [form, setForm] = useState(medical);
-  const [isSaving, setIsSaving] = useState(false);
-  const [errorMessage, setErrorMessage] = useState(null);
+  const { isSaving, errorMessage, setErrorMessage, save } = useSave();
   const change = (key) => (value) => setForm((current) => ({ ...current, [key]: value }));
 
-  const save = async () => {
+  const saveForm = async () => {
     const birthDate = parseBirthDate(birth);
     if (birthDate === undefined) {
       setErrorMessage("Escribe la fecha así: 2/5/1948.");
@@ -35,16 +35,12 @@ function MedicalForm({ medical, onClose }) {
       setErrorMessage("El teléfono solo lleva números.");
       return;
     }
-    setIsSaving(true);
-    try {
+    await save(async () => {
       await saveMedical({ ...form, birth_date: birthDate });
       notifySuccess();
       showToast({ message: "Datos médicos guardados", tone: "success" });
       onClose();
-    } catch (error) {
-      setErrorMessage(error.message);
-      setIsSaving(false);
-    }
+    });
   };
 
   return (
@@ -58,7 +54,7 @@ function MedicalForm({ medical, onClose }) {
       </View>
       {TEXT_FIELDS.map(({ key, ...field }) => <TextField accessibilityLabel={field.label} key={key} onChangeText={change(key)} value={form[key] ?? ""} {...field} />)}
       {errorMessage ? <Notice>{errorMessage}</Notice> : null}
-      <Button accessibilityLabel="Guardar datos médicos" icon="checkmark" loading={isSaving} onPress={save} title={isSaving ? "Guardando..." : "Guardar"} />
+      <Button accessibilityLabel="Guardar datos médicos" icon="checkmark" loading={isSaving} onPress={saveForm} title={isSaving ? "Guardando..." : "Guardar"} />
       <Button accessibilityLabel="Cancelar" disabled={isSaving} onPress={onClose} title="Cancelar" variant="secondary" />
     </Surface>
   );

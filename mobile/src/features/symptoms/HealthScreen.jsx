@@ -14,6 +14,7 @@ import { isReadOnly, otherPersonOf, useProfile } from "../../profile/profileStor
 import { makeStyles, useTheme } from "../../theme";
 import { formatClock } from "../../utils/format";
 import { useRetry } from "../../utils/useRetry";
+import { useSave } from "../../utils/useSave";
 import { MedicalProfile } from "./MedicalProfile";
 import { COMMON_SYMPTOMS, createSymptom, deleteSymptom, getMedical, getSymptoms, INTENSITIES, isUrgent } from "./symptomsService";
 
@@ -31,28 +32,21 @@ function NewSymptom({ other }) {
   const [name, setName] = useState("");
   const [intensity, setIntensity] = useState(null);
   const [note, setNote] = useState("");
-  const [isSaving, setIsSaving] = useState(false);
-  const [errorMessage, setErrorMessage] = useState(null);
+  const { isSaving, errorMessage, setErrorMessage, save } = useSave();
 
-  const save = async () => {
+  const add = async () => {
     if (!name.trim()) {
       setErrorMessage("Toca un síntoma o escríbelo.");
       return;
     }
-    setIsSaving(true);
-    setErrorMessage(null);
-    try {
+    await save(async () => {
       await createSymptom({ name: name.trim(), intensity, note: note.trim() || null });
       setName("");
       setIntensity(null);
       setNote("");
       notifySuccess();
       showToast({ message: "Síntoma anotado", tone: "success" });
-    } catch (error) {
-      setErrorMessage(error.message);
-    } finally {
-      setIsSaving(false);
-    }
+    });
   };
 
   return (
@@ -90,7 +84,7 @@ function NewSymptom({ other }) {
         </>
       ) : null}
       {errorMessage ? <Notice>{errorMessage}</Notice> : null}
-      <Button accessibilityLabel="Anotar síntoma" icon="add" loading={isSaving} onPress={save} title={isSaving ? "Guardando..." : "Anotar"} />
+      <Button accessibilityLabel="Anotar síntoma" icon="add" loading={isSaving} onPress={add} title={isSaving ? "Guardando..." : "Anotar"} />
     </Surface>
   );
 }

@@ -4,6 +4,7 @@ import { AppState } from "react-native";
 import { onDataChanged } from "../../api/client";
 import { keepIfSame, recall, remember, seenKey } from "../../api/lastSeen";
 import { useOffline } from "../../api/offline";
+import { messageOf } from "../../utils/errors";
 import { useRetry } from "../../utils/useRetry";
 import { getMedications } from "../medications/medicationsService";
 import {
@@ -13,10 +14,6 @@ import {
   markReminderTaken,
   undoReminderDose
 } from "./remindersService";
-
-function messageOf(error, fallback) {
-  return error instanceof Error ? error.message : fallback;
-}
 
 export function useRemindersViewModel() {
   const [lastSeen] = useState(() => recall("today"));

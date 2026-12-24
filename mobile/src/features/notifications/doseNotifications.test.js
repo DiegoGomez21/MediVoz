@@ -10,17 +10,16 @@ import {
   ACTION_SNOOZE,
   ACTION_TAKE,
   CHANNEL_ID,
-  DAYS_AHEAD,
   announceDose,
   handleDoseResponse,
   openDose,
-  planDoseNotifications,
   scheduleTestAlert,
   snoozeAlarm,
   snoozeDoses,
   startDoseNotifications,
   syncDoseNotifications
 } from "./doseNotifications";
+import { DAYS_AHEAD, planDoseNotifications } from "./dosePlan";
 
 jest.unmock("./doseNotifications");
 
@@ -122,6 +121,38 @@ test("the buttons of a shared alarm answer for all its medicines", async () => {
   expect(postJson.mock.calls.map(([path]) => path)).toEqual(["/reminders/4/snoozed", "/reminders/5/snoozed"]);
   expect(Notifications.scheduleNotificationAsync).toHaveBeenCalledTimes(1);
   expect(Notifications.scheduleNotificationAsync.mock.calls[0][0].content.data).toMatchObject({ reminderIds: [4, 5], snoozed: true });
+});
+
+test("postponing a shared alarm repeats only the medicines still to take", async () => {
+  const names = { 4: "Losartán", 5: "Metformina", 6: "Omeprazol" };
+  const today = (...statuses) => getJson.mockImplementation(async () => statuses.map((today_status, index) => ({ ...reminder({ id: index + 4, medication: { name: names[index + 4] } }), today_status })));
+  const alarm = { reminderId: 4, reminderIds: [4, 5, 6], title: "Hora de 3 medicinas de José", body: "...", profileId: 2 };
+  const repeated = () => Notifications.scheduleNotificationAsync.mock.calls.at(-1)[0].content;
+
+  today("taken", "pending", "pending");
+  expect(await snoozeAlarm(alarm, NOW)).toBe(true);
+  expect(repeated()).toMatchObject({ title: "Hora de 2 medicinas de José", data: { reminderIds: [5, 6], profileId: 2, snoozed: true } });
+  expect(Notifications.cancelScheduledNotificationAsync).toHaveBeenCalledWith("id");
+  expect(postJson.mock.calls.map(([path]) => path)).toEqual(["/reminders/5/snoozed", "/reminders/6/snoozed"]);
+
+  today("taken", "skipped", "pending");
+  await snoozeAlarm(alarm, NOW);
+  expect(repeated()).toMatchObject({ title: "Hora del Omeprazol de José", data: { reminderId: 6, profileId: 2 } });
+
+  // Nothing left: the repeated alarm is withdrawn and no other takes its place.
+  jest.clearAllMocks();
+  today("taken", "taken", "taken");
+  await snoozeAlarm(alarm, NOW);
+  expect(Notifications.scheduleNotificationAsync).toHaveBeenCalledTimes(1);
+  expect(Notifications.cancelScheduledNotificationAsync).toHaveBeenCalledTimes(1);
+  expect(postJson).not.toHaveBeenCalled();
+
+  // Without the day's doses, all of them ring again.
+  jest.clearAllMocks();
+  getJson.mockRejectedValue(new Error("offline"));
+  await snoozeAlarm(alarm, NOW);
+  expect(repeated().data.reminderIds).toEqual([4, 5, 6]);
+  expect(Notifications.cancelScheduledNotificationAsync).not.toHaveBeenCalled();
 });
 
 test("respects end date, weekdays, every-N-days and paused reminders", () => {
