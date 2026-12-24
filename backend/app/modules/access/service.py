@@ -10,8 +10,8 @@ import secrets
 from datetime import datetime, timedelta
 
 from fastapi import Depends, Header, HTTPException, Request, status
-from sqlalchemy import delete, select, update
-from sqlalchemy.orm import Session
+from sqlalchemy import delete, exists, or_, select, update
+from sqlalchemy.orm import Session, aliased
 
 from app.database import get_db
 from app.modules.access.models import FAMILY, Device, DeviceAccess, Invite, utc_now
@@ -117,10 +117,15 @@ def unlink(db: Session, device_id: int, profile_id: int, access_id: int) -> None
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Device not found")
     if target.device_id != device_id and db.info["access"].get(profile_id) == FAMILY:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=READ_ONLY)
+    target_device_id = target.device_id
     # Without this the medicines would stay on the server with nobody able to open or delete them.
-    if target.role != FAMILY and not any(access.role != FAMILY for access in linked if access.id != access_id):
+    # Checking and deleting are one statement: two phones removing each other at once cannot both succeed.
+    other = aliased(DeviceAccess)
+    another_manages = exists().where(other.profile_id == profile_id, other.role != FAMILY, other.id != access_id)
+    removed = db.execute(delete(DeviceAccess).where(DeviceAccess.id == access_id, or_(DeviceAccess.role == FAMILY, another_manages)).execution_options(synchronize_session=False))
+    if removed.rowcount != 1:
+        db.rollback()
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Es el único celular que maneja estas medicinas. Conecta otro antes, o borra los datos.")
     # Codes made by the removed phone for this person die with it.
-    db.execute(delete(Invite).where(Invite.device_id == target.device_id))
-    db.delete(target)
+    db.execute(delete(Invite).where(Invite.device_id == target_device_id, Invite.profile_id == profile_id))
     db.commit()

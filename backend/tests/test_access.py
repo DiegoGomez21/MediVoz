@@ -282,3 +282,28 @@ def test_the_owner_of_the_server_can_recover_a_person(client: TestClient):
     phone.redeem(command_line.invite(1))
 
     assert phone.people() == [("Mi perfil", "caregiver")]
+
+
+def test_two_managing_phones_cannot_remove_each_other_at_once(client: TestClient, monkeypatch):
+    """Both read the list before either deletes; the person must keep one phone."""
+    from app.modules.access import service
+
+    mine = client.post("/profiles", json={"name": "Rosa", "role": "caregiver"}).json()
+    code = client.post("/invites", json={"profile_id": mine["id"], "role": "caregiver"}).json()["code"]
+    other = {"X-Device-Token": client.post("/devices").json()["token"]}
+    client.post("/invites/redeem", json={"code": code}, headers=other)
+    phones = client.get(f"/profiles/{mine['id']}/devices").json()
+    ids = {phone["is_this_device"]: phone["id"] for phone in phones}
+    read_list, nested = service.list_linked, []
+
+    def list_then_let_the_other_finish(db, profile_id):
+        linked = read_list(db, profile_id)
+        if not nested:
+            nested.append(None)
+            nested[0] = client.delete(f"/profiles/{mine['id']}/devices/{ids[True]}", headers=other).status_code
+        return linked
+
+    monkeypatch.setattr(service, "list_linked", list_then_let_the_other_finish)
+    mine_status = client.delete(f"/profiles/{mine['id']}/devices/{ids[False]}").status_code
+
+    assert (nested[0], mine_status) == (204, 409)
