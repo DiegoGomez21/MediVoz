@@ -15,15 +15,20 @@ Test runners: backend `.venv/Scripts/python.exe -m pytest -q`; mobile `npx jest`
 
 ## Tasks
 
-- [ ] T1 (S1, S2) server access, linking codes. Inline. High risk: security, stored data
-- [ ] T2 (S3) medical profile and symptoms on the server, voice tools. Inline
-- [ ] T3 (S6) backups, privacy page. Inline
-- [ ] T4 (S1, S2, S6) mobile: identity, QR, consent, deletion. Inline. High risk: credentials
-- [ ] T5 (S3) mobile health screens. Inline
-- [ ] T6 (S4, S5) voice animation and cut. Inline
-- [ ] T7 (S6) signing, build, emulator check, independent verification
+- [x] T1 (S1, S2) server access, linking codes. Inline. High risk: security, stored data. Commit e746ebb, 6301903
+- [x] T2 (S3) medical profile and symptoms on the server, voice tools. Inline. Commit e746ebb
+- [x] T3 (S6) backups, privacy page. Inline. Commit e746ebb, 2e248c9
+- [x] T4 (S1, S2, S6) mobile: identity, QR, consent, deletion. Inline. High risk: credentials. Commit bfd7b5c
+- [x] T5 (S3) mobile health screens. Inline. Commit bfd7b5c
+- [x] T6 (S4, S5) voice animation and cut. Inline. Commit 622299b
+- [x] T7 (S6) signing, build, emulator check, independent verification. Commit fd37038
 
 ## Log
 
 - L1 (2026-12-24, user, verbatim): "Vale si, haz los ajustes completos y que se puedan sincronizar cuentas con un QR además l ode cuidador también debe tener perfil médico para el seguimiento a síntomas y requiero estrictamente que se vean mejores animaciones al momento de hablar con la IA y que el corte no sea tan largo ara que la IA lea"
 - Decision: identity per phone (random secret, only its hash on the server) instead of passwords: an older adult never types one. People saved before this change belong to no phone, so the server owner makes their first code with `python -m app --invite`; letting the first phone claim them would leave the hole open.
+- 2026-12-24, verification (independent, S1/S2/S3/S6): about 85 cross-family requests refused. Found and fixed: two managing phones could remove each other at once (57 of 60 before, 0 of 60 after); backups were pruned by count, not by age; the privacy text said more than deletion does.
+- Accepted: no limit on wrong codes (40 bits, 15 minutes, behind the shared token); a family phone cannot use voice; alarms of a person removed from another phone ring until the app is opened again.
+- 2026-12-24, emulator (Android, local test server): consent, linking by typed code, camera view, home, data screen and listening work. Android's back button closed the app while choosing a profile; fixed with a test.
+- Tests: backend 461, mobile 304. Voice cut measured in Chrome: 1.8 s from silence to sending.
+- Pending: deploy (user's decision), real phone, a real QR read with a phone camera, legal review of the privacy text.
