@@ -2,7 +2,7 @@
   "expo": {
     "name": "MediVoz",
     "slug": "medivoz",
-    "version": "0.8.0",
+    "version": "0.8.1",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "icon": "./assets/icon.png",
@@ -18,7 +18,7 @@
         "android.permission.USE_EXACT_ALARM"
       ],
       "allowBackup": false,
-      "versionCode": 8,
+      "versionCode": 9,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-foreground.png",
         "monochromeImage": "./assets/adaptive-monochrome.png",
@@ -27,7 +27,7 @@
     },
     "ios": {
       "bundleIdentifier": "com.medivoz.app",
-      "buildNumber": "8",
+      "buildNumber": "9",
       "supportsTablet": true,
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false

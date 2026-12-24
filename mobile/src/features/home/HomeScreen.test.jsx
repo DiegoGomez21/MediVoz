@@ -1,6 +1,8 @@
 import React from "react";
 import { act, create } from "react-test-renderer";
 
+import { notifyDataChanged } from "../../api/client";
+import { getToast } from "../../feedback/toastStore";
 import { forgetProfile, setProfile } from "../../profile/profileStore";
 import { findButton, isPressable, press, visibleText } from "../../testUtils";
 
@@ -138,6 +140,50 @@ describe("HomeScreen", () => {
     await press(screen, "Quedan 3 unidades de Losartan. Ver");
 
     expect(onOpenMedication).toHaveBeenCalledWith(2);
+  });
+
+  it("counts the medicines running out when naming them all would fill the screen", async () => {
+    getMedications.mockResolvedValue(["Losartan", "Metformina", "Atorvastatina"].map((name, id) => ({ ...lowMedication, id, name })));
+    const text = visibleText(await render());
+
+    expect(text).toContain("Queda poco de 3 medicinas");
+  });
+
+  it("does not draw the day again when nothing changed", async () => {
+    await render();
+    const drawn = jest.spyOn(require("./HomeParts"), "DayBox");
+    getMedications.mockResolvedValue([{ ...medication }]);
+    getTodayReminders.mockResolvedValue([{ ...morning }, { ...night }]);
+
+    await act(async () => notifyDataChanged());
+    expect(getTodayReminders).toHaveBeenCalledTimes(2);
+    expect(drawn).not.toHaveBeenCalled();
+
+    getTodayReminders.mockResolvedValue([{ ...morning, today_status: "taken" }, night]);
+    await act(async () => notifyDataChanged());
+    expect(drawn).toHaveBeenCalled();
+    drawn.mockRestore();
+  });
+
+  it("recovers by itself when the connection comes back", async () => {
+    getTodayReminders.mockRejectedValue(new Error("MediVoz no tiene conexión."));
+    const screen = await render();
+    expect(visibleText(screen)).toContain("MediVoz no tiene conexión.");
+
+    getTodayReminders.mockResolvedValue([morning, night]);
+    await act(async () => jest.advanceTimersByTime(15000));
+
+    expect(visibleText(screen)).toContain("Te quedan 2 tomas hoy");
+    expect(visibleText(screen)).not.toContain("MediVoz no tiene conexión.");
+  });
+
+  it("says where the person is looking that the dose was not saved", async () => {
+    markReminderTaken.mockRejectedValue(new Error("MediVoz no tiene conexión."));
+    const screen = await render();
+
+    await press(screen, at("Registrar la toma de Metformina", "08:00"));
+
+    expect(getToast()).toMatchObject({ message: "No se guardó. MediVoz no tiene conexión.", tone: "danger" });
   });
 
   it("guides a new user to register the first medication", async () => {

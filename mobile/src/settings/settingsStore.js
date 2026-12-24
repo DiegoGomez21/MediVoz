@@ -1,4 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { totalMemory } from "expo-device";
 import { useSyncExternalStore } from "react";
 
 const STORAGE_KEY = "medivoz.settings.v1";
@@ -22,7 +23,7 @@ export const THEMES = [
 // Perfil de rendimiento: cuánta animación y cuántos efectos dibuja la app.
 export const PERFORMANCE_PROFILES = [
   { value: "fluido", label: "Fluido", description: "Todas las animaciones y sombras." },
-  { value: "equilibrado", label: "Equilibrado", description: "Solo transiciones suaves, sin movimiento." },
+  { value: "equilibrado", label: "Equilibrado", description: "Solo transiciones suaves, sin movimiento ni sombras." },
   { value: "ahorro", label: "Ahorro", description: "Sin animaciones ni sombras. Ideal para celulares lentos." }
 ];
 
@@ -64,11 +65,14 @@ export const ALARM_WAITS = [
   { value: 60, label: "1 min" }
 ];
 
+// Un celular de 3 GB o menos empieza sin movimiento ni sombras: gasta menos procesador. Se puede cambiar en Ajustes.
+const MODEST_MEMORY = 3.2 * 1024 ** 3;
+
 export const DEFAULT_SETTINGS = Object.freeze({
   textSize: "normal",
   theme: "verde",
   darkBackground: false,
-  performance: "fluido",
+  performance: totalMemory && totalMemory < MODEST_MEMORY ? "equilibrado" : "fluido",
   hapticsEnabled: true,
   speechEnabled: true,
   speechRate: "normal",

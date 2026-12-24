@@ -32,8 +32,11 @@ function headline(reminders, other) {
 }
 
 function lowStockText([first, ...rest]) {
+  if (rest.length > 1) {
+    return `Queda poco de ${rest.length + 1} medicinas`;
+  }
   if (rest.length > 0) {
-    return `Queda poco de ${joinNames([first, ...rest].map((medication) => medication.name))}`;
+    return `Queda poco de ${joinNames([first.name, rest[0].name])}`;
   }
   return `${leftText(first.stock_quantity, unitOf(first))} de ${first.name}`;
 }
@@ -53,14 +56,14 @@ export function HomeScreen({ onNavigate, onOpenMedication, onBack }) {
   const hasNoData = !viewModel.isLoading && !viewModel.hasLoaded;
   const isStarting = viewModel.hasLoaded && medications.length === 0;
 
-  // El ViewModel conserva el mensaje de la API cuando algo falla; aquí solo se evita el aviso de éxito.
   const run = async (action, doses, toast) => {
     try {
       await action(...doses.map((reminder) => reminder.id));
       notifySuccess();
       showToast(toast);
-    } catch {
-      // Mensaje en pantalla.
+    } catch (error) {
+      // El mensaje del ViewModel queda arriba: con varias tomas, lejos de donde la persona acaba de tocar.
+      showToast({ message: `No se guardó. ${error.message}`, tone: "danger" });
     }
   };
   const undoLater = (doses) => ({ actionLabel: "Deshacer", onAction: () => viewModel.undoDose(...doses.map((reminder) => reminder.id)).catch(() => {}) });

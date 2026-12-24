@@ -84,7 +84,7 @@ export function buildTheme(settings, systemReducedMotion = false) {
       radius,
       textScale,
       type: scaleType(textScale, palette),
-      shadows: settings.performance === "ahorro" ? NO_SHADOWS : shadows,
+      shadows: settings.performance === "fluido" ? shadows : NO_SHADOWS,
       // En alto contraste lienzo y superficies son blancos: el borde es lo que separa las tarjetas.
       surfaceBorder: isHighContrast ? { borderColor: palette.ink, borderWidth: 2 } : null,
       isHighContrast,

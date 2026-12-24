@@ -2,7 +2,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState } from "react-native";
 
 import { onDataChanged } from "../../api/client";
-import { recall, remember, seenKey } from "../../api/lastSeen";
+import { keepIfSame, recall, remember, seenKey } from "../../api/lastSeen";
+import { useRetry } from "../../utils/useRetry";
 import { getMedications } from "../medications/medicationsService";
 import {
   getAdherence,
@@ -35,9 +36,9 @@ export function useRemindersViewModel() {
       getTodayReminders(),
       getAdherence(7)
     ]);
-    setMedications(loadedMedications);
-    setReminders(todayReminders);
-    setAdherence(adherenceReport);
+    setMedications(keepIfSame(loadedMedications));
+    setReminders(keepIfSame(todayReminders));
+    setAdherence(keepIfSame(adherenceReport));
     setHasLoaded(true);
     remember("today", key, { medications: loadedMedications, reminders: todayReminders, adherence: adherenceReport });
   }, []);
@@ -60,6 +61,7 @@ export function useRemindersViewModel() {
   const refresh = useCallback(async () => {
     try {
       await fetchEverything();
+      setErrorMessage(null);
     } catch (error) {
       setErrorMessage(messageOf(error, "No fue posible actualizar las tomas."));
     }
@@ -108,20 +110,22 @@ export function useRemindersViewModel() {
     void (lastSeen ? refresh() : loadReminders());
   }, [lastSeen, loadReminders, refresh]);
 
+  const refreshIfIdle = useCallback(() => {
+    if (!isActing.current) {
+      void refresh();
+    }
+  }, [refresh]);
+  useRetry(errorMessage, refreshIfIdle);
+
   // Una toma registrada desde la alarma, o abrir la app al otro día, también cambia lo que se ve.
   useEffect(() => {
-    const refreshIfIdle = () => {
-      if (!isActing.current) {
-        void refresh();
-      }
-    };
     const stopListeningData = onDataChanged(refreshIfIdle);
     const appState = AppState.addEventListener("change", (state) => state === "active" && refreshIfIdle());
     return () => {
       stopListeningData();
       appState.remove();
     };
-  }, [refresh]);
+  }, [refreshIfIdle]);
 
   return {
     medications,

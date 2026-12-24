@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { AppState } from "react-native";
 
 import { onDataChanged } from "../../api/client";
+import { useRetry } from "../../utils/useRetry";
 import { getProfiles } from "../profiles/profilesService";
 import { getTodayReminders, markReminderTaken, undoReminderDose } from "../reminders/remindersService";
 
@@ -21,6 +22,8 @@ export function useCaregiverViewModel() {
       setErrorMessage(error.message);
     }
   }, []);
+
+  useRetry(errorMessage, load);
 
   const runOn = useCallback(async (person, doses, action) => {
     setBusyPersonId(person.id);

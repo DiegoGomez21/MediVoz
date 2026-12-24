@@ -104,8 +104,8 @@ export function CaregiverScreen({ onOpenPerson, onAddPerson, onStartOwnHealth })
         actionLabel: "Deshacer",
         onAction: () => viewModel.undoTaken(person, doses).catch(() => {})
       });
-    } catch {
-      // El ViewModel conserva el mensaje producido por la API.
+    } catch (error) {
+      showToast({ message: `No se guardó. ${error.message}`, tone: "danger" });
     }
   };
 

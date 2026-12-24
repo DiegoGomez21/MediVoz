@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 
-import { recall, remember, seenKey } from "../../api/lastSeen";
+import { keepIfSame, recall, remember, seenKey } from "../../api/lastSeen";
 import { getReminders, updateReminder } from "../reminders/remindersService";
 import { createMedication, deleteMedication, getMedications, updateMedication } from "./medicationsService";
 
@@ -36,8 +36,8 @@ export function useMedicationsViewModel() {
 
     try {
       const [loadedMedications, loadedReminders] = await Promise.all([getMedications(), getReminders()]);
-      setMedications(loadedMedications);
-      setReminders(loadedReminders);
+      setMedications(keepIfSame(loadedMedications));
+      setReminders(keepIfSame(loadedReminders));
       setHasLoaded(true);
       remember("medications", key, { medications: loadedMedications, reminders: loadedReminders });
     } catch (error) {

@@ -115,7 +115,25 @@ describe("buildTheme", () => {
     expect(buildTheme({ ...DEFAULT_SETTINGS, performance: "ahorro" }, true).motionLevel).toBe("none");
   });
 
-  it("drops the shadows in the saving profile", () => {
+  it("starts without movement or shadows on a phone with little memory", () => {
+    const startsWith = (gigabytes) => {
+      let performance;
+      jest.isolateModules(() => {
+        jest.doMock("expo-device", () => ({ totalMemory: gigabytes && gigabytes * 1024 ** 3 }));
+        performance = require("./settingsStore").DEFAULT_SETTINGS.performance;
+      });
+      return performance;
+    };
+
+    expect(startsWith(1.9)).toBe("equilibrado");
+    expect(startsWith(2.8)).toBe("equilibrado");
+    expect(startsWith(3.7)).toBe("fluido");
+    // La versión web no conoce la memoria.
+    expect(startsWith(null)).toBe("fluido");
+  });
+
+  it("drops the shadows outside the full profile", () => {
+    expect(buildTheme({ ...DEFAULT_SETTINGS, performance: "equilibrado" }).shadows.card).toBeUndefined();
     expect(buildTheme(DEFAULT_SETTINGS).shadows.card).toBeDefined();
     expect(buildTheme({ ...DEFAULT_SETTINGS, performance: "ahorro" }).shadows).toEqual({ card: undefined, bar: undefined, raised: undefined });
   });

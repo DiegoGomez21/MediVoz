@@ -18,6 +18,11 @@ export function recall(screen) {
   return last?.key === seenKey() ? last.data : null;
 }
 
+/** Para `setState`: si llegó lo mismo que ya se ve, la pantalla no se vuelve a dibujar. */
+export function keepIfSame(next) {
+  return (current) => (JSON.stringify(current) === JSON.stringify(next) ? current : next);
+}
+
 export function forgetSeen() {
   seen.clear();
 }

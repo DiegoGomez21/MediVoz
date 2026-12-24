@@ -13,6 +13,7 @@ import { showToast } from "../../feedback/toastStore";
 import { isReadOnly, otherPersonOf, useProfile } from "../../profile/profileStore";
 import { makeStyles, useTheme } from "../../theme";
 import { formatClock } from "../../utils/format";
+import { useRetry } from "../../utils/useRetry";
 import { MedicalProfile } from "./MedicalProfile";
 import { COMMON_SYMPTOMS, createSymptom, deleteSymptom, getMedical, getSymptoms, INTENSITIES, isUrgent } from "./symptomsService";
 
@@ -115,6 +116,7 @@ export function HealthScreen({ onBack }) {
     void load();
     return onDataChanged(load);
   }, [load]);
+  useRetry(errorMessage, load);
 
   const remove = async (symptom) => {
     try {

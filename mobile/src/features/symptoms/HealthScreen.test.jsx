@@ -11,8 +11,9 @@ jest.mock("../../api/client", () => ({ deleteRequest: jest.fn(), getJson: jest.f
 
 const MEDICAL = { birth_date: "1948-05-02", blood_type: "O+", allergies: "penicilina", conditions: null, emergency_name: null, emergency_phone: null };
 
+let screen;
+
 async function render() {
-  let screen;
   await act(async () => {
     screen = create(<HealthScreen onBack={jest.fn()} />);
   });
@@ -25,7 +26,10 @@ describe("HealthScreen", () => {
     getJson.mockImplementation(async (path) => (path.startsWith("/symptoms") ? [{ id: 1, name: "Mareo", intensity: 2, note: null, occurred_at: "2026-12-24T10:00:00" }] : MEDICAL));
     setProfile("caregiver", { id: 4, name: "Ana", role: "patient" });
   });
-  afterEach(forgetProfile);
+  afterEach(() => {
+    act(() => screen.unmount());
+    forgetProfile();
+  });
 
   it("lets caregivers record their own symptom", async () => {
     postJson.mockResolvedValue({});

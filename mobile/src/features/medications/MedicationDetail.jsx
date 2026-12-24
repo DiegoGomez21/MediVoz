@@ -33,8 +33,8 @@ function Slot({ moment, times }) {
   return (
     <View accessible style={[styles.slot, theme.surfaceBorder, { backgroundColor: isUsed ? palette.background : theme.colors.surfaceMuted }]}>
       <Ionicons color={color.color} name={moment.icon} size={24} />
-      <Text style={[styles.slotLabel, color]}>{moment.label}</Text>
-      <Text style={[styles.slotTime, color]}>{isUsed ? times.map((reminder) => formatTime(reminder.time_of_day)).join("\n") : "No"}</Text>
+      <Text adjustsFontSizeToFit numberOfLines={1} style={[styles.slotLabel, color]}>{moment.label}</Text>
+      <Text adjustsFontSizeToFit numberOfLines={Math.max(1, times.length)} style={[styles.slotTime, color]}>{isUsed ? times.map((reminder) => formatTime(reminder.time_of_day)).join("\n") : "No"}</Text>
     </View>
   );
 }
