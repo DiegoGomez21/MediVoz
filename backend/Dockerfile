@@ -5,9 +5,12 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     MEDIVOZ_DATABASE_URL=sqlite:////data/medivoz.db \
     MEDIVOZ_BACKUP_DIR=/data/backups
 
+# "Today" is the day of the person: in UTC, evening doses in Colombia would fall on the next day.
+ENV TZ=America/Bogota
+
 WORKDIR /app
 # ffmpeg turns the phone's recordings into wav before transcribing (stt._as_wav).
-RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg tzdata && rm -rf /var/lib/apt/lists/*
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 

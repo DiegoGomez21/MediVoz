@@ -93,11 +93,15 @@ def _strip_optional(value: str | None) -> str | None:
     return value.strip() or None
 
 
+# Far above any real box; it stops a mistyped or dictated number.
+MAX_STOCK = 100_000
+
+
 class MedicationBase(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     dose_label: str = Field(min_length=1, max_length=120)
-    stock_quantity: float = Field(default=0, ge=0)
-    critical_stock_quantity: int = Field(default=0, ge=0)
+    stock_quantity: float = Field(default=0, ge=0, le=MAX_STOCK)
+    critical_stock_quantity: int = Field(default=0, ge=0, le=MAX_STOCK)
     catalog_cum: str | None = Field(default=None, max_length=40)
     active_ingredient: str | None = Field(default=None, max_length=400)
     pharmaceutical_form: str | None = Field(default=None, max_length=120)
@@ -127,8 +131,8 @@ class MedicationCreate(MedicationBase):
 class MedicationUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=120)
     dose_label: str | None = Field(default=None, min_length=1, max_length=120)
-    stock_quantity: float | None = Field(default=None, ge=0)
-    critical_stock_quantity: int | None = Field(default=None, ge=0)
+    stock_quantity: float | None = Field(default=None, ge=0, le=MAX_STOCK)
+    critical_stock_quantity: int | None = Field(default=None, ge=0, le=MAX_STOCK)
     catalog_cum: str | None = Field(default=None, max_length=40)
     active_ingredient: str | None = Field(default=None, max_length=400)
     pharmaceutical_form: str | None = Field(default=None, max_length=120)

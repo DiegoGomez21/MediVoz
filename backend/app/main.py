@@ -55,15 +55,21 @@ async def require_api_token(request: Request, call_next):
 
 
 async def validation_exception_handler(_request: Request, exc: RequestValidationError) -> JSONResponse:
-    return JSONResponse(
-        status_code=400,
-        content={"detail": jsonable_encoder(exc.errors())},
-    )
+    # Without "input": it is health data, and values such as NaN cannot be written back as JSON.
+    errors = [{key: value for key, value in error.items() if key != "input"} for error in exc.errors()]
+    return JSONResponse(status_code=400, content={"detail": jsonable_encoder(errors)})
+
+
+async def unstorable_value_handler(_request: Request, _exc: Exception) -> JSONResponse:
+    """A number too big for SQLite or text that is not valid Unicode is the caller's mistake, not a server failure."""
+    return JSONResponse(status_code=400, content={"detail": "Value cannot be stored"})
 
 
 def create_app() -> FastAPI:
     app = FastAPI(title="MediVoz API", lifespan=lifespan)
     app.add_exception_handler(RequestValidationError, validation_exception_handler)
+    app.add_exception_handler(OverflowError, unstorable_value_handler)
+    app.add_exception_handler(UnicodeEncodeError, unstorable_value_handler)
     # Added before CORS so CORS stays outermost: preflights pass and 401s carry CORS headers.
     app.middleware("http")(require_api_token)
 
