@@ -1,4 +1,6 @@
 from datetime import date, datetime, timedelta, timezone
+from functools import wraps
+from threading import Lock
 
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
@@ -7,6 +9,20 @@ from app.modules.medications.repository import get_medication
 from app.modules.reminders import repository
 from app.modules.reminders.models import STATUS_PENDING, STATUS_SKIPPED, STATUS_TAKEN, DoseLog, Reminder, utc_now
 from app.modules.reminders.schemas import AdherenceDay, AdherenceReport, ReminderCreate, ReminderUpdate
+
+
+# Recording a dose reads its log and then writes it and the inventory: two phones at once would discount it twice.
+# shortcut: only works within one process, use a unique index when the API runs in several.
+_recording = Lock()
+
+
+def _one_at_a_time(record):
+    @wraps(record)
+    def wrapper(*args, **kwargs):
+        with _recording:
+            return record(*args, **kwargs)
+
+    return wrapper
 
 
 def local_today(now: datetime | None = None) -> date:
@@ -88,6 +104,7 @@ def _restore_units(reminder: Reminder, dose_log: DoseLog) -> None:
         dose_log.units_deducted = 0
 
 
+@_one_at_a_time
 def log_dose(
     db: Session, reminder_id: int, dose_status: str, on: date | None = None, at: datetime | None = None
 ) -> tuple[DoseLog, bool]:
@@ -125,6 +142,7 @@ def mark_taken(db: Session, reminder_id: int, on: date | None = None) -> DoseLog
     return log_dose(db, reminder_id, STATUS_TAKEN, on)[0]
 
 
+@_one_at_a_time
 def snooze_dose(
     db: Session, reminder_id: int, on: date | None = None, at: datetime | None = None
 ) -> tuple[DoseLog, bool]:
@@ -142,6 +160,7 @@ def snooze_dose(
     return dose_log, created
 
 
+@_one_at_a_time
 def undo_dose(db: Session, reminder_id: int, on: date | None = None, at: datetime | None = None) -> None:
     """Remove today's log and give the discounted units back to the inventory."""
     reminder = get_reminder_or_404(db, reminder_id)

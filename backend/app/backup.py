@@ -1,7 +1,7 @@
 """Daily copy of the SQLite database, on when MEDIVOZ_BACKUP_DIR is set (the Docker image sets /data/backups).
 
 The copies live on the same disk as the database: they save it from a mistake or a damaged file, not from losing
-the server. To restore one: stop the API, copy the file over the database, start the API.
+the server. To restore one: stop the API, copy the file over the database, delete the "-wal" and "-shm" files next to it, start the API.
 """
 
 import asyncio

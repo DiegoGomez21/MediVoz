@@ -1,5 +1,5 @@
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from app.modules.medications.models import Medication
 from app.modules.profiles.repository import current_profile_id
@@ -8,7 +8,13 @@ from app.modules.reminders.models import Reminder
 
 
 def list_medications(db: Session) -> list[Medication]:
-    return list(db.scalars(select(Medication).where(Medication.profile_id == current_profile_id(db)).order_by(Medication.id)).all())
+    statement = (
+        select(Medication)
+        .where(Medication.profile_id == current_profile_id(db))
+        .options(selectinload(Medication.reminders))  # days_of_supply reads them
+        .order_by(Medication.id)
+    )
+    return list(db.scalars(statement).all())
 
 
 def get_medication(db: Session, medication_id: int) -> Medication | None:

@@ -16,7 +16,9 @@ class Base(DeclarativeBase):
 
 def _create_engine(database_url: str) -> Engine:
     connect_args = {"check_same_thread": False} if database_url.startswith("sqlite") else {}
-    db_engine = create_engine(database_url, connect_args=connect_args)
+    # A request keeps its connection while it waits for a free thread. With a limit of connections, many phones
+    # at once would leave the threads waiting for connections and the connections waiting for threads.
+    db_engine = create_engine(database_url, connect_args=connect_args, max_overflow=-1)
 
     if database_url.startswith("sqlite"):
 
@@ -24,6 +26,9 @@ def _create_engine(database_url: str) -> Engine:
         def _enable_sqlite_foreign_keys(dbapi_connection, connection_record):
             cursor = dbapi_connection.cursor()
             cursor.execute("PRAGMA foreign_keys=ON")
+            # Reading does not wait for whoever is writing, and the other way round.
+            cursor.execute("PRAGMA journal_mode=WAL")
+            cursor.execute("PRAGMA synchronous=NORMAL")
             cursor.close()
 
     return db_engine
@@ -94,6 +99,8 @@ def ensure_schema_columns() -> None:
             for column, definition in added_columns.items():
                 if column not in existing:
                     connection.exec_driver_sql(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
+        # create_all adds the indexes of new tables only.
+        connection.exec_driver_sql("CREATE INDEX IF NOT EXISTS ix_dose_logs_reminder_day ON dose_logs (reminder_id, scheduled_date)")
         # Logs written before doses were tied to a calendar day.
         connection.exec_driver_sql("UPDATE dose_logs SET scheduled_date = date(taken_at, 'localtime') WHERE scheduled_date IS NULL")
 

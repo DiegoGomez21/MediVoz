@@ -16,12 +16,12 @@ def _stored_fields(values: dict) -> dict:
 
 
 def _own_reminders(db: Session):
-    """Reminders of the request's profile, with their medication loaded."""
+    """Reminders of the request's profile, with their medication and what its days of supply need."""
     return (
         select(Reminder)
         .join(Medication, Reminder.medication_id == Medication.id)
         .where(Medication.profile_id == current_profile_id(db))
-        .options(joinedload(Reminder.medication))
+        .options(joinedload(Reminder.medication).selectinload(Medication.reminders))
     )
 
 

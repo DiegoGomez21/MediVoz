@@ -1,6 +1,6 @@
 from datetime import date, datetime, timezone
 
-from sqlalchemy import Date, DateTime, Float, ForeignKey, Integer, String
+from sqlalchemy import Date, DateTime, Float, ForeignKey, Index, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
@@ -69,6 +69,7 @@ class Reminder(Base):
 
 class DoseLog(Base):
     __tablename__ = "dose_logs"
+    __table_args__ = (Index("ix_dose_logs_reminder_day", "reminder_id", "scheduled_date"),)
 
     id: Mapped[int] = mapped_column(primary_key=True, index=True)
     reminder_id: Mapped[int] = mapped_column(ForeignKey("reminders.id", ondelete="CASCADE"), nullable=False, index=True)
