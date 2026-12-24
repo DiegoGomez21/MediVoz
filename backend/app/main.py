@@ -10,7 +10,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from app import backup, database, models
+from app import backup, database, models  # noqa: F401  (models registers every table)
 from app.modules.access.router import router as access_router
 from app.modules.access.service import require_device
 from app.modules.catalog import service as catalog_service

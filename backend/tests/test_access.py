@@ -6,8 +6,9 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app import database
+from app.database import utc_now
 from app.modules.access import service
-from app.modules.access.models import Device, Invite, utc_now
+from app.modules.access.models import Device, Invite
 
 
 class Phone:

@@ -13,8 +13,8 @@ from fastapi import Depends, Header, HTTPException, Request, status
 from sqlalchemy import delete, exists, or_, select, update
 from sqlalchemy.orm import Session, aliased
 
-from app.database import get_db
-from app.modules.access.models import FAMILY, Device, DeviceAccess, Invite, utc_now
+from app.database import get_db, utc_now
+from app.modules.access.models import FAMILY, Device, DeviceAccess, Invite
 
 
 # No 0/O, 1/I/L: the code is also read aloud and typed. 31^8 is about 40 bits, for a code that lasts minutes.

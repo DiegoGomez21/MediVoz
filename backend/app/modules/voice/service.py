@@ -36,25 +36,54 @@ def _question(intent: str, slot: str, medication: Medication | None, options: li
     return f"¿Para qué medicamento quieres el recordatorio?{listed}"
 
 
+def _understand(text: str, known: list[nlp.KnownMedication], now: datetime | None, ask_ai: bool) -> tuple[nlp.Interpretation, str]:
+    """What the phrase asks for and who understood it: "rules" or "ai"."""
+    interpretation = nlp.interpret(text, known)
+    if interpretation.intent == nlp.UNKNOWN and ask_ai:
+        ai_interpretation = llm_fallback.interpret(text, known, now.date() if now else None)
+        if ai_interpretation is not None:
+            return ai_interpretation, "ai"
+    return interpretation, "rules"
+
+
+def _missing_slot(intent: str, medication: Medication | None, time_of_day: str | None, options: list[Medication]) -> str | None:
+    """The datum to ask for before acting, if any."""
+    if intent not in (nlp.CREATE_REMINDER, nlp.REGISTER_DOSE) or not options:
+        return None
+    if medication is None:
+        return "medication"
+    return "time" if intent == nlp.CREATE_REMINDER and time_of_day is None else None
+
+
+def _act(db: Session, intent: str, medication: Medication | None, time_of_day: str | None, now: datetime | None) -> tuple[bool, str]:
+    if intent == nlp.REGISTER_DOSE:
+        return actions.register_dose(db, medication, now)
+    if intent == nlp.CHECK_INVENTORY:
+        return actions.check_inventory(db, medication)
+    if intent == nlp.CREATE_REMINDER:
+        return actions.create_reminder(db, medication, time_of_day)
+    if intent == nlp.NEXT_DOSE:
+        return actions.next_dose(db, now)
+    if intent == nlp.TODAY_REMINDERS:
+        return actions.today_reminders(db, now)
+    if intent == nlp.HELP:
+        return True, HELP_TEXT
+    return False, f"No entendí la instrucción. {HELP_TEXT}"
+
+
 def execute_command(
     db: Session, text: str, now: datetime | None = None, pending: VoicePending | None = None, allow_ai: bool = False
 ) -> VoiceCommandResponse:
-    medications = medications_repository.list_medications(db)
-    known = [nlp.KnownMedication(id=medication.id, name=medication.name) for medication in medications]
-    by_id = {medication.id: medication for medication in medications}
-
     if pending is not None and _is_cancel(nlp.normalize(text)):
         return VoiceCommandResponse(
             intent=pending.intent, entities=VoiceEntities(), success=True, response_text="De acuerdo, lo dejamos así."
         )
 
-    interpretation = nlp.interpret(text, known)
-    resolved_by = "rules"
+    medications = medications_repository.list_medications(db)
+    known = [nlp.KnownMedication(id=medication.id, name=medication.name) for medication in medications]
+    by_id = {medication.id: medication for medication in medications}
     # The AI is only asked, with the person's consent, about a new command the rules did not understand.
-    if interpretation.intent == nlp.UNKNOWN and pending is None and allow_ai:
-        ai_interpretation = llm_fallback.interpret(text, known, now.date() if now else None)
-        if ai_interpretation is not None:
-            interpretation, resolved_by = ai_interpretation, "ai"
+    interpretation, resolved_by = _understand(text, known, now, ask_ai=allow_ai and pending is None)
     intent = interpretation.intent
     medication = by_id.get(interpretation.medication.id) if interpretation.medication else None
     time_of_day = interpretation.time_of_day
@@ -67,19 +96,11 @@ def execute_command(
     else:
         pending = None
 
-    slot = None
     options = medications
-    if intent == nlp.CREATE_REMINDER:
-        if medication is None:
-            slot = "medication"
-        elif time_of_day is None:
-            slot = "time"
-    elif intent == nlp.REGISTER_DOSE and medication is None:
+    if intent == nlp.REGISTER_DOSE and medication is None:
         options = actions.pending_medications(db, now)
         if len(options) == 1:
             medication = options[0]
-        elif len(options) > 1:
-            slot = "medication"
 
     entities = VoiceEntities(
         medication_id=medication.id if medication else None,
@@ -87,40 +108,29 @@ def execute_command(
         time_of_day=time_of_day,
     )
 
-    if slot is not None and options:
-        asks = pending.attempts + 1 if pending is not None and pending.slot == slot else 1
-        if asks <= MAX_ASKS:
-            # A clarification question is not a finished interaction, so it is not counted in the metrics.
-            return VoiceCommandResponse(
+    slot = _missing_slot(intent, medication, time_of_day, options)
+    asks = pending.attempts + 1 if pending is not None and pending.slot == slot else 1
+    if slot is not None and asks <= MAX_ASKS:
+        # A clarification question is not a finished interaction, so it is not counted in the metrics.
+        return VoiceCommandResponse(
+            intent=intent,
+            entities=entities,
+            success=False,
+            resolved_by=resolved_by,
+            response_text=_question(intent, slot, medication, options),
+            pending=VoicePending(
                 intent=intent,
-                entities=entities,
-                success=False,
-                resolved_by=resolved_by,
-                response_text=_question(intent, slot, medication, options),
-                pending=VoicePending(
-                    intent=intent,
-                    slot=slot,
-                    medication_id=medication.id if medication else None,
-                    time_of_day=time_of_day,
-                    attempts=asks,
-                ),
-            )
-        success, response_text = False, f"No logré entender. {HELP_TEXT}"
-    elif intent == nlp.REGISTER_DOSE:
-        success, response_text = actions.register_dose(db, medication, now)
-    elif intent == nlp.CHECK_INVENTORY:
-        success, response_text = actions.check_inventory(db, medication)
-    elif intent == nlp.CREATE_REMINDER:
-        success, response_text = actions.create_reminder(db, medication, time_of_day)
-    elif intent == nlp.NEXT_DOSE:
-        success, response_text = actions.next_dose(db, now)
-    elif intent == nlp.TODAY_REMINDERS:
-        success, response_text = actions.today_reminders(db, now)
-    elif intent == nlp.HELP:
-        success, response_text = True, HELP_TEXT
-    else:
-        success, response_text = False, f"No entendí la instrucción. {HELP_TEXT}"
+                slot=slot,
+                medication_id=medication.id if medication else None,
+                time_of_day=time_of_day,
+                attempts=asks,
+            ),
+        )
 
+    if slot is not None:
+        success, response_text = False, f"No logré entender. {HELP_TEXT}"
+    else:
+        success, response_text = _act(db, intent, medication, time_of_day, now)
     repository.create_interaction(db, intent, success, resolved_by)
 
     return VoiceCommandResponse(

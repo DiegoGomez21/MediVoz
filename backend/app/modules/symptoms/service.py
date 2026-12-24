@@ -4,8 +4,9 @@ from fastapi import HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.database import utc_now
 from app.modules.profiles.repository import current_profile_id
-from app.modules.symptoms.models import Symptom, utc_now
+from app.modules.symptoms.models import Symptom
 from app.modules.symptoms.schemas import SymptomCreate
 
 

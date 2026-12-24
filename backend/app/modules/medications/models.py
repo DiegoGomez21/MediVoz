@@ -1,13 +1,9 @@
-from datetime import date, datetime, timezone
+from datetime import date, datetime
 
 from sqlalchemy import JSON, DateTime, Float, ForeignKey, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.database import Base
-
-
-def utc_now() -> datetime:
-    return datetime.now(timezone.utc)
+from app.database import Base, utc_now
 
 
 class Medication(Base):

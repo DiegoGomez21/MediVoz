@@ -10,7 +10,8 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from app.modules.voice import llm_fallback, stt
+from app import ai_client
+from app.modules.voice import stt
 
 AUDIO = base64.b64encode(b"fake-m4a-bytes").decode()
 
@@ -32,7 +33,7 @@ def fake_stt(monkeypatch: pytest.MonkeyPatch):
         message = {key: value for key, value in answer.items() if key != "finish_reason"}
         return {"choices": [{"finish_reason": answer["finish_reason"], "message": message}]}
 
-    monkeypatch.setattr(stt, "_post_json", fake_post)
+    monkeypatch.setattr(stt, "post_json", fake_post)
     return calls, answer
 
 
@@ -209,7 +210,7 @@ def test_failed_or_silent_audio_asks_to_repeat(client: TestClient, fake_stt, mon
     def broken(*_, **__):
         raise TimeoutError()
 
-    monkeypatch.setattr(stt, "_post_json", broken)
+    monkeypatch.setattr(stt, "post_json", broken)
     failed = client.post("/voice/transcribe", json={"audio_base64": AUDIO, "format": "m4a", "allow_ai": True})
 
     for response in (silent, failed):
@@ -238,7 +239,7 @@ def test_logs_why_the_provider_rejected_the_audio(client: TestClient, fake_stt, 
         reason = io.BytesIO(b'{"error":{"param":"invalid audio format"}}')
         raise urllib.error.HTTPError("https://stt.example/v1", 400, "Bad Request", {}, reason)
 
-    monkeypatch.setattr(stt, "_post_json", rejected)
+    monkeypatch.setattr(stt, "post_json", rejected)
 
     response = client.post("/voice/transcribe", json={"audio_base64": AUDIO, "format": "m4a", "allow_ai": True})
 
@@ -286,7 +287,7 @@ def dedicated_stt(fake_stt, monkeypatch: pytest.MonkeyPatch):
         calls.append((url, body, files))
         return answer
 
-    monkeypatch.setattr(stt, "_post_json", fake_post)
+    monkeypatch.setattr(stt, "post_json", fake_post)
     return calls, answer
 
 
@@ -318,9 +319,9 @@ def test_the_file_travels_as_a_form(monkeypatch: pytest.MonkeyPatch):
         sent.append(request)
         return httpx.Response(200, json={"text": "hola"})
 
-    monkeypatch.setattr(llm_fallback, "_http", httpx.Client(transport=httpx.MockTransport(server)))
+    monkeypatch.setattr(ai_client, "_http", httpx.Client(transport=httpx.MockTransport(server)))
 
-    answer = llm_fallback._post_json("https://stt.example/v1/audio/transcriptions", {"model": "m"}, llm_fallback.openai_headers("k"), files={"file": ("a.mp3", b"bytes")})
+    answer = ai_client.post_json("https://stt.example/v1/audio/transcriptions", {"model": "m"}, ai_client.openai_headers("k"), 5, files={"file": ("a.mp3", b"bytes")})
 
     assert answer == {"text": "hola"}
     assert sent[0].headers["content-type"].startswith("multipart/form-data; boundary=")

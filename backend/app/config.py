@@ -22,32 +22,27 @@ class _Section(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
-class AiConfig(_Section):
+class _ModelSection(_Section):
+    base_url: str | None = Field(default=None, pattern=r"^https?://")
+    model: str | None = Field(default=None, min_length=1)
+    api_key: str | None = Field(default=None, min_length=1)
+    daily_limit: int | None = Field(default=None, ge=0)
+
+
+class AiConfig(_ModelSection):
     enabled: bool | None = None
     provider: Literal["anthropic", "openai_compatible"] | None = None
-    base_url: str | None = Field(default=None, pattern=r"^https?://")
-    model: str | None = Field(default=None, min_length=1)
-    api_key: str | None = Field(default=None, min_length=1)
     reasoning_effort: Effort | None = None
-    daily_limit: int | None = Field(default=None, ge=0)
 
 
-class SttConfig(_Section):
-    base_url: str | None = Field(default=None, pattern=r"^https?://")
-    model: str | None = Field(default=None, min_length=1)
-    api_key: str | None = Field(default=None, min_length=1)
+class SttConfig(_ModelSection):
     reasoning_effort: Effort | None = None
-    daily_limit: int | None = Field(default=None, ge=0)
 
 
-class AgentConfig(_Section):
+class AgentConfig(_ModelSection):
     provider: Literal["anthropic", "openai"] | None = None
-    base_url: str | None = Field(default=None, pattern=r"^https?://")
-    model: str | None = Field(default=None, min_length=1)
-    api_key: str | None = Field(default=None, min_length=1)
     effort: Effort | None = None
     thinking: Literal["off", "adaptive"] | None = None
-    daily_limit: int | None = Field(default=None, ge=0)
 
 
 class MediVozConfig(_Section):

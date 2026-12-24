@@ -13,13 +13,13 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, ValidationError
 from sqlalchemy.orm import Session
 
+from app.ai_client import openai_headers, post_json, take_daily_quota
 from app.modules.catalog import service as catalog_service
 from app.modules.medications import service as medications_service
 from app.modules.medications.schemas import MedicationSchedule
 from app.modules.orders.schemas import OrderFile, OrderMedication
 from app.modules.voice import nlp
 from app.modules.voice.agent import AgentConfig
-from app.modules.voice.llm_fallback import _post_json, openai_headers, take_daily_quota
 
 logger = logging.getLogger(__name__)
 
@@ -154,7 +154,7 @@ def read_order(db: Session, files: list[OrderFile], allow_ai: bool, today: date 
     if not allow_ai or config.provider != "openai" or not config.is_configured() or not take_daily_quota(_usage, DAILY_LIMIT, today):
         raise OrderUnavailable()
     try:
-        choice = _post_json(
+        choice = post_json(
             config.base_url.rstrip("/") + "/chat/completions",
             {
                 "model": config.model,

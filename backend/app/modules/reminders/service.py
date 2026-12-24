@@ -5,9 +5,10 @@ from threading import Lock
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
+from app.database import utc_now
 from app.modules.medications.repository import get_medication
 from app.modules.reminders import repository
-from app.modules.reminders.models import STATUS_PENDING, STATUS_SKIPPED, STATUS_TAKEN, DoseLog, Reminder, utc_now
+from app.modules.reminders.models import STATUS_PENDING, STATUS_SKIPPED, STATUS_TAKEN, DoseLog, Reminder
 from app.modules.reminders.schemas import AdherenceDay, AdherenceReport, ReminderCreate, ReminderUpdate
 
 

@@ -9,19 +9,15 @@ medication names leave the server, and nothing of it is stored here (RNF-02). An
 None, so the rules' answer stands.
 """
 
-import io
-import json
 import logging
 import os
 import re
-import urllib.error
-import uuid
 from datetime import date
 from typing import Literal
 
-import httpx
 from pydantic import BaseModel
 
+from app.ai_client import openai_headers, post_json, take_daily_quota
 from app.modules.voice import nlp
 
 logger = logging.getLogger(__name__)
@@ -55,9 +51,6 @@ class AiCommand(BaseModel):
     time_of_day: str | None
 
 
-# One open connection for every call: a spoken phrase makes two or three, and opening each took about 0.2 s more.
-_http = httpx.Client(limits=httpx.Limits(keepalive_expiry=120))
-
 # Calls made today. shortcut: kept in memory, so it resets on restart; move it to the database if the API runs on several workers.
 _usage: dict = {"day": None, "count": 0}
 
@@ -72,15 +65,6 @@ def is_enabled() -> bool:
     if _provider() == "openai_compatible":
         return bool(os.getenv("MEDIVOZ_AI_BASE_URL") and os.getenv("MEDIVOZ_AI_MODEL"))
     return bool(os.getenv("ANTHROPIC_API_KEY"))
-
-
-def take_daily_quota(usage: dict, limit: int, today: date) -> bool:
-    if usage["day"] != today:
-        usage.update(day=today, count=0)
-    if usage["count"] >= limit:
-        return False
-    usage["count"] += 1
-    return True
 
 
 def _take_daily_quota(today: date) -> bool:
@@ -107,29 +91,9 @@ def _ask_claude(prompt: str) -> AiCommand | None:
     return response.parsed_output if response.stop_reason == "end_turn" else None
 
 
-def openai_headers(api_key: str | None) -> dict:
-    """Headers for an OpenAI-compatible server. MediVoz names itself honestly; OpenCode Go also asks for a session id."""
-    headers = {"Content-Type": "application/json", "User-Agent": "MediVoz/1.0", "x-opencode-session": str(uuid.uuid4())}
-    if api_key:
-        headers["Authorization"] = f"Bearer {api_key}"
-    return headers
-
-
-def _post_json(url: str, body: dict, headers: dict, timeout: float = TIMEOUT_SECONDS, files: dict | None = None) -> dict:
-    """The body travels as JSON, or as a form when there are files."""
-    if files:
-        headers = {name: value for name, value in headers.items() if name != "Content-Type"}  # httpx writes the form's own
-        response = _http.post(url, data=body, files=files, headers=headers, timeout=timeout)
-    else:
-        response = _http.post(url, json=body, headers=headers, timeout=timeout)
-    if response.is_error:
-        raise urllib.error.HTTPError(url, response.status_code, response.reason_phrase, response.headers, io.BytesIO(response.content))
-    return response.json()
-
-
 def _ask_open_model(prompt: str) -> AiCommand | None:
     """Any server that speaks the OpenAI chat completions format (Ollama, vLLM, llama.cpp)."""
-    choice = _post_json(
+    choice = post_json(
         os.environ["MEDIVOZ_AI_BASE_URL"].rstrip("/") + "/chat/completions",
         {
             "model": os.environ["MEDIVOZ_AI_MODEL"],
@@ -144,6 +108,7 @@ def _ask_open_model(prompt: str) -> AiCommand | None:
             **({"reasoning_effort": effort} if (effort := os.getenv("MEDIVOZ_AI_REASONING_EFFORT")) else {}),
         },
         openai_headers(os.getenv("MEDIVOZ_AI_API_KEY")),
+        TIMEOUT_SECONDS,
     )["choices"][0]
     return AiCommand.model_validate_json(choice["message"]["content"]) if choice.get("finish_reason") == "stop" else None
 

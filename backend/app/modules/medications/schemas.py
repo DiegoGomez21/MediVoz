@@ -1,7 +1,7 @@
 from datetime import date, datetime, timedelta
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.modules.reminders.validation import (
     ALL_DAYS,
@@ -97,65 +97,39 @@ def _strip_optional(value: str | None) -> str | None:
 MAX_STOCK = 100_000
 
 
-class MedicationBase(BaseModel):
-    name: str = Field(min_length=1, max_length=120)
-    dose_label: str = Field(min_length=1, max_length=120)
-    stock_quantity: float = Field(default=0, ge=0, le=MAX_STOCK)
-    critical_stock_quantity: int = Field(default=0, ge=0, le=MAX_STOCK)
-    catalog_cum: str | None = Field(default=None, max_length=40)
-    active_ingredient: str | None = Field(default=None, max_length=400)
-    pharmaceutical_form: str | None = Field(default=None, max_length=120)
-    laboratory: str | None = Field(default=None, max_length=255)
+# Each rule lives once; creating and editing a medicine use the same ones.
+RequiredText = Annotated[str, Field(min_length=1, max_length=120), AfterValidator(_strip_and_reject_blank)]
+OptionalText = AfterValidator(_strip_optional)
+Stock = Annotated[float, Field(ge=0, le=MAX_STOCK), AfterValidator(validate_dose_quantity)]
+CriticalStock = Annotated[int, Field(ge=0, le=MAX_STOCK)]
+
+
+class _CatalogData(BaseModel):
+    catalog_cum: Annotated[str | None, OptionalText] = Field(default=None, max_length=40)
+    active_ingredient: Annotated[str | None, OptionalText] = Field(default=None, max_length=400)
+    pharmaceutical_form: Annotated[str | None, OptionalText] = Field(default=None, max_length=120)
+    laboratory: Annotated[str | None, OptionalText] = Field(default=None, max_length=255)
+
+
+class MedicationBase(_CatalogData):
+    name: RequiredText
+    dose_label: RequiredText
+    stock_quantity: Stock = 0
+    critical_stock_quantity: CriticalStock = 0
     schedule: MedicationSchedule | None = None
-
-    @field_validator("name", "dose_label")
-    @classmethod
-    def strip_and_reject_blank(cls, value: str) -> str:
-        return _strip_and_reject_blank(value)
-
-    @field_validator("catalog_cum", "active_ingredient", "pharmaceutical_form", "laboratory")
-    @classmethod
-    def strip_catalog_fields(cls, value: str | None) -> str | None:
-        return _strip_optional(value)
-
-    @field_validator("stock_quantity")
-    @classmethod
-    def validate_stock_halves(cls, value: float | None) -> float | None:
-        return value if value is None else validate_dose_quantity(value)
 
 
 class MedicationCreate(MedicationBase):
     pass
 
 
-class MedicationUpdate(BaseModel):
-    name: str | None = Field(default=None, min_length=1, max_length=120)
-    dose_label: str | None = Field(default=None, min_length=1, max_length=120)
-    stock_quantity: float | None = Field(default=None, ge=0, le=MAX_STOCK)
-    critical_stock_quantity: int | None = Field(default=None, ge=0, le=MAX_STOCK)
-    catalog_cum: str | None = Field(default=None, max_length=40)
-    active_ingredient: str | None = Field(default=None, max_length=400)
-    pharmaceutical_form: str | None = Field(default=None, max_length=120)
-    laboratory: str | None = Field(default=None, max_length=255)
+class MedicationUpdate(_CatalogData):
+    name: RequiredText | None = None
+    dose_label: RequiredText | None = None
+    stock_quantity: Stock | None = None
+    critical_stock_quantity: CriticalStock | None = None
     # Absent: reminders untouched. A schedule regenerates them; null removes the regimen.
     schedule: MedicationSchedule | None = None
-
-    @field_validator("name", "dose_label")
-    @classmethod
-    def strip_optional_and_reject_blank(cls, value: str | None) -> str | None:
-        if value is None:
-            return value
-        return _strip_and_reject_blank(value)
-
-    @field_validator("catalog_cum", "active_ingredient", "pharmaceutical_form", "laboratory")
-    @classmethod
-    def strip_catalog_fields(cls, value: str | None) -> str | None:
-        return _strip_optional(value)
-
-    @field_validator("stock_quantity")
-    @classmethod
-    def validate_stock_halves(cls, value: float | None) -> float | None:
-        return value if value is None else validate_dose_quantity(value)
 
 
 class MedicationRead(MedicationBase):

@@ -1,17 +1,13 @@
-from datetime import datetime, timezone
+from datetime import datetime
 
 from sqlalchemy import DateTime, ForeignKey, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.database import Base
+from app.database import Base, utc_now
 
 
 # What a phone may do with a person's data. "patient" and "caregiver" change it; "family" only reads.
 PATIENT, CAREGIVER, FAMILY = "patient", "caregiver", "family"
-
-
-def utc_now() -> datetime:
-    return datetime.now(timezone.utc)
 
 
 class Device(Base):

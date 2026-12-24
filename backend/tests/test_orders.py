@@ -33,7 +33,7 @@ def provider(monkeypatch: pytest.MonkeyPatch):
             raise read[0]
         return {"choices": [{"message": {"content": json.dumps({"medicamentos": read})}}]}
 
-    monkeypatch.setattr(service, "_post_json", fake_post)
+    monkeypatch.setattr(service, "post_json", fake_post)
     return read, requests
 
 

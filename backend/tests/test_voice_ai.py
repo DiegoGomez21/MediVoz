@@ -132,12 +132,12 @@ def test_open_model_served_by_an_openai_compatible_server(client: TestClient, mo
     medication = medication_with_reminder(client)
     calls: list[tuple] = []
 
-    def fake_post(url: str, body: dict, headers: dict) -> dict:
+    def fake_post(url: str, body: dict, headers: dict, timeout: float) -> dict:
         calls.append((url, body, headers))
         content = f'{{"intent": "registrar_toma", "medication_id": {medication["id"]}, "time_of_day": null}}'
         return {"choices": [{"finish_reason": "stop", "message": {"content": content}}]}
 
-    monkeypatch.setattr(llm_fallback, "_post_json", fake_post)
+    monkeypatch.setattr(llm_fallback, "post_json", fake_post)
 
     result = run(client)
 
@@ -158,7 +158,7 @@ def test_open_model_garbage_falls_back_to_the_rules(client: TestClient, monkeypa
     monkeypatch.setenv("MEDIVOZ_AI_MODEL", "qwen2.5:3b")
     monkeypatch.setattr(llm_fallback, "_usage", {"day": None, "count": 0})
     monkeypatch.setattr(
-        llm_fallback, "_post_json", lambda *_: {"choices": [{"finish_reason": "stop", "message": {"content": "no sé"}}]}
+        llm_fallback, "post_json", lambda *_: {"choices": [{"finish_reason": "stop", "message": {"content": "no sé"}}]}
     )
     medication_with_reminder(client)
 

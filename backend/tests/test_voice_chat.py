@@ -43,7 +43,7 @@ def provider(monkeypatch: pytest.MonkeyPatch):
             raise reply
         return reply
 
-    monkeypatch.setattr(agent, "_post_json", fake_post)
+    monkeypatch.setattr(agent, "post_json", fake_post)
     return replies, requests
 
 

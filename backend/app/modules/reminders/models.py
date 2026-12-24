@@ -1,19 +1,15 @@
-from datetime import date, datetime, timezone
+from datetime import date, datetime
 
 from sqlalchemy import Date, DateTime, Float, ForeignKey, Index, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.database import Base
+from app.database import Base, utc_now
 
 
 EVERY_DAY = "1,2,3,4,5,6,7"
 STATUS_PENDING = "pending"
 STATUS_TAKEN = "taken"
 STATUS_SKIPPED = "skipped"
-
-
-def utc_now() -> datetime:
-    return datetime.now(timezone.utc)
 
 
 class Reminder(Base):

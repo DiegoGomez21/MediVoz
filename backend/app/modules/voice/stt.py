@@ -20,8 +20,8 @@ import tempfile
 import urllib.error
 from datetime import date
 
+from app.ai_client import openai_headers, post_json, take_daily_quota
 from app.modules.voice import nlp
-from app.modules.voice.llm_fallback import _post_json, openai_headers, take_daily_quota
 
 logger = logging.getLogger(__name__)
 
@@ -172,7 +172,7 @@ def _ask_chat_model(audio_base64: str, audio_format: str, medication_names: list
     ) if medication_names else ""
     if question:
         hint += f"Le acaban de preguntar: «{question}». No escribas esa pregunta. "
-    choice = _post_json(
+    choice = post_json(
         os.environ["MEDIVOZ_STT_BASE_URL"].rstrip("/") + "/chat/completions",
         {
             "model": os.environ["MEDIVOZ_STT_MODEL"],
@@ -203,7 +203,7 @@ def _ask_chat_model(audio_base64: str, audio_format: str, medication_names: list
 def _ask_speech_model(audio_base64: str, audio_format: str, medication_names: list[str], question: str | None) -> str | None:
     """These models take no instructions: the prompt is text that "came before", which only helps with the spelling."""
     names = f"Medicamentos: {', '.join(medication_names)}." if medication_names else ""
-    return _post_json(
+    return post_json(
         os.environ["MEDIVOZ_STT_BASE_URL"].rstrip("/") + "/audio/transcriptions",
         {"model": os.environ["MEDIVOZ_STT_MODEL"], "language": "es", "prompt": f"{question or ''} {names}".strip()},
         openai_headers(os.getenv("MEDIVOZ_STT_API_KEY")),

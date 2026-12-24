@@ -1,5 +1,6 @@
 import os
 from collections.abc import Generator
+from datetime import datetime, timezone
 
 from fastapi import Header
 from sqlalchemy import create_engine, event
@@ -12,6 +13,10 @@ DEFAULT_DATABASE_URL = "sqlite:///./medivoz.db"
 
 class Base(DeclarativeBase):
     pass
+
+
+def utc_now() -> datetime:
+    return datetime.now(timezone.utc)
 
 
 def _create_engine(database_url: str) -> Engine:

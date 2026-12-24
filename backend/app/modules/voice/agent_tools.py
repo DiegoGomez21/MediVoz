@@ -464,6 +464,19 @@ def _symptoms(db: Session, args: dict) -> ToolResult:
     )
 
 
+def _record_dose(db: Session, name: str, args: dict, now: datetime) -> ToolResult:
+    medication, error = _find(db, args.get("medicamento")) if args.get("medicamento") else (None, "")
+    if medication is None and (error or name != "deshacer_toma"):
+        return ToolResult(error or "Falta el nombre del medicamento.", True)
+    if name == "omitir_toma":
+        ok, text = actions.skip_dose(db, medication, now)
+    elif name == "deshacer_toma":
+        ok, text = actions.undo_dose(db, medication, now)
+    else:
+        ok, text = actions.register_dose(db, medication, now, args.get("confirmado") is True)
+    return ToolResult(text, not ok)
+
+
 def run_tool(db: Session, name: str, args: dict, now: datetime, said: Said) -> ToolResult:
     if name == "actualizar_inventario":
         return _update_inventory(db, args)
@@ -488,14 +501,5 @@ def run_tool(db: Session, name: str, args: dict, now: datetime, said: Said) -> T
     if name == END_TOOL:
         return ToolResult("Conversación terminada. Despídete en una frase.")
     if name in ("registrar_toma", "omitir_toma", "deshacer_toma"):
-        medication, error = _find(db, args.get("medicamento")) if args.get("medicamento") else (None, "")
-        if medication is None and (error or name != "deshacer_toma"):
-            return ToolResult(error or "Falta el nombre del medicamento.", True)
-        if name == "omitir_toma":
-            ok, text = actions.skip_dose(db, medication, now)
-        elif name == "deshacer_toma":
-            ok, text = actions.undo_dose(db, medication, now)
-        else:
-            ok, text = actions.register_dose(db, medication, now, args.get("confirmado") is True)
-        return ToolResult(text, not ok)
+        return _record_dose(db, name, args, now)
     return ToolResult(f"Herramienta desconocida: {name}.", True)

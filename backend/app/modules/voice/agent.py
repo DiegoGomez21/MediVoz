@@ -21,11 +21,11 @@ from datetime import date, datetime
 
 from sqlalchemy.orm import Session
 
+from app.ai_client import openai_headers, post_json, take_daily_quota
 from app.modules.medications import service as medications_service
 from app.modules.reminders import service as reminders_service
 from app.modules.reminders.models import Reminder
 from app.modules.voice import actions, agent_tools, nlp, repository, service
-from app.modules.voice.llm_fallback import _post_json, openai_headers, take_daily_quota
 from app.modules.voice.schemas import VoiceChatMessage, VoiceChatResponse, VoicePending
 
 logger = logging.getLogger(__name__)
@@ -343,7 +343,7 @@ def _run_openai(run: _Run, config: AgentConfig) -> Turn:
             "tool_choice": "auto",
             "reasoning_effort": "none" if config.thinking == "off" else config.effort,
         }
-        reply = _post_json(url, body, headers, timeout=run.remaining())
+        reply = post_json(url, body, headers, timeout=run.remaining())
         choice = reply["choices"][0]
         usage = reply.get("usage") or {}
         run.turn.tokens_in += usage.get("prompt_tokens", 0)
