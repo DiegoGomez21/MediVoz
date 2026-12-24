@@ -2,7 +2,7 @@
   "expo": {
     "name": "MediVoz",
     "slug": "medivoz",
-    "version": "0.7.0",
+    "version": "0.8.0",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "icon": "./assets/icon.png",
@@ -13,8 +13,12 @@
     ],
     "android": {
       "package": "com.medivoz.app",
-      "permissions": ["android.permission.SCHEDULE_EXACT_ALARM", "android.permission.USE_EXACT_ALARM"],
-      "versionCode": 7,
+      "permissions": [
+        "android.permission.SCHEDULE_EXACT_ALARM",
+        "android.permission.USE_EXACT_ALARM"
+      ],
+      "allowBackup": false,
+      "versionCode": 8,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-foreground.png",
         "monochromeImage": "./assets/adaptive-monochrome.png",
@@ -23,7 +27,7 @@
     },
     "ios": {
       "bundleIdentifier": "com.medivoz.app",
-      "buildNumber": "7",
+      "buildNumber": "8",
       "supportsTablet": true,
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
@@ -60,18 +64,35 @@
         {
           "icon": "./assets/notification.png",
           "color": "#1D4FD7",
-          "sounds": ["./assets/dose_alarm.wav"]
+          "sounds": [
+            "./assets/dose_alarm.wav"
+          ]
         }
       ],
       "expo-asset",
       [
         "expo-image-picker",
         {
-          "cameraPermission": "MediVoz usa la cámara para leer tus órdenes médicas.",
+          "cameraPermission": "MediVoz usa la cámara para leer tus órdenes médicas y conectar otro celular.",
           "photosPermission": "MediVoz usa tus fotos para leer la orden médica que elijas.",
           "microphonePermission": "MediVoz usa el micrófono para escuchar tus instrucciones."
         }
-      ]
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "MediVoz usa la cámara para leer tus órdenes médicas y conectar otro celular.",
+          "microphonePermission": "MediVoz usa el micrófono para escuchar tus instrucciones."
+        }
+      ],
+      [
+        "expo-secure-store",
+        {
+          "configureAndroidBackup": false,
+          "faceIDPermission": false
+        }
+      ],
+      "./plugins/withReleaseSigning"
     ]
   }
 }
