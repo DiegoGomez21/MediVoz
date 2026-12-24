@@ -39,7 +39,7 @@ def fake_stt(monkeypatch: pytest.MonkeyPatch):
 def test_transcribes_the_recorded_phrase(client: TestClient, fake_stt):
     calls, _ = fake_stt
 
-    response = client.post("/voice/transcribe", json={"audio_base64": AUDIO, "format": "m4a"})
+    response = client.post("/voice/transcribe", json={"audio_base64": AUDIO, "format": "m4a", "allow_ai": True})
 
     assert response.status_code == 200
     assert response.json() == {"text": "Ya me tomé el losartán."}
@@ -73,7 +73,7 @@ def test_sends_only_the_phrase_as_a_small_mp3(client: TestClient, fake_stt, tmp_
     quiet = "anoisesrc=c=pink:a=0.0005:r=16000"
     audio = _recording(tmp_path, f"{quiet}:d=1[a];sine=frequency=300:duration=1[b];{quiet}:d=3[c];[a][b][c]concat=n=3:v=0:a=1")
 
-    response = client.post("/voice/transcribe", json={"audio_base64": audio, "format": "m4a"})
+    response = client.post("/voice/transcribe", json={"audio_base64": audio, "format": "m4a", "allow_ai": True})
 
     assert response.status_code == 200
     sent = calls[0][1]["messages"][0]["content"][1]["input_audio"]
@@ -86,7 +86,7 @@ def test_a_quiet_room_asks_to_repeat_without_calling_the_model(client: TestClien
     calls, _ = fake_stt
     audio = _recording(tmp_path, "anoisesrc=c=pink:a=0.0015:r=16000:d=3")
 
-    response = client.post("/voice/transcribe", json={"audio_base64": audio, "format": "m4a"})
+    response = client.post("/voice/transcribe", json={"audio_base64": audio, "format": "m4a", "allow_ai": True})
 
     assert response.status_code == 503
     assert response.json()["detail"] == "No te entendí. Inténtalo de nuevo, hablando cerca del teléfono."
@@ -103,7 +103,7 @@ def test_says_the_microphone_sent_silence_instead_of_not_understood(client: Test
         check=True,
     )
 
-    response = client.post("/voice/transcribe", json={"audio_base64": base64.b64encode(recording.read_bytes()).decode(), "format": "m4a"})
+    response = client.post("/voice/transcribe", json={"audio_base64": base64.b64encode(recording.read_bytes()).decode(), "format": "m4a", "allow_ai": True})
 
     assert response.status_code == 503
     assert response.json()["detail"] == stt.SILENT_MESSAGE
@@ -114,7 +114,7 @@ def test_sends_the_recording_as_it_came_when_it_cannot_be_converted(client: Test
     calls, _ = fake_stt
     monkeypatch.setattr(stt.shutil, "which", lambda name: None)
 
-    client.post("/voice/transcribe", json={"audio_base64": AUDIO, "format": "m4a"})
+    client.post("/voice/transcribe", json={"audio_base64": AUDIO, "format": "m4a", "allow_ai": True})
 
     assert calls[0][1]["messages"][0]["content"][1]["input_audio"] == {"data": AUDIO, "format": "m4a"}
 
@@ -123,7 +123,7 @@ def test_names_the_persons_medications_so_the_model_spells_them_right(client: Te
     calls, _ = fake_stt
     client.post("/medications", json={"name": "Losartán", "dose_label": "50 mg"})
 
-    client.post("/voice/transcribe", json={"audio_base64": AUDIO, "format": "m4a"})
+    client.post("/voice/transcribe", json={"audio_base64": AUDIO, "format": "m4a", "allow_ai": True})
 
     instruction = calls[0][1]["messages"][0]["content"][0]
     assert instruction["type"] == "text"
@@ -142,12 +142,12 @@ def test_never_takes_the_list_of_names_read_back_as_the_persons_words(client: Te
         ("El ácido fólico.", 200),
     ):
         answer["content"] = text
-        assert client.post("/voice/transcribe", json={"audio_base64": AUDIO, "format": "m4a"}).status_code == status, text
+        assert client.post("/voice/transcribe", json={"audio_base64": AUDIO, "format": "m4a", "allow_ai": True}).status_code == status, text
 
 
 def test_tells_the_model_what_was_asked_and_never_takes_it_as_the_answer(client: TestClient, fake_stt):
     calls, answer = fake_stt
-    body = {"audio_base64": AUDIO, "format": "m4a", "question": "¿La de la mañana o la de la noche?"}
+    body = {"audio_base64": AUDIO, "format": "m4a", "allow_ai": True, "question": "¿La de la mañana o la de la noche?"}
 
     for text, status in (("La de la mañana.", 200), ("¿La de la mañana o la de la noche?", 503)):
         answer["content"] = text
@@ -174,7 +174,7 @@ def test_noise_without_a_voice_asks_to_repeat_instead_of_naming_a_medication(cli
     calls, answer = fake_stt
     answer["content"] = f" {stt.NO_SPEECH}\n"
 
-    response = client.post("/voice/transcribe", json={"audio_base64": AUDIO, "format": "m4a"})
+    response = client.post("/voice/transcribe", json={"audio_base64": AUDIO, "format": "m4a", "allow_ai": True})
 
     assert response.status_code == 503
     assert response.json()["detail"] == "No te entendí. Inténtalo de nuevo, hablando cerca del teléfono."
@@ -186,7 +186,7 @@ def test_reads_the_phrase_when_the_model_answers_in_its_reasoning_field(client: 
     _, answer = fake_stt
     answer.update(content=None, reasoning_content="Ya me tomé el losartán.")
 
-    response = client.post("/voice/transcribe", json={"audio_base64": AUDIO, "format": "m4a"})
+    response = client.post("/voice/transcribe", json={"audio_base64": AUDIO, "format": "m4a", "allow_ai": True})
 
     assert response.json() == {"text": "Ya me tomé el losartán."}
 
@@ -194,7 +194,7 @@ def test_reads_the_phrase_when_the_model_answers_in_its_reasoning_field(client: 
 def test_says_in_spanish_when_transcription_is_not_configured(client: TestClient, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.delenv("MEDIVOZ_STT_BASE_URL", raising=False)
 
-    response = client.post("/voice/transcribe", json={"audio_base64": AUDIO, "format": "m4a"})
+    response = client.post("/voice/transcribe", json={"audio_base64": AUDIO, "format": "m4a", "allow_ai": True})
 
     assert response.status_code == 503
     assert response.json()["detail"] == "Ahora no puedo escucharte. Toca «Escribir» y te ayudo igual."
@@ -204,13 +204,13 @@ def test_failed_or_silent_audio_asks_to_repeat(client: TestClient, fake_stt, mon
     _, answer = fake_stt
     answer["content"] = "   "
 
-    silent = client.post("/voice/transcribe", json={"audio_base64": AUDIO, "format": "m4a"})
+    silent = client.post("/voice/transcribe", json={"audio_base64": AUDIO, "format": "m4a", "allow_ai": True})
 
     def broken(*_, **__):
         raise TimeoutError()
 
     monkeypatch.setattr(stt, "_post_json", broken)
-    failed = client.post("/voice/transcribe", json={"audio_base64": AUDIO, "format": "m4a"})
+    failed = client.post("/voice/transcribe", json={"audio_base64": AUDIO, "format": "m4a", "allow_ai": True})
 
     for response in (silent, failed):
         assert response.status_code == 503
@@ -220,7 +220,7 @@ def test_failed_or_silent_audio_asks_to_repeat(client: TestClient, fake_stt, mon
 def test_sends_mp4_audio_as_m4a_the_format_the_model_reads(client: TestClient, fake_stt):
     calls, _ = fake_stt
 
-    assert client.post("/voice/transcribe", json={"audio_base64": AUDIO, "format": "mp4"}).status_code == 200
+    assert client.post("/voice/transcribe", json={"audio_base64": AUDIO, "format": "mp4", "allow_ai": True}).status_code == 200
 
     assert calls[0][1]["messages"][0]["content"][1]["input_audio"]["format"] == "m4a"
 
@@ -229,7 +229,7 @@ def test_rejects_formats_the_model_cannot_read(client: TestClient, fake_stt):
     calls, _ = fake_stt
 
     for audio_format in ("webm", "aac"):
-        assert client.post("/voice/transcribe", json={"audio_base64": AUDIO, "format": audio_format}).status_code == 400
+        assert client.post("/voice/transcribe", json={"audio_base64": AUDIO, "format": audio_format, "allow_ai": True}).status_code == 400
     assert calls == []
 
 
@@ -240,7 +240,7 @@ def test_logs_why_the_provider_rejected_the_audio(client: TestClient, fake_stt, 
 
     monkeypatch.setattr(stt, "_post_json", rejected)
 
-    response = client.post("/voice/transcribe", json={"audio_base64": AUDIO, "format": "m4a"})
+    response = client.post("/voice/transcribe", json={"audio_base64": AUDIO, "format": "m4a", "allow_ai": True})
 
     assert response.status_code == 503
     assert "STT rejected (400, format m4a, " in caplog.text
@@ -251,9 +251,9 @@ def test_logs_why_the_provider_rejected_the_audio(client: TestClient, fake_stt, 
 def test_rejects_unknown_formats_and_long_recordings(client: TestClient, fake_stt):
     calls, _ = fake_stt
 
-    assert client.post("/voice/transcribe", json={"audio_base64": AUDIO, "format": "exe"}).status_code == 400
+    assert client.post("/voice/transcribe", json={"audio_base64": AUDIO, "format": "exe", "allow_ai": True}).status_code == 400
     too_long = "A" * (stt.MAX_AUDIO_BASE64 + 4)
-    assert client.post("/voice/transcribe", json={"audio_base64": too_long, "format": "m4a"}).status_code == 400
+    assert client.post("/voice/transcribe", json={"audio_base64": too_long, "format": "m4a", "allow_ai": True}).status_code == 400
     assert calls == []
 
 
@@ -262,7 +262,7 @@ def test_accepts_a_minute_of_web_audio(client: TestClient, fake_stt):
     calls, _ = fake_stt
     minute_of_wav = "A" * 2_560_060
 
-    assert client.post("/voice/transcribe", json={"audio_base64": minute_of_wav, "format": "wav"}).status_code == 200
+    assert client.post("/voice/transcribe", json={"audio_base64": minute_of_wav, "format": "wav", "allow_ai": True}).status_code == 200
     assert len(calls) == 1
 
 
@@ -270,8 +270,8 @@ def test_daily_limit_stops_transcriptions(client: TestClient, fake_stt, monkeypa
     calls, _ = fake_stt
     monkeypatch.setenv("MEDIVOZ_STT_DAILY_LIMIT", "1")
 
-    assert client.post("/voice/transcribe", json={"audio_base64": AUDIO, "format": "m4a"}).status_code == 200
-    assert client.post("/voice/transcribe", json={"audio_base64": AUDIO, "format": "m4a"}).status_code == 503
+    assert client.post("/voice/transcribe", json={"audio_base64": AUDIO, "format": "m4a", "allow_ai": True}).status_code == 200
+    assert client.post("/voice/transcribe", json={"audio_base64": AUDIO, "format": "m4a", "allow_ai": True}).status_code == 503
     assert len(calls) == 1
 
 
@@ -326,3 +326,9 @@ def test_the_file_travels_as_a_form(monkeypatch: pytest.MonkeyPatch):
     assert sent[0].headers["content-type"].startswith("multipart/form-data; boundary=")
     assert sent[0].headers["authorization"] == "Bearer k"
     assert b'name="model"' in sent[0].content and b'filename="a.mp3"' in sent[0].content
+
+
+def test_without_consent_the_recording_goes_nowhere(client: TestClient, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr(stt, "transcribe", lambda *args, **kwargs: pytest.fail("the recording left the server"))
+
+    assert client.post("/voice/transcribe", json={"audio_base64": AUDIO, "format": "m4a"}).status_code == 403

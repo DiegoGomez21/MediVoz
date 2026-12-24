@@ -71,6 +71,8 @@ class VoiceChatResponse(BaseModel):
 class TranscribeRequest(BaseModel):
     audio_base64: str
     format: str
+    # The person's consent: without it the recording is not sent to the provider.
+    allow_ai: bool = False
     # What the assistant asked last: it makes a short answer ("a las siete") easier to hear. Never stored.
     question: str | None = Field(default=None, max_length=500)
 

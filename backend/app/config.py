@@ -53,6 +53,8 @@ class AgentConfig(_Section):
 class MediVozConfig(_Section):
     api_token: str | None = Field(default=None, min_length=16)
     database_url: str | None = Field(default=None, min_length=1)
+    # Shown on the privacy page, for questions and complaints about personal data.
+    contact_email: str | None = Field(default=None, pattern=r"^[^@\s<>\"]+@[^@\s<>\"]+$")
     # Used by ai, stt and agent when they give no api_key of their own.
     provider_api_key: str | None = Field(default=None, min_length=1)
     anthropic_api_key: str | None = Field(default=None, min_length=1)
@@ -64,6 +66,7 @@ class MediVozConfig(_Section):
 TOP_LEVEL = {
     "api_token": "MEDIVOZ_API_TOKEN",
     "database_url": "MEDIVOZ_DATABASE_URL",
+    "contact_email": "MEDIVOZ_CONTACT_EMAIL",
     "anthropic_api_key": "ANTHROPIC_API_KEY",
 }
 SECTIONS = ("ai", "stt", "agent")

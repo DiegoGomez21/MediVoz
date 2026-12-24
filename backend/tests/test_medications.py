@@ -15,6 +15,8 @@ def test_lifespan_adds_inventory_columns_to_legacy_sqlite_database(tmp_path):
     database.configure_database(f"sqlite:///{database_path}")
 
     with TestClient(create_app()) as client:
+        client.headers["X-Device-Token"] = client.post("/devices").json()["token"]
+        client.post("/profiles", json={"name": "Ana"})
         response = client.post("/medications", json={"name": "Metformina", "dose_label": "500 mg", "stock_quantity": 5, "critical_stock_quantity": 2})
 
     assert response.status_code == 201

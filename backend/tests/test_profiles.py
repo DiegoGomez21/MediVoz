@@ -1,5 +1,6 @@
 import sqlite3
 
+from conftest import link_saved_person
 from fastapi.testclient import TestClient
 
 
@@ -7,13 +8,13 @@ def _as(profile_id: int) -> dict:
     return {"X-Profile-Id": str(profile_id)}
 
 
-def test_a_first_profile_exists_and_more_can_be_added(client: TestClient):
-    assert client.get("/profiles").json() == [{"id": 1, "name": "Mi perfil"}]
+def test_people_can_be_added(client: TestClient):
+    assert client.get("/profiles").json() == [{"id": 1, "name": "Mi perfil", "role": "patient"}]
 
-    created = client.post("/profiles", json={"name": "  María Gómez "})
+    created = client.post("/profiles", json={"name": "  María Gómez ", "role": "caregiver"})
 
     assert created.status_code == 201
-    assert created.json() == {"id": 2, "name": "María Gómez"}
+    assert created.json() == {"id": 2, "name": "María Gómez", "role": "caregiver"}
     assert [profile["name"] for profile in client.get("/profiles").json()] == ["Mi perfil", "María Gómez"]
 
 
@@ -22,7 +23,7 @@ def test_profile_name_is_required_and_can_be_changed(client: TestClient):
 
     renamed = client.patch("/profiles/1", json={"name": "Diego"})
 
-    assert renamed.json() == {"id": 1, "name": "Diego"}
+    assert renamed.json() == {"id": 1, "name": "Diego", "role": "patient"}
     assert client.patch("/profiles/99", json={"name": "Nadie"}).status_code == 404
 
 
@@ -77,4 +78,5 @@ def test_medications_saved_before_profiles_move_to_the_first_profile(tmp_path):
     database.configure_database(f"sqlite:///{database_path}")
 
     with TestClient(create_app()) as client:
+        link_saved_person(client)
         assert [m["name"] for m in client.get("/medications", headers=_as(1)).json()] == ["Metformina"]

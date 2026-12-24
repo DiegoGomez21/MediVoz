@@ -1,23 +1,28 @@
+import asyncio
 import hmac
 import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from app import database, models
+from app import backup, database, models
+from app.modules.access.router import router as access_router
+from app.modules.access.service import require_device
 from app.modules.catalog import service as catalog_service
 from app.modules.catalog.router import router as catalog_router
 from app.modules.health.router import router as health_router
 from app.modules.medications.router import router as medications_router
 from app.modules.orders.router import router as orders_router
-from app.modules.profiles.router import ensure_first_profile, router as profiles_router
+from app.modules.profiles.router import adopt_orphan_medications, router as profiles_router
 from app.modules.reminders.router import router as reminders_router
+from app.modules.symptoms.router import router as symptoms_router
 from app.modules.voice.router import router as voice_router
+from app.privacy import privacy_page
 
 
 @asynccontextmanager
@@ -26,17 +31,23 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     database.ensure_schema_columns()
     with database.SessionLocal() as db:
         catalog_service.seed_if_empty(db)
-        ensure_first_profile(db)
+        adopt_orphan_medications(db)
+    backups = asyncio.create_task(backup.keep_backups())
     yield
+    backups.cancel()
+
+
+PUBLIC_PATHS = {"/health", "/privacidad"}
 
 
 async def require_api_token(request: Request, call_next):
-    """With MEDIVOZ_API_TOKEN set (public server), every route but /health needs `Authorization: Bearer <token>`.
+    """With MEDIVOZ_API_TOKEN set (public server), every route but the public ones needs `Authorization: Bearer <token>`.
 
-    shortcut: one shared token for the whole app, until the per-user login (US26) replaces it.
+    It only keeps strangers off the server: every copy of the app carries the same one. Who sees whom is
+    decided by the secret of each phone (modules/access).
     """
     token = os.getenv("MEDIVOZ_API_TOKEN")
-    if token and request.url.path != "/health":
+    if token and request.url.path not in PUBLIC_PATHS:
         sent = request.headers.get("authorization", "")
         if not hmac.compare_digest(sent.encode(), f"Bearer {token}".encode()):
             return JSONResponse(status_code=401, content={"detail": "Falta el token de acceso a MediVoz."})
@@ -65,12 +76,11 @@ def create_app() -> FastAPI:
     )
 
     app.include_router(health_router)
-    app.include_router(catalog_router)
-    app.include_router(profiles_router)
-    app.include_router(medications_router)
-    app.include_router(orders_router)
-    app.include_router(reminders_router)
-    app.include_router(voice_router)
+    app.add_api_route("/privacidad", privacy_page, include_in_schema=False)
+    app.include_router(access_router)
+    linked = [Depends(require_device)]
+    for router in (catalog_router, profiles_router, medications_router, orders_router, reminders_router, symptoms_router, voice_router):
+        app.include_router(router, dependencies=linked)
     return app
 
 

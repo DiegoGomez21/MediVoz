@@ -26,6 +26,19 @@ def client(tmp_path) -> Generator[TestClient, None, None]:
     app = create_app()
 
     with TestClient(app) as test_client:
+        # Most tests are about one phone with one person, as after the first steps of the app.
+        test_client.headers["X-Device-Token"] = test_client.post("/devices").json()["token"]
+        test_client.post("/profiles", json={"name": "Mi perfil"})
         yield test_client
 
     database.Base.metadata.drop_all(bind=database.engine)
+
+
+def link_saved_person(client: TestClient, profile_id: int = 1) -> None:
+    """Gives the client a phone and links it to a person of an old database, with a code of the server's owner."""
+    from app.modules.access import service
+
+    client.headers["X-Device-Token"] = client.post("/devices").json()["token"]
+    with database.SessionLocal() as db:
+        code, _ = service.create_invite(db, None, profile_id, "caregiver")
+    assert client.post("/invites/redeem", json={"code": code}).status_code == 200

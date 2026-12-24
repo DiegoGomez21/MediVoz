@@ -148,6 +148,8 @@ def _content(file: OrderFile) -> dict:
 
 def read_order(db: Session, files: list[OrderFile], allow_ai: bool, today: date | None = None) -> list[OrderMedication]:
     today = today or date.today()
+    # First: it also checks that this phone may change this person, before the order leaves the server.
+    saved = [set(nlp.normalize(medication.name).split()) for medication in medications_service.list_medications(db)]
     config = AgentConfig.from_env()
     if not allow_ai or config.provider != "openai" or not config.is_configured() or not take_daily_quota(_usage, DAILY_LIMIT, today):
         raise OrderUnavailable()
@@ -172,6 +174,5 @@ def read_order(db: Session, files: list[OrderFile], allow_ai: bool, today: date 
         # Only the type and status: never what the order says (RNF-02).
         logger.warning("Order not read: %s%s", type(error).__name__, f" {error.code}" if isinstance(error, urllib.error.HTTPError) else "")
         raise OrderUnavailable() from None
-    saved = [set(nlp.normalize(medication.name).split()) for medication in medications_service.list_medications(db)]
     found = (_to_medication(db, item, saved, today) for item in order.medicamentos[:30])
     return [medication for medication in found if medication is not None]

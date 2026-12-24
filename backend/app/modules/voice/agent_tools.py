@@ -20,6 +20,8 @@ from app.modules.medications.models import Medication
 from app.modules.medications.schemas import MedicationCreate, MedicationSchedule, MedicationUpdate
 from app.modules.reminders import service as reminders_service
 from app.modules.reminders.models import Reminder
+from app.modules.symptoms import service as symptoms_service
+from app.modules.symptoms.schemas import SymptomCreate
 from app.modules.voice import actions, nlp
 
 
@@ -67,8 +69,10 @@ FORMS = ["tableta", "cápsula", "jarabe", "gotas", "inyección", "crema", "inhal
 # Tools that change data: their names go back to the app as `actions`.
 DATA_TOOLS = {
     "registrar_toma", "omitir_toma", "deshacer_toma", "actualizar_inventario", "crear_medicamento", "crear_recordatorio", "cambiar_horario",
-    "cambiar_medicamento", "eliminar_medicamento",
+    "cambiar_medicamento", "eliminar_medicamento", "registrar_sintoma",
 }
+INTENSITIES = {"leve": 1, "moderado": 2, "fuerte": 3}
+INTENSITY_NAMES = {value: name for name, value in INTENSITIES.items()}
 END_TOOL = "terminar_conversacion"
 # The phone owns the alarm: the app postpones it when this name comes back in `actions`.
 SNOOZE_TOOL = "posponer_alarma"
@@ -169,6 +173,16 @@ TOOLS = [
         "Resume cuántas tomas hizo la persona en los últimos días.",
         {"dias": {"type": "integer", "description": "Entre 1 y 30; 7 por defecto."}},
     ),
+    _tool(
+        "registrar_sintoma",
+        "Anota cómo se siente la persona ahora (un dolor, mareo, náuseas, un malestar) para contárselo a su médico. No es para lo que tuvo hace días.",
+        {
+            "sintoma": {"type": "string", "description": "En pocas palabras de la persona, por ejemplo «dolor de cabeza»."},
+            "intensidad": {"type": "string", "enum": list(INTENSITIES), "description": "Omítela si la persona no la dijo."},
+        },
+        ["sintoma"],
+    ),
+    _tool("resumen_sintomas", "Lee los síntomas que la persona anotó en los últimos días.", {"dias": {"type": "integer", "description": "Entre 1 y 90; 7 por defecto."}}),
     _tool(END_TOOL, "Termina la llamada. Úsala cuando la persona se despida o diga que ya terminó."),
 ]
 SNOOZE = _tool(SNOOZE_TOOL, "Vuelve a sonar la alarma en 10 minutos. Úsala si la persona pide más tiempo o que se lo recuerden luego.")
@@ -414,6 +428,33 @@ def _adherence(db: Session, args: dict, now: datetime) -> ToolResult:
     )
 
 
+def _create_symptom(db: Session, args: dict, said: Said) -> ToolResult:
+    name = str(args.get("sintoma") or "").strip()
+    # The assistant suggesting one ("¿te duele la cabeza?") is not the person having it, unless they said yes.
+    if not Said(person=said.person, assistant=said.assistant if said.yes else "").heard(name):
+        return ToolResult("La persona no ha dicho ese síntoma: no lo supongas, pregúntale qué siente.", True)
+    try:
+        symptom = symptoms_service.create_symptom(db, SymptomCreate(name=name[:80], intensity=INTENSITIES.get(args.get("intensidad"))))
+    except ValidationError as failure:
+        return _invalid(failure)
+    ask = "" if symptom.intensity else " Si no es una emergencia, pregúntale si hay algo más que quiera contar."
+    return ToolResult(f"Listo. Anoté «{symptom.name}» para que se lo muestre a su médico.{ask}")
+
+
+def _symptoms(db: Session, args: dict) -> ToolResult:
+    days = min(max(int(args.get("dias") or 7), 1), 90)
+    symptoms = symptoms_service.list_symptoms(db, days)[:15]
+    if not symptoms:
+        return ToolResult(f"No hay síntomas anotados en los últimos {days} días.")
+    return ToolResult(
+        "\n".join(
+            f"{reminders_service.as_utc(symptom.occurred_at).astimezone():%d/%m a las %H:%M}: {symptom.name}"
+            f"{f' ({INTENSITY_NAMES[symptom.intensity]})' if symptom.intensity else ''}"
+            for symptom in symptoms
+        )
+    )
+
+
 def run_tool(db: Session, name: str, args: dict, now: datetime, said: Said) -> ToolResult:
     if name == "actualizar_inventario":
         return _update_inventory(db, args)
@@ -427,6 +468,10 @@ def run_tool(db: Session, name: str, args: dict, now: datetime, said: Said) -> T
         return _create_reminder(db, args, said)
     if name == "cambiar_horario":
         return _change_times(db, args, said)
+    if name == "registrar_sintoma":
+        return _create_symptom(db, args, said)
+    if name == "resumen_sintomas":
+        return _symptoms(db, args)
     if name == SNOOZE_TOOL:
         return ToolResult("Listo, la alarma vuelve a sonar en 10 minutos.")
     if name == "resumen_adherencia":

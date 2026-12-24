@@ -45,6 +45,14 @@ def configure_database(database_url: str) -> None:
 # Columns added after the first release. SQLite cannot alter tables through create_all,
 # so existing databases receive them here when the API starts.
 ADDED_COLUMNS = {
+    "profiles": {
+        "birth_date": "DATE",
+        "blood_type": "VARCHAR(3)",
+        "allergies": "VARCHAR(500)",
+        "conditions": "VARCHAR(500)",
+        "emergency_name": "VARCHAR(80)",
+        "emergency_phone": "VARCHAR(20)",
+    },
     "medications": {
         "profile_id": "INTEGER REFERENCES profiles(id)",
         "stock_quantity": "INTEGER NOT NULL DEFAULT 0",
@@ -94,6 +102,9 @@ def get_db(x_profile_id: int | None = Header(default=None)) -> Generator[Session
     db = SessionLocal()
     # The repositories read it through profiles.repository.current_profile_id.
     db.info["profile_id"] = x_profile_id
+    # Nobody, until access.service.require_device says whom this phone can see.
+    db.info["access"] = {}
+    db.info["only_reads"] = False
     try:
         yield db
     finally:

@@ -37,6 +37,8 @@ def get_voice_metrics(db: Session = Depends(get_db)):
 def transcribe_voice(audio_in: TranscribeRequest, db: Session = Depends(get_db)):
     if audio_in.format not in stt.FORMATS or len(audio_in.audio_base64) > stt.MAX_AUDIO_BASE64:
         raise HTTPException(status_code=400, detail="Formato de audio no válido o grabación muy larga.")
+    if not audio_in.allow_ai:
+        raise HTTPException(status_code=403, detail="Para hablar, activa «Hablar con MediVoz» en Ajustes. También puedes escribir.")
     names = [medication.name for medication in medications_repository.list_medications(db)]
     try:
         text = stt.transcribe(audio_in.audio_base64, audio_in.format, names, question=audio_in.question)

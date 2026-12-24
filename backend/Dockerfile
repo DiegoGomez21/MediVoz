@@ -2,7 +2,8 @@ FROM python:3.11-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    MEDIVOZ_DATABASE_URL=sqlite:////data/medivoz.db
+    MEDIVOZ_DATABASE_URL=sqlite:////data/medivoz.db \
+    MEDIVOZ_BACKUP_DIR=/data/backups
 
 WORKDIR /app
 # ffmpeg turns the phone's recordings into wav before transcribing (stt._as_wav).

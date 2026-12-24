@@ -1,6 +1,7 @@
 import sqlite3
 from datetime import date
 
+from conftest import link_saved_person
 from fastapi.testclient import TestClient
 
 
@@ -231,6 +232,7 @@ def test_legacy_reminder_tables_receive_the_new_columns(tmp_path):
     database.configure_database(f"sqlite:///{database_path}")
 
     with TestClient(create_app()) as client:
+        link_saved_person(client)
         reminders = client.get("/reminders").json()
         today = client.get("/reminders/today").json()
         medication = client.get("/medications/1").json()
