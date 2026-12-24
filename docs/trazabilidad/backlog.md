@@ -90,8 +90,9 @@ pie showData title Historias por estado
 
 | ID | Historia | Tareas | Req. | Evidencia | Estado |
 |---|---|---|---|---|---|
-| US23 | Como cuidador, quiero mi propio perfil | Roles paciente/cuidador; decidir si entra (ADR-005 lo dejó fuera del MVP) | RF-01 | — | ⬜ |
-| US26 | Como usuario, quiero iniciar sesión con mi cuenta de Google | OAuth con Google en Expo; sesión en el backend; asociar datos al usuario | RF-01 | Solicitado 2026-12-17 | ⬜ |
+| US23 | Como cuidador, quiero mi propio perfil | Personas a cargo y salud propia; el familiar solo consulta | RF-01 | ADR-022, ADR-023 | ✅ |
+| US26 | Como usuario, quiero que solo mi familia vea mis datos | Cada celular tiene su clave; se conecta otro con un código QR (reemplaza el inicio de sesión con Google) | RF-01 | ADR-022 | ✅ |
+| US30 | Como paciente o cuidador, quiero anotar síntomas y datos médicos | Pantalla de salud y por voz; últimos 30 días; falta el reporte exportable | RF-08 | ADR-023 | ✅ |
 
 ## E9. Validación y tesis (Fases 5 y 6)
 

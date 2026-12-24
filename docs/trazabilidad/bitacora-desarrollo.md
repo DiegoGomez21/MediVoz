@@ -119,6 +119,14 @@ Registro cronológico de las iteraciones del MVP. Las fechas y hashes salen de `
 - **Si no hay audífonos:** la conversación sigue por el celular, con un aviso.
 - **Pruebas:** 279 en el móvil. Falta probar con audífonos reales y en un iPhone. Ver ADR-021.
 
+## 2026-12-24 · Familias separadas, QR y salud (0.8.0)
+
+- **Acceso:** cada celular ve solo a sus personas; se conecta otro con un código QR. Ver ADR-022.
+- **Salud:** síntomas y datos médicos de cada persona, también del cuidador. Ver ADR-023.
+- **Voz:** un círculo animado distinto al escuchar, pensar y hablar, y la frase se envía cerca de un segundo antes. Ver ADR-024.
+- **Publicación:** consentimiento, política de privacidad, borrado de datos, copias y firma propia. Ver ADR-025.
+- **Pruebas:** 303 en el móvil y 461 en el backend.
+
 ## Próximos pasos
 
 1. Levantar backend y app en el dispositivo y hacer la QA manual del flujo completo, incluida la voz.

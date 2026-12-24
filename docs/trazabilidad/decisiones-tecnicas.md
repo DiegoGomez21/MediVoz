@@ -259,3 +259,35 @@ Cada decisión registra el contexto, las alternativas consideradas, lo elegido y
   - En Android, abrir el micrófono Bluetooth tarda cerca de un segundo por turno; la pantalla dice «Conectando tu micrófono...» y no «Te escucho».
   - Un aparato que solo haga llamadas y no reproduzca música (posible en el Inrico B01) puede oír a la persona, pero la respuesta saldría por el celular.
   - En Expo Go para Android no está el módulo: se usa el micrófono del celular.
+
+## ADR-022 · Cada celular ve solo a sus personas (2026-12-24)
+
+- **Contexto:** todos los instaladores comparten el mismo token, así que cualquiera con la app podía ver los datos de todas las familias.
+- **Decisión:**
+  - Cada celular recibe una clave propia la primera vez. El servidor guarda solo su huella (SHA-256); el celular la guarda cifrada. No hay cuentas ni contraseñas: un adulto mayor no tiene que escribir ninguna.
+  - Un celular se une a una persona con un permiso: la persona misma, cuidador o familiar. El servidor rechaza los cambios del familiar y responde «no existe» si la persona es de otra familia.
+  - Para conectar otro celular se muestra un código QR (u 8 letras y números) que sirve una vez, durante 15 minutos.
+  - Las personas guardadas antes de este cambio no pertenecen a ningún celular. El administrador crea su primer código con `python -m app --invite [id]` en el servidor (24 horas).
+- **Consecuencias:**
+  - La versión 0.7.0 y anteriores dejan de funcionar al publicar este servidor.
+  - Quien pierde su único celular necesita que el administrador le cree un código.
+  - El inicio de sesión con Google (US26) deja de ser necesario para separar los datos.
+
+## ADR-023 · Síntomas y datos médicos (2026-12-24)
+
+- **Decisión:** cada persona tiene síntomas (qué, qué tan fuerte, nota, fecha) y datos médicos opcionales. El cuidador puede llevar los suyos aparte de los de quienes cuida. También se anotan hablando.
+- **Límite:** MediVoz anota y muestra; no diagnostica. Ante señales de urgencia dice que se llame al 123.
+
+## ADR-024 · Final de la frase según cómo habla la persona (2026-12-24)
+
+- **Contexto:** esperar siempre 2,5 s en silencio (ADR-016) hacía lenta la conversación.
+- **Decisión:** la frase termina con 1,5 s de silencio. Si la persona ya hizo una pausa de 0,7 s o más entre palabras, MediVoz espera 2,5 s. En Ajustes se elige esperar poco, normal o mucho.
+- **Medición:** en Chrome, desde que se calla hasta que se envía el audio: 1,8 s, contando el cierre de la grabación. Falta medir con personas.
+- **Consecuencia:** quien hace su primera pausa larga después de hablar seguido puede quedar cortado; para esa persona está «Mucho».
+
+## ADR-025 · Consentimiento, firma y copias (2026-12-24)
+
+- **Consentimiento:** nada se guarda ni se envía antes de aceptar. Se puede aceptar sin enviar la voz; en ese caso el servidor también rechaza las grabaciones. La política está en `/privacidad`.
+- **Firma:** los instaladores usan una llave propia, fuera del repositorio (`~/medivoz-firma` o `MEDIVOZ_SIGNING_DIR`). Si se pierde, no se puede actualizar la app instalada. Pasar de la llave de pruebas a esta obliga a desinstalar una vez.
+- **Copias:** el servidor guarda copias de la base en `MEDIVOZ_BACKUP_DIR`. Están en el mismo servidor: no protegen si se pierde la máquina.
+- **Pendiente:** revisión legal de la política (Ley 1581) y aval de la universidad.

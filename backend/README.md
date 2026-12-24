@@ -109,7 +109,9 @@ curl http://<MEDIVOZ_BIND>:8000/health
 ```
 
 - La base SQLite vive en el volumen `medivoz-data` (`/data/medivoz.db`), así que sobrevive a reconstrucciones.
-- La API todavía no tiene login (US26). Por eso solo escucha en `MEDIVOZ_BIND`: `127.0.0.1` o la IP de Tailscale del servidor (`tailscale ip -4`). No la publiques en `0.0.0.0` hasta tener login.
+- Cada celular tiene su propia clave (`X-Device-Token`, ADR-022) y ve solo a sus personas. `MEDIVOZ_API_TOKEN` sigue siendo la puerta general: defínelo siempre que la API sea pública.
+- Personas guardadas antes de la 0.8.0, o quien perdió su único celular: `python -m app --invite` lista las personas y `python -m app --invite <id>` crea un código de 24 horas.
+- `MEDIVOZ_BACKUP_DIR` guarda copias de la base (`/data/backups` en el contenedor). `MEDIVOZ_CONTACT_EMAIL` es el contacto que muestra `/privacidad`.
 - Las claves van solo en `.env` del servidor, nunca en la app ni en el repositorio.
 
 ### Cambiar de modelo de IA

@@ -62,3 +62,7 @@ npm test -- --runInBand
 - al encender el celular, hace sonar las tomas de las ultimas dos horas que pasaron mientras estaba apagado.
 
 Expo lo enlaza solo al ejecutar `npx expo prebuild`. En Expo Go no existe: alli los avisos llegan, pero sin esas dos cosas. Para probarlo hace falta el instalador.
+
+## Firma del instalador de Android
+
+`plugins/withReleaseSigning.js` firma con la llave de `~/medivoz-firma` (o `MEDIVOZ_SIGNING_DIR`): `medivoz.jks` y `firma.properties` (`storeFile`, `storePassword`, `keyAlias`). Sin esa carpeta la compilacion de publicacion falla. No va en el repositorio; guarda una copia en otro lugar, porque sin ella no se puede actualizar la app instalada.
