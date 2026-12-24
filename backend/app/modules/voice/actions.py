@@ -106,6 +106,19 @@ def register_dose(db: Session, medication: Medication | None, now: datetime | No
     return True, message
 
 
+def register_alarm(db: Session, reminders: list[Reminder], now: datetime) -> str:
+    """Every dose of an alarm that several medicines share."""
+    pending = [reminder for reminder in reminders if _is_pending(reminder)]
+    if not pending:
+        return "Ya tenías registradas esas tomas. No desconté nada."
+    for reminder in pending:
+        reminders_service.mark_taken(db, reminder.id, now.date())
+        db.refresh(reminder.medication)
+    message = f"Listo, registré {join([medication_label(reminder.medication) for reminder in pending])}."
+    low = [reminder.medication.name for reminder in pending if reminder.medication.is_stock_low]
+    return f"{message} Atención: {'queda' if len(low) == 1 else 'quedan'} pocas unidades de {join(low)}." if low else message
+
+
 def skip_dose(db: Session, medication: Medication, now: datetime) -> tuple[bool, str]:
     pending = [reminder for reminder in _today_of(db, medication, now.date()) if _is_pending(reminder)]
     if not pending:

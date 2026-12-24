@@ -387,6 +387,72 @@ def test_the_rules_also_know_the_alarm(client: TestClient, monkeypatch: pytest.M
     assert statuses(client) == {"08:00": "taken", "13:00": "pending"}
 
 
+def alarm_of_three(client: TestClient) -> list[int]:
+    for name in ("Losartán", "Metformina", "Omeprazol"):
+        client.post("/medications", json={"name": name, "dose_label": "50 mg", "stock_quantity": 10, "schedule": {"frequency_type": "times_per_day", "frequency_value": 1, "times": ["08:00"]}})
+    return [reminder["id"] for reminder in client.get("/reminders/today").json()]
+
+
+def answer_group(client: TestClient, text: str, ids: list[int], allow_ai: bool = True):
+    messages = [{"role": "assistant", "text": "Hora de tus 3 medicinas. ¿Ya las tomaste?"}, {"role": "user", "text": text}]
+    return client.post("/voice/chat", json={"messages": messages, "allow_ai": allow_ai, "alarm_reminder_id": ids[0], "alarm_reminder_ids": ids}).json()
+
+
+def taken_today(client: TestClient) -> list[str]:
+    return [reminder["medication"]["name"] for reminder in client.get("/reminders/today").json() if reminder["today_status"] == "taken"]
+
+
+def test_the_model_records_every_medicine_of_the_alarm_at_once(client: TestClient, provider, monkeypatch: pytest.MonkeyPatch):
+    at(monkeypatch, 8, 5)
+    replies, requests = provider
+    ids = alarm_of_three(client)
+    replies += [call("registrar_alarma"), say("Listo, registré las tres.")]
+
+    response = answer_group(client, "sí, ya me las tomé", ids)
+
+    assert "Losartán 50 mg, Metformina 50 mg y Omeprazol 50 mg" in requests[0]["body"]["messages"][0]["content"]
+    assert taken_today(client) == ["Losartán", "Metformina", "Omeprazol"]
+    assert response["actions"] == ["registrar_toma"]
+
+
+def test_the_alarm_is_not_recorded_when_nobody_said_it_was_taken(client: TestClient, provider, monkeypatch: pytest.MonkeyPatch):
+    at(monkeypatch, 8, 5)
+    replies, _ = provider
+    ids = alarm_of_three(client)
+    replies += [call("registrar_alarma"), say("¿Ya las tomaste?")]
+
+    assert answer_group(client, "todavía no", ids)["actions"] == []
+    assert taken_today(client) == []
+
+
+def test_recording_the_whole_alarm_is_only_offered_with_several_medicines(client: TestClient, provider):
+    replies, requests = provider
+    create_losartan(client, times=["08:00"])
+    replies += [say("Hola.")]
+
+    answer_alarm(client, "hola", alarm_of(client))
+
+    assert "registrar_alarma" not in [tool["function"]["name"] for tool in requests[0]["body"]["tools"]]
+
+
+@pytest.mark.parametrize(
+    ("text", "taken"),
+    [
+        ("ya me las tomé", ["Losartán", "Metformina", "Omeprazol"]),
+        ("ya me tomé el losartán", ["Losartán"]),
+        ("ya me las tomé menos la metformina", []),
+    ],
+)
+def test_the_rules_record_the_whole_alarm_or_the_one_named(client: TestClient, monkeypatch: pytest.MonkeyPatch, text: str, taken: list[str]):
+    at(monkeypatch, 8, 5)
+    ids = alarm_of_three(client)
+
+    response = answer_group(client, text, ids, allow_ai=False)
+
+    assert taken_today(client) == taken
+    assert response["success"] is bool(taken)
+
+
 def test_a_failure_after_acting_reports_what_was_done_and_does_not_repeat_it(client: TestClient, provider):
     replies, _ = provider
     medication = create_losartan(client, stock=10)

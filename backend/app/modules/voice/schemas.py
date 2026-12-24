@@ -50,6 +50,8 @@ class VoiceChatRequest(BaseModel):
     allow_ai: bool = False
     # The dose whose alarm the person is answering, so "ya me la tomé" needs no name.
     alarm_reminder_id: int | None = None
+    # Every dose of that alarm, when several medicines share the hour.
+    alarm_reminder_ids: list[int] = Field(default_factory=list, max_length=100)
 
     @field_validator("messages")
     @classmethod

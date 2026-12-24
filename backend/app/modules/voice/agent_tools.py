@@ -187,6 +187,14 @@ TOOLS = [
 ]
 SNOOZE = _tool(SNOOZE_TOOL, "Vuelve a sonar la alarma en 10 minutos. Úsala si la persona pide más tiempo o que se lo recuerden luego.")
 
+# With several medicines in the alarm, one call records them all: asking the model for one call each, it could skip some.
+REGISTER_ALARM_TOOL = "registrar_alarma"
+REGISTER_ALARM = _tool(
+    REGISTER_ALARM_TOOL,
+    "Registra como tomadas todas las medicinas de la alarma que está sonando. Úsala si dice que ya se las tomó, sin nombrar una. "
+    "Si solo tomó algunas, usa registrar_toma con cada una de las que sí tomó.",
+)
+
 
 def _known(db: Session) -> list[Medication]:
     return medications_service.list_medications(db)
@@ -226,11 +234,12 @@ def _list(db: Session) -> str:
     return "\n".join(lines)
 
 
-def situation(db: Session, now: datetime, alarm: Reminder | None) -> str:
+def situation(db: Session, now: datetime, alarms: list[Reminder]) -> str:
     """What the person has and how today is going. With it the model answers questions without spending a round on a tool."""
     parts = [_list(db), actions.today_reminders(db, now)[1], actions.next_dose(db, now)[1]]
-    if alarm is not None:
-        parts.append(f"Acaba de sonar la alarma de {actions.medication_label(alarm.medication)} de las {alarm.time_of_day}: la persona la está contestando.")
+    if alarms:
+        names = actions.join([actions.medication_label(alarm.medication) for alarm in alarms])
+        parts.append(f"Acaba de sonar la alarma de {names} de las {alarms[0].time_of_day}: la persona la está contestando.")
     return "\n".join(parts)
 
 

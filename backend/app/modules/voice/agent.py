@@ -24,7 +24,7 @@ from sqlalchemy.orm import Session
 from app.modules.medications import service as medications_service
 from app.modules.reminders import service as reminders_service
 from app.modules.reminders.models import Reminder
-from app.modules.voice import agent_tools, nlp, repository, service
+from app.modules.voice import actions, agent_tools, nlp, repository, service
 from app.modules.voice.llm_fallback import _post_json, openai_headers, take_daily_quota
 from app.modules.voice.schemas import VoiceChatMessage, VoiceChatResponse, VoicePending
 
@@ -155,6 +155,10 @@ def _only_asks(text: str) -> bool:
     return len(others) < len(sentences) and len(_words(" ".join(others))) <= 1
 
 
+# "Todas menos la metformina": the rules cannot tell which ones, so they ask.
+EXCEPT_WORDS = {"menos", "excepto", "salvo", "falto", "faltaron"}
+
+
 def _says_taken(text: str, asked_if_taken: bool) -> bool:
     """Whether the person said the dose was taken, or answered a question about it. "¿Ya me la tomé?" does not count."""
     said = _words(re.sub(r"¿[^?]*\?", " ", text))
@@ -184,11 +188,12 @@ def system_prompt(now: datetime, situation: str = "") -> str:
 class _Run:
     """One conversation turn: runs the tools the model asks for and keeps what they changed."""
 
-    def __init__(self, db: Session, messages: list[VoiceChatMessage], now: datetime, alarm: Reminder | None = None):
+    def __init__(self, db: Session, messages: list[VoiceChatMessage], now: datetime, alarms: list[Reminder] | None = None):
+        self.alarms = alarms or []
         self.db, self.now, self.turn = db, now, Turn(text="")
         # What each change answered: if the provider fails afterwards, this is the reply.
         self.done: list[str] = []
-        self.tools = [*agent_tools.TOOLS, agent_tools.SNOOZE] if alarm else agent_tools.TOOLS
+        self.tools = [*agent_tools.TOOLS, *([agent_tools.SNOOZE] if self.alarms else []), *([agent_tools.REGISTER_ALARM] if len(self.alarms) > 1 else [])]
         # What came before the last saved change is closed. Sent as chat turns, the model did it again (it added the same
         # purchase twice); from there on it is the request being built, and hiding that made it forget the name just said.
         start = max((i + 1 for i, message in enumerate(messages) if _saved(message)), default=0)
@@ -197,7 +202,7 @@ class _Run:
         closed, opened = messages[:start], messages[start:]
         self.history = [{"role": message.role, "content": message.text} for message in opened]
         self.answers = [message.text for message in messages if message.role == "assistant"]
-        self.system = system_prompt(now, agent_tools.situation(db, now, alarm))
+        self.system = system_prompt(now, agent_tools.situation(db, now, self.alarms))
         if closed:
             said = "\n".join(f"{'Persona' if message.role == 'user' else 'Tú'}: {message.text}" for message in closed)
             self.system += (
@@ -237,12 +242,18 @@ class _Run:
             return agent_tools.ToolResult("Los argumentos no son un JSON válido.", True)
         if name == agent_tools.END_TOOL and not self.goodbye:
             return agent_tools.ToolResult("La persona no se ha despedido: no termines la llamada y sigue atendiéndola.", True)
+        whole_alarm = name == agent_tools.REGISTER_ALARM_TOOL and len(self.alarms) > 1
+        if whole_alarm:
+            name = "registrar_toma"  # The same rules, and what the app hears back.
         if name in agent_tools.DATA_TOOLS and self.only_asks:
             return agent_tools.ToolResult("La persona solo hizo una pregunta: no cambies nada y contéstale.", True)
         if name == "registrar_toma" and not self.says_taken:
             return agent_tools.ToolResult("La persona no dijo que ya la tomó: no la registres. Contéstale o pregúntale si ya la tomó.", True)
         args["confirmado"] = args.get("confirmado") is True and self.said_yes
-        result = agent_tools.run_tool(self.db, name, args, self.now, self.said)
+        if whole_alarm:
+            result = agent_tools.ToolResult(actions.register_alarm(self.db, self.alarms, self.now))
+        else:
+            result = agent_tools.run_tool(self.db, name, args, self.now, self.said)
         if name == agent_tools.END_TOOL:
             self.turn.end = True
         elif name in agent_tools.DATA_TOOLS | {agent_tools.SNOOZE_TOOL} and not result.is_error:
@@ -352,9 +363,9 @@ def _run_openai(run: _Run, config: AgentConfig) -> Turn:
     raise AgentUnavailable("too many tool rounds")
 
 
-def converse(db: Session, messages: list[VoiceChatMessage], config: AgentConfig, now: datetime | None = None, alarm: Reminder | None = None) -> Turn:
+def converse(db: Session, messages: list[VoiceChatMessage], config: AgentConfig, now: datetime | None = None, alarms: list[Reminder] | None = None) -> Turn:
     """One agent turn. Raises when the provider fails before changing anything; the caller decides the fallback."""
-    run = _Run(db, messages, now or datetime.now(), alarm)
+    run = _Run(db, messages, now or datetime.now(), alarms)
     try:
         return (_run_openai if config.provider == "openai" else _run_anthropic)(run, config)
     except Exception as error:
@@ -371,19 +382,31 @@ def _log_failure(error: Exception) -> None:
     logger.warning("Voice agent unavailable: %s%s", type(error).__name__, status)
 
 
-def _alarm_reminder(db: Session, reminder_id: int | None) -> Reminder | None:
+def _alarm_reminders(db: Session, reminder_ids: list[int | None]) -> list[Reminder]:
     # Among today's reminders of this profile: an old or foreign id is ignored.
-    return next((reminder for reminder in reminders_service.list_today_reminders(db) if reminder.id == reminder_id), None) if reminder_id else None
+    return [reminder for reminder in reminders_service.list_today_reminders(db) if reminder.id in reminder_ids] if any(reminder_ids) else []
 
 
-def run_chat(db: Session, messages: list[VoiceChatMessage], allow_ai: bool, alarm_reminder_id: int | None = None) -> VoiceChatResponse:
+def _answer_whole_alarm(db: Session, text: str, alarms: list[Reminder], now: datetime) -> VoiceChatResponse | None:
+    """"Ya me las tomé" without AI. None when the person named a medicine: the rules handle that one."""
+    if len(alarms) < 2 or nlp.interpret(text, []).intent != nlp.REGISTER_DOSE:
+        return None
+    if not _words(text).isdisjoint(EXCEPT_WORDS):
+        return VoiceChatResponse(response_text="Dime una por una cuáles tomaste, por ejemplo: «ya tomé la metformina».", success=False, resolved_by="rules")
+    known = [nlp.KnownMedication(id=medication.id, name=medication.name) for medication in medications_service.list_medications(db)]
+    if nlp.interpret(text, known).medication is not None:
+        return None
+    return VoiceChatResponse(response_text=actions.register_alarm(db, alarms, now), success=True, resolved_by="rules", actions=["registrar_toma"])
+
+
+def run_chat(db: Session, messages: list[VoiceChatMessage], allow_ai: bool, alarm_reminder_ids: list[int | None] | None = None) -> VoiceChatResponse:
     now = datetime.now()
-    alarm = _alarm_reminder(db, alarm_reminder_id)
+    alarms = _alarm_reminders(db, alarm_reminder_ids or [])
     config = AgentConfig.from_env()
     limit = int(os.getenv("MEDIVOZ_AGENT_DAILY_LIMIT", DEFAULT_DAILY_LIMIT))
     if allow_ai and config.is_configured() and take_daily_quota(_usage, limit, date.today()):
         try:
-            turn = converse(db, messages, config, now, alarm)
+            turn = converse(db, messages, config, now, alarms)
         except Exception as error:  # Network, timeout, credits, refusal or SDK errors: the rules answer instead.
             _log_failure(error)
         else:
@@ -393,9 +416,12 @@ def run_chat(db: Session, messages: list[VoiceChatMessage], allow_ai: bool, alar
             )
 
     text = messages[-1].text
+    answer = _answer_whole_alarm(db, text, alarms, now)
+    if answer is not None:
+        return answer
     pending = None
-    if alarm is not None and nlp.interpret(text, []).intent == nlp.REGISTER_DOSE:
-        pending = VoicePending(intent=nlp.REGISTER_DOSE, slot="medication", medication_id=alarm.medication_id)
+    if len(alarms) == 1 and nlp.interpret(text, []).intent == nlp.REGISTER_DOSE:
+        pending = VoicePending(intent=nlp.REGISTER_DOSE, slot="medication", medication_id=alarms[0].medication_id)
     result = service.execute_command(db, text, now, pending)
-    actions = [result.intent] if result.success and result.intent in agent_tools.DATA_TOOLS else []
-    return VoiceChatResponse(response_text=result.response_text, success=result.success, resolved_by="rules", actions=actions)
+    done = [result.intent] if result.success and result.intent in agent_tools.DATA_TOOLS else []
+    return VoiceChatResponse(response_text=result.response_text, success=result.success, resolved_by="rules", actions=done)

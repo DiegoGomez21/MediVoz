@@ -25,7 +25,7 @@ def run_voice_command(command_in: VoiceCommandRequest, db: Session = Depends(get
 
 @router.post("/chat", response_model=VoiceChatResponse)
 def run_voice_chat(chat_in: VoiceChatRequest, db: Session = Depends(get_db)):
-    return agent.run_chat(db, chat_in.messages, chat_in.allow_ai, chat_in.alarm_reminder_id)
+    return agent.run_chat(db, chat_in.messages, chat_in.allow_ai, chat_in.alarm_reminder_ids or [chat_in.alarm_reminder_id])
 
 
 @router.get("/metrics", response_model=VoiceMetrics)
