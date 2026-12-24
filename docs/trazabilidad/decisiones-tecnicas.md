@@ -291,3 +291,12 @@ Cada decisión registra el contexto, las alternativas consideradas, lo elegido y
 - **Firma:** los instaladores usan una llave propia, fuera del repositorio (`~/medivoz-firma` o `MEDIVOZ_SIGNING_DIR`). Si se pierde, no se puede actualizar la app instalada. Pasar de la llave de pruebas a esta obliga a desinstalar una vez.
 - **Copias:** el servidor guarda copias de la base en `MEDIVOZ_BACKUP_DIR`. Están en el mismo servidor: no protegen si se pierde la máquina.
 - **Pendiente:** revisión legal de la política (Ley 1581) y aval de la universidad.
+
+## ADR-026 · Tomas sin internet (2026-12-24)
+
+- **Contexto:** sin conexión, la app no mostraba las tomas del día ni dejaba registrarlas.
+- **Decisión:** el celular guarda una copia de las personas, las medicinas, los horarios y las tomas de hoy (`mobile/src/api/offline.js`). Cada registro queda primero en una lista en el celular y se envía en orden (`pendingDoses.js`). Si el día cambió, el de hoy se arma con los horarios guardados.
+- **Hora real:** el celular dice hace cuántos segundos se registró (`?ago=`), no la hora, porque su reloj puede estar mal. El servidor acepta hasta 30 días.
+- **Choques:** si otra persona registró la misma toma después, se conserva el registro más reciente.
+- **Privacidad:** «Usar sin internet» viene encendido y se explica al aceptar (versión 2 del consentimiento, que se vuelve a pedir). Al apagarlo, o al desconectar el celular, se borra la copia. Las tomas pendientes no llevan nombres.
+- **Límites:** agregar o cambiar medicinas, anotar síntomas y hablar con MediVoz siguen necesitando internet. Un cambio hecho desde otro celular no se ve hasta volver a tener conexión; por eso el aviso dice a qué hora se guardó la copia. La copia no se cifra aparte: la protege Android, que no deja que otras apps la lean.

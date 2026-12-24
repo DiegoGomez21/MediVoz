@@ -5,7 +5,8 @@ import { onDataChanged } from "../../api/client";
 import { getProfile, otherPersonOf, subscribeProfile } from "../../profile/profileStore";
 import { getSettings } from "../../settings/settingsStore";
 import { formatUnits, unitOf } from "../../utils/format";
-import { getProfiles } from "../profiles/profilesService";
+import { isScheduledOn } from "../../utils/schedule";
+import { getPeople } from "../profiles/profilesService";
 import { speak } from "../voice/voiceService";
 import { showToast } from "../../feedback/toastStore";
 import { requestAlarmCall } from "./alarmCall";
@@ -27,26 +28,8 @@ export const MAX_SCHEDULED = Platform.OS === "android" ? 200 : 60;
 export const TEST_ALERT_SECONDS = 15;
 const RESYNC_DELAY_MS = 1000;
 
-function parseIsoDate(text) {
-  const [year, month, day] = text.split("-").map(Number);
-  return new Date(year, month - 1, day);
-}
-
 function startOfDay(date) {
   return new Date(date.getFullYear(), date.getMonth(), date.getDate());
-}
-
-// Same rule as Reminder.is_scheduled_on in the backend.
-export function isScheduledOn(reminder, day) {
-  const start = reminder.start_date ? parseIsoDate(reminder.start_date) : null;
-  if (start && day < start) return false;
-  if (reminder.end_date && day > parseIsoDate(reminder.end_date)) return false;
-  if (reminder.interval_days) {
-    const elapsed = Math.round((day - (start ?? day)) / 86400000);
-    return elapsed % reminder.interval_days === 0;
-  }
-  const isoWeekday = day.getDay() || 7;
-  return reminder.days_of_week.includes(isoWeekday);
 }
 
 function doseBody(reminder, other) {
@@ -185,7 +168,7 @@ export async function syncDoseNotifications(now = new Date()) {
   }
   if (!(await ensureSetup())) return 0;
   // El cuidador recibe las alarmas de todas las personas que cuida, no solo de la que abrió de último.
-  const people = role === "caregiver" ? (await getProfiles()).filter((person) => person.role !== "family") : [undefined];
+  const people = role === "caregiver" ? (await getPeople()).filter((person) => person.role !== "family") : [undefined];
   const plans = await Promise.all(people.map((person) => planFor(person, now)));
   const handledToday = new Set(plans.flatMap((item) => item.handled));
   const plan = plans.flatMap((item) => item.plan).sort((a, b) => a.date - b.date).slice(0, MAX_SCHEDULED);

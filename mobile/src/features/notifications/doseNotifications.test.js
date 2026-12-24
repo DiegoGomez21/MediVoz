@@ -206,7 +206,7 @@ function response(actionIdentifier) {
 test("'Ya la tomé' records the dose", async () => {
   await handleDoseResponse(response(ACTION_TAKE), NOW);
 
-  expect(postJson).toHaveBeenCalledWith("/reminders/4/taken");
+  expect(postJson.mock.calls.map(([path]) => path)).toEqual(["/reminders/4/taken"]);
 });
 
 test("'Posponer' repeats the alert ten minutes later and records it", async () => {
@@ -215,7 +215,7 @@ test("'Posponer' repeats the alert ten minutes later and records it", async () =
   const [{ content, trigger }] = Notifications.scheduleNotificationAsync.mock.calls[0];
   expect(content).toMatchObject({ title: "Hora de tu Losartán", data: { reminderId: 4, snoozed: true } });
   expect(trigger.date).toEqual(new Date(2026, 11, 17, 9, 10));
-  expect(postJson).toHaveBeenCalledWith("/reminders/4/snoozed");
+  expect(postJson.mock.calls.map(([path]) => path)).toEqual(["/reminders/4/snoozed"]);
 });
 
 test("'Posponer' still repeats the alert without connection", async () => {
@@ -402,7 +402,7 @@ describe("answering an alert when Android had closed the app", () => {
 
     await start(answer(ACTION_TAKE));
 
-    expect(postJson.mock.calls).toEqual([["/reminders/4/taken"]]);
+    expect(postJson.mock.calls.map(([path]) => path)).toEqual(["/reminders/4/taken"]);
     expect(getToast().message).toBe("Toma registrada");
     // Without this, opening the app again would answer the same alert again.
     expect(Notifications.clearLastNotificationResponse).toHaveBeenCalled();
@@ -418,7 +418,7 @@ describe("answering an alert when Android had closed the app", () => {
   });
 
   it("says so when the dose could not be saved", async () => {
-    postJson.mockRejectedValueOnce(new Error("No hay conexión con MediVoz."));
+    postJson.mockRejectedValueOnce(Object.assign(new Error("Eso ya no está guardado"), { status: 404 }));
 
     await start({ ...answer(ACTION_TAKE), notification: { request: { ...answer().notification.request, identifier: "alert-3" } } });
 

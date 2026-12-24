@@ -2,6 +2,7 @@ import { Text, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 
 import { Button } from "../../components/Button";
+import { OfflineNotice } from "../../components/OfflineNotice";
 import { PressableScale } from "../../components/PressableScale";
 import { Notice, Screen } from "../../components/Screen";
 import { notifySuccess } from "../../feedback/haptics";
@@ -112,6 +113,7 @@ export function CaregiverScreen({ onOpenPerson, onAddPerson, onStartOwnHealth })
   return (
     <Screen eyebrow={formatToday()} title={people ? headline(people, now) : viewModel.errorMessage ? "No pudimos cargar las tomas de hoy" : "Cargando..."}>
       {viewModel.errorMessage ? <Notice onRetry={viewModel.load}>{viewModel.errorMessage}</Notice> : null}
+      <OfflineNotice />
       {(people ?? []).map((person) => <PersonCard isBusy={viewModel.busyPersonId === person.id} key={person.id} now={now} onOpen={onOpenPerson} onTaken={take} person={person} />)}
       {people ? <Button accessibilityLabel="Agregar otra persona" icon="person-add-outline" onPress={onAddPerson} style={styles.add} title="Agregar otra persona" variant="inverse" /> : null}
       {people && !people.some(isOwn) ? <Button accessibilityLabel="Llevar mi propia salud" icon="pulse" onPress={onStartOwnHealth} title="Llevar mi propia salud" variant="inverse" /> : null}

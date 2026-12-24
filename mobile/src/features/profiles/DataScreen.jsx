@@ -2,13 +2,15 @@ import { useCallback, useEffect, useState } from "react";
 import { Linking, Text, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 
+import { setOfflineEnabled } from "../../api/offline";
 import { Button, ConfirmButton } from "../../components/Button";
-import { SegmentedControl } from "../../components/Controls";
+import { SegmentedControl, SwitchRow } from "../../components/Controls";
 import { PressableScale } from "../../components/PressableScale";
 import { Notice, Screen, Surface } from "../../components/Screen";
 import { notifySuccess } from "../../feedback/haptics";
 import { showToast } from "../../feedback/toastStore";
 import { useProfile } from "../../profile/profileStore";
+import { useSettings } from "../../settings/settingsStore";
 import { makeStyles, useTheme } from "../../theme";
 import { formatLongDate } from "../../utils/format";
 import { useHardwareBack } from "../../utils/useHardwareBack";
@@ -46,6 +48,7 @@ export function DataScreen({ onBack }) {
   const theme = useTheme();
   const styles = useStyles();
   const { profileId } = useProfile();
+  const { offlineEnabled } = useSettings();
   const [selectedId, setSelectedId] = useState(profileId);
   const [people, setPeople] = useState([]);
   const [phones, setPhones] = useState(null);
@@ -204,6 +207,15 @@ export function DataScreen({ onBack }) {
           ))}
         </Surface>
       ) : null}
+
+      <Surface style={styles.group}>
+        <SwitchRow
+          description={offlineEnabled ? "Las medicinas y las tomas quedan guardadas en este celular. Puedes verlas y registrar tomas sin conexión." : "En este celular no se guarda nada. Sin internet no verás las tomas."}
+          label="Usar sin internet"
+          onValueChange={setOfflineEnabled}
+          value={offlineEnabled}
+        />
+      </Surface>
 
       <Surface style={styles.group}>
         <Button accessibilityLabel="Leer la política de privacidad" icon="document-text-outline" onPress={() => Linking.openURL(PRIVACY_URL)} title="Privacidad" variant="secondary" />

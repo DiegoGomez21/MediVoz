@@ -1,11 +1,22 @@
 import { API_URL, deleteRequest, getJson, patchJson, postJson } from "../../api/client";
+import { clearSaved, readThrough } from "../../api/offline";
 import { forgetProfile, roleFor, setProfile } from "../../profile/profileStore";
+import { keepPendingOf } from "../reminders/pendingDoses";
 
 export const PRIVACY_URL = `${API_URL}/privacidad`;
 
 /** Las personas que ve este celular; `role` es lo que puede hacer con cada una. */
-export function getProfiles() {
-  return getJson("/profiles");
+export async function getProfiles(timeoutMs) {
+  const people = await getJson("/profiles", undefined, timeoutMs);
+  const ids = people.map((person) => person.id);
+  // En el celular no queda nada de quien se borró o se desconectó.
+  await Promise.all([clearSaved(ids), keepPendingOf(ids)]).catch(() => {});
+  return people;
+}
+
+/** Lo mismo para mirar el día y programar alarmas: sin internet, las personas guardadas en el celular. */
+export function getPeople() {
+  return readThrough("/profiles", "all", getProfiles);
 }
 
 /** `role`: "patient" si la persona es quien tiene este celular, "caregiver" si la cuida. */

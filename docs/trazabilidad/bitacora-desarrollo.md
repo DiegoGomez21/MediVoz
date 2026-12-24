@@ -143,6 +143,13 @@ Registro cronológico de las iteraciones del MVP. Las fechas y hashes salen de `
 - **Celulares modestos:** con 3 GB de memoria o menos, MediVoz empieza en «Equilibrado», sin movimiento ni sombras: ya escuchando gasta 0,4 s de cada 10, frente a 2,6 s en «Fluido»; durante el saludo hablado gasta casi igual. La mayor parte es dibujo, que en un celular real hace la tarjeta gráfica. Las pantallas ya no se vuelven a dibujar si llegó lo mismo.
 - **Pruebas:** 309 en el móvil y 471 en el backend. Falta medir en un celular real de gama baja.
 
+## 2026-12-24 · Hoy sin internet (0.9.0)
+
+- **Hoy, Medicinas y la vista del cuidador** se abren sin conexión con lo último guardado y dicen a qué hora se guardó.
+- **Registrar sin internet:** «Ya me la tomé», «No la tomo hoy», posponer y deshacer funcionan sin conexión, también desde la alarma. Se envían solos al volver el internet, con la hora real. Ver ADR-026.
+- **Elegir:** «Usar sin internet», en «Mis datos y celulares», guarda la copia en el celular o la borra.
+- **Pruebas:** 322 en el móvil y 480 en el backend.
+
 ## Próximos pasos
 
 1. Levantar backend y app en el dispositivo y hacer la QA manual del flujo completo, incluida la voz.

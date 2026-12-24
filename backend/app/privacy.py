@@ -29,6 +29,7 @@ h1{{font-size:1.9rem;line-height:1.2}}h2{{margin-top:2.2rem;font-size:1.3rem}}li
 <li>Qué celulares están conectados a cada persona. De cada celular solo se guarda una clave cifrada, no su número ni su ubicación.</li>
 <li>Cuántas veces se usa cada función de voz, sin nombres ni lo que se dijo.</li>
 </ul>
+<p>Para que funcione sin internet, cada celular conectado guarda además una copia de los nombres, las medicinas, los horarios y las tomas del día que ve. Las tomas que registres sin internet esperan en el celular y se envían cuando vuelve la conexión. Si no quieres esa copia, apaga «Usar sin internet» en Ajustes, «Mis datos y celulares», y se borra.</p>
 <p>Los datos de salud son sensibles. Tú decides cuáles escribir, y MediVoz no guarda ninguno antes de que aceptes al empezar.</p>
 
 <h2>Tu voz y tus órdenes médicas</h2>
@@ -49,7 +50,7 @@ h1{{font-size:1.9rem;line-height:1.2}}h2{{margin-top:2.2rem;font-size:1.3rem}}li
 <li>Toca «Mis datos y celulares».</li>
 <li>Toca «Borrar todos los datos» y confirma.</li>
 </ol>
-<p>Se borran los datos de la persona elegida; si llevas varias, repítelo con cada una. Desaparecen de inmediato de todos los celulares. Siguen hasta 14 días en las copias de seguridad del servidor, que después se eliminan solas. Queda solo la clave cifrada de tu celular, sin tu nombre.</p>
+<p>Se borran los datos de la persona elegida; si llevas varias, repítelo con cada una. Desaparecen de inmediato del servidor y de este celular, y de los demás en cuanto abran MediVoz con internet. Siguen hasta 14 días en las copias de seguridad del servidor, que después se eliminan solas. Queda solo la clave cifrada de tu celular, sin tu nombre.</p>
 
 <h2>Tus derechos</h2>
 <p>Según la Ley 1581 de 2012 puedes conocer, corregir y borrar tus datos, y retirar tu autorización. {contact} También puedes presentar una queja ante la Superintendencia de Industria y Comercio.</p>

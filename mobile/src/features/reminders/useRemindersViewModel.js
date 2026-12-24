@@ -3,6 +3,7 @@ import { AppState } from "react-native";
 
 import { onDataChanged } from "../../api/client";
 import { keepIfSame, recall, remember, seenKey } from "../../api/lastSeen";
+import { useOffline } from "../../api/offline";
 import { useRetry } from "../../utils/useRetry";
 import { getMedications } from "../medications/medicationsService";
 import {
@@ -27,6 +28,7 @@ export function useRemindersViewModel() {
   // Distingue "no hay tomas" de "no se pudieron cargar".
   const [hasLoaded, setHasLoaded] = useState(Boolean(lastSeen));
   const [errorMessage, setErrorMessage] = useState(null);
+  const { savedAt, pending } = useOffline();
   const isActing = useRef(false);
 
   const fetchEverything = useCallback(async () => {
@@ -115,7 +117,7 @@ export function useRemindersViewModel() {
       void refresh();
     }
   }, [refresh]);
-  useRetry(errorMessage, refreshIfIdle);
+  useRetry(Boolean(errorMessage || savedAt || pending), refreshIfIdle);
 
   // Una toma registrada desde la alarma, o abrir la app al otro día, también cambia lo que se ve.
   useEffect(() => {

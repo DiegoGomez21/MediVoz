@@ -8,7 +8,7 @@ import { makeStyles, useTheme } from "../../theme";
 import { PRIVACY_URL } from "../profiles/profilesService";
 
 const POINTS = [
-  { icon: "medkit-outline", title: "Datos de salud", text: "MediVoz guarda las medicinas, las tomas, los síntomas y los datos médicos que escribas. Los ven los celulares que tú conectes y quienes administran el servidor. Puedes borrarlos cuando quieras." },
+  { icon: "medkit-outline", title: "Datos de salud", text: "MediVoz guarda las medicinas, las tomas, los síntomas y los datos médicos que escribas. Los ven los celulares que tú conectes y quienes administran el servidor. Puedes borrarlos cuando quieras. También queda una copia de las medicinas y las tomas en este celular, para usarlas sin internet; puedes apagarla en Ajustes." },
   { icon: "mic-outline", title: "Tu voz", text: "Para entenderte, MediVoz envía lo que dices, tus medicinas y tus síntomas a un servicio de inteligencia artificial (OpenCode) que puede estar fuera de Colombia. También las órdenes médicas que elijas. MediVoz no guarda la grabación." },
   { icon: "alert-circle-outline", title: "No reemplaza a tu médico", text: "En una emergencia, llama al 123." }
 ];

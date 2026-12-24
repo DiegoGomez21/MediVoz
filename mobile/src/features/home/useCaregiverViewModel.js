@@ -2,8 +2,9 @@ import { useCallback, useEffect, useState } from "react";
 import { AppState } from "react-native";
 
 import { onDataChanged } from "../../api/client";
+import { useOffline } from "../../api/offline";
 import { useRetry } from "../../utils/useRetry";
-import { getProfiles } from "../profiles/profilesService";
+import { getPeople } from "../profiles/profilesService";
 import { getTodayReminders, markReminderTaken, undoReminderDose } from "../reminders/remindersService";
 
 /** El día de cada persona que cuida: [{ id, name, reminders }]; null mientras no se ha cargado. */
@@ -11,10 +12,11 @@ export function useCaregiverViewModel() {
   const [people, setPeople] = useState(null);
   const [busyPersonId, setBusyPersonId] = useState(null);
   const [errorMessage, setErrorMessage] = useState(null);
+  const { savedAt, pending } = useOffline();
 
   const load = useCallback(async () => {
     try {
-      const profiles = await getProfiles();
+      const profiles = await getPeople();
       const days = await Promise.all(profiles.map((profile) => getTodayReminders(profile.id)));
       setPeople(profiles.map((profile, index) => ({ ...profile, reminders: days[index] })));
       setErrorMessage(null);
@@ -23,7 +25,7 @@ export function useCaregiverViewModel() {
     }
   }, []);
 
-  useRetry(errorMessage, load);
+  useRetry(Boolean(errorMessage || savedAt || pending), load);
 
   const runOn = useCallback(async (person, doses, action) => {
     setBusyPersonId(person.id);

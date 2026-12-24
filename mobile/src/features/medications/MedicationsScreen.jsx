@@ -4,6 +4,7 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 
 import { Button } from "../../components/Button";
 import { PillArt } from "../../components/PillArt";
+import { OfflineNotice } from "../../components/OfflineNotice";
 import { PressableScale } from "../../components/PressableScale";
 import { Notice, Screen, Surface } from "../../components/Screen";
 import { notifySuccess } from "../../feedback/haptics";
@@ -159,6 +160,7 @@ export function MedicationsScreen({ initialView = null, onExit, onVoice }) {
   return (
     <Screen aside={hasMedications ? <Button accessibilityLabel="Agregar una medicina" icon="add" onPress={() => setView(NEW)} title="Agregar" /> : null} hideSettings title={listTitle}>
       {viewModel.errorMessage ? <Notice onRetry={viewModel.hasLoaded ? null : viewModel.loadMedications}>{viewModel.errorMessage}</Notice> : null}
+      <OfflineNotice />
       {viewModel.isLoading ? (
         <View style={styles.loading}>
           <ActivityIndicator color={theme.colors.canvasAccent} />

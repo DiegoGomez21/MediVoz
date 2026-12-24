@@ -2,11 +2,11 @@ import React from "react";
 import { act, create } from "react-test-renderer";
 
 import { findButton, press, visibleText } from "../../testUtils";
-import { getProfiles } from "../profiles/profilesService";
+import { getPeople } from "../profiles/profilesService";
 import { getTodayReminders, markReminderTaken } from "../reminders/remindersService";
 import { CaregiverScreen } from "./CaregiverScreen";
 
-jest.mock("../profiles/profilesService", () => ({ getProfiles: jest.fn() }));
+jest.mock("../profiles/profilesService", () => ({ getPeople: jest.fn() }));
 jest.mock("../reminders/remindersService", () => ({ getTodayReminders: jest.fn(), markReminderTaken: jest.fn(), undoReminderDose: jest.fn() }));
 
 const dose = (id, time_of_day, name, today_status = "pending") => ({ id, time_of_day, today_status, medication: { name } });
@@ -26,7 +26,7 @@ describe("CaregiverScreen", () => {
     jest.useFakeTimers();
     jest.setSystemTime(new Date(2026, 11, 22, 9, 0));
     days = { 1: [dose(10, "08:00", "Losartán"), dose(11, "20:00", "Metformina")], 2: [dose(20, "14:00", "Omeprazol")] };
-    getProfiles.mockResolvedValue([{ id: 1, name: "Carmen" }, { id: 2, name: "José" }]);
+    getPeople.mockResolvedValue([{ id: 1, name: "Carmen" }, { id: 2, name: "José" }]);
     getTodayReminders.mockImplementation((id) => Promise.resolve(days[id]));
     markReminderTaken.mockResolvedValue({});
   });
@@ -66,7 +66,7 @@ describe("CaregiverScreen", () => {
   });
 
   it("explains when the day could not be loaded", async () => {
-    getProfiles.mockRejectedValue(new Error("No hay conexión con MediVoz."));
+    getPeople.mockRejectedValue(new Error("No hay conexión con MediVoz."));
 
     await render();
 

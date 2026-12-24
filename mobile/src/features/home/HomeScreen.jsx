@@ -2,6 +2,7 @@ import { Text, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 
 import { Button } from "../../components/Button";
+import { OfflineNotice } from "../../components/OfflineNotice";
 import { PillArt } from "../../components/PillArt";
 import { PressableScale } from "../../components/PressableScale";
 import { Notice, Screen } from "../../components/Screen";
@@ -86,6 +87,7 @@ export function HomeScreen({ onNavigate, onOpenMedication, onBack }) {
       title={viewModel.isLoading ? "Cargando..." : hasNoData ? "No pudimos cargar las tomas de hoy" : isStarting ? (other ? `Agrega las medicinas de ${other}` : "Empecemos con tus medicinas") : headline(reminders, other)}
     >
       {viewModel.errorMessage ? <Notice onRetry={viewModel.hasLoaded ? null : viewModel.loadReminders}>{viewModel.errorMessage}</Notice> : null}
+      <OfflineNotice />
 
       {readOnly ? (
         <PressableScale accessibilityLabel="Cambiar de persona" accessibilityRole="button" contentStyle={styles.person} onPress={() => onNavigate("people")}>

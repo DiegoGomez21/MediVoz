@@ -121,8 +121,8 @@ async function request(path, options, { profileId = getProfile().profileId, time
   return response;
 }
 
-export async function getJson(path, profileId) {
-  const response = await request(path, undefined, { profileId });
+export async function getJson(path, profileId, timeoutMs) {
+  const response = await request(path, undefined, { profileId, timeoutMs });
   return response.json();
 }
 
@@ -135,8 +135,8 @@ async function requestJson(path, method, body, settings) {
   return response.json();
 }
 
-export function postJson(path, body, profileId) {
-  return requestJson(path, "POST", body, { profileId });
+export function postJson(path, body, profileId, timeoutMs) {
+  return requestJson(path, "POST", body, { profileId, timeoutMs });
 }
 
 /** A POST that only asks (a conversation, a transcription): it must not make every screen load again. */
@@ -152,6 +152,6 @@ export function patchJson(path, body) {
   return requestJson(path, "PATCH", body);
 }
 
-export async function deleteRequest(path, profileId) {
-  await request(path, { method: "DELETE" }, { profileId });
+export async function deleteRequest(path, profileId, timeoutMs) {
+  await request(path, { method: "DELETE" }, { profileId, timeoutMs });
 }

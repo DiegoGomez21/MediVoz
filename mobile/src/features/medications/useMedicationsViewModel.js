@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 
 import { keepIfSame, recall, remember, seenKey } from "../../api/lastSeen";
+import { useOffline } from "../../api/offline";
+import { useRetry } from "../../utils/useRetry";
 import { getReminders, updateReminder } from "../reminders/remindersService";
 import { createMedication, deleteMedication, getMedications, updateMedication } from "./medicationsService";
 
@@ -98,6 +100,10 @@ export function useMedicationsViewModel() {
   useEffect(() => {
     void loadMedications({ silent: Boolean(lastSeen) });
   }, [lastSeen, loadMedications]);
+
+  const { savedAt } = useOffline();
+  const refresh = useCallback(() => void loadMedications({ silent: true }), [loadMedications]);
+  useRetry(Boolean(savedAt), refresh);
 
   return {
     medications,

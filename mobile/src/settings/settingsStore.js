@@ -5,7 +5,7 @@ import { useSyncExternalStore } from "react";
 const STORAGE_KEY = "medivoz.settings.v1";
 
 // Sube cuando cambia lo que se autoriza (backend/app/privacy.py): MediVoz vuelve a preguntar.
-export const CONSENT_VERSION = 1;
+export const CONSENT_VERSION = 2;
 
 export const TEXT_SIZES = [
   { value: "normal", label: "Normal", scale: 1 },
@@ -85,6 +85,8 @@ export const DEFAULT_SETTINGS = Object.freeze({
   // Nada se usa antes de `acceptedConsent`: la primera pantalla pregunta y deja aquí la respuesta.
   acceptedConsent: 0,
   aiEnabled: true,
+  // Copia de las medicinas y las tomas en el celular (src/api/offline.js).
+  offlineEnabled: true,
   alarmCallEnabled: true,
   alarmWaitSeconds: 30
 });
@@ -103,6 +105,7 @@ const ALLOWED_VALUES = {
   listenPause: LISTEN_PAUSES.map((option) => option.value),
   acceptedConsent: [CONSENT_VERSION],
   aiEnabled: [true, false],
+  offlineEnabled: [true, false],
   alarmCallEnabled: [true, false],
   alarmWaitSeconds: ALARM_WAITS.map((option) => option.value)
 };
@@ -162,8 +165,9 @@ export function updateSetting(key, value) {
 }
 
 export function resetSettings() {
-  // La autorización no es un ajuste de comodidad: restablecer no la cambia.
-  setSettings({ ...DEFAULT_SETTINGS, acceptedConsent: settings.acceptedConsent, aiEnabled: settings.aiEnabled });
+  // Lo que la persona autorizó no es un ajuste de comodidad: restablecer no lo cambia.
+  const { acceptedConsent, aiEnabled, offlineEnabled } = settings;
+  setSettings({ ...DEFAULT_SETTINGS, acceptedConsent, aiEnabled, offlineEnabled });
   persist();
 }
 
