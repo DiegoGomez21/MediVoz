@@ -9,7 +9,7 @@ import { isScheduledOn } from "../../utils/schedule";
 import { getPeople } from "../profiles/profilesService";
 import { speak } from "../voice/voiceService";
 import { showToast } from "../../feedback/toastStore";
-import { requestAlarmCall } from "./alarmCall";
+import { doseIdsOf, requestAlarmCall } from "./alarmCall";
 import { getReminders, getTodayReminders, markReminderSnoozed, markReminderTaken } from "../reminders/remindersService";
 
 // Android never changes the sound of a channel that exists: a new sound needs a new id.
@@ -18,6 +18,7 @@ const OLD_CHANNEL_ID = "doses";
 // Seven rounds of the alarm (17 s): the phone may be in another room.
 const ALARM_SOUND = "dose_alarm.wav";
 export const CATEGORY_ID = "dose";
+const SHARED_CATEGORY_ID = "doses";
 export const ACTION_TAKE = "take";
 export const ACTION_SNOOZE = "snooze";
 export const SNOOZE_MINUTES = 10;
@@ -38,7 +39,16 @@ function doseBody(reminder, other) {
   return reminder.instructions ? `${dose} ${reminder.instructions}` : dose;
 }
 
-function alertOf(reminder, other) {
+function alertOf(reminders, other) {
+  const [reminder] = reminders;
+  if (reminders.length > 1) {
+    return {
+      reminderId: reminder.id,
+      reminderIds: reminders.map((item) => item.id),
+      title: other ? `Hora de ${reminders.length} medicinas de ${other}` : `Hora de tus ${reminders.length} medicinas`,
+      body: reminders.map((item) => `${item.medication.name}: ${formatUnits(item.dose_quantity, unitOf(item.medication))}.${item.instructions ? ` ${item.instructions}` : ""}`).join("\n")
+    };
+  }
   return {
     reminderId: reminder.id,
     title: other ? `Hora del ${reminder.medication.name} de ${other}` : `Hora de tu ${reminder.medication.name}`,
@@ -54,7 +64,7 @@ function callsOnAlarm({ profileId } = {}) {
 }
 
 /**
- * Upcoming dose alerts for the next days. Today's doses already taken or skipped are left out.
+ * Upcoming dose alerts for the next days, one per hour: twenty medicines at 8:00 ring once. Today's doses already taken or skipped are left out.
  * `handledToday` is a Set of reminder ids whose dose was already recorded today.
  */
 export function planDoseNotifications(reminders, handledToday, now = new Date(), days = DAYS_AHEAD, other = otherPersonOf(getProfile())) {
@@ -62,13 +72,17 @@ export function planDoseNotifications(reminders, handledToday, now = new Date(),
   const plan = [];
   for (let offset = 0; offset < days; offset += 1) {
     const day = new Date(today.getFullYear(), today.getMonth(), today.getDate() + offset);
+    const byHour = new Map();
     reminders.forEach((reminder) => {
       if (!reminder.is_active || !isScheduledOn(reminder, day)) return;
       if (offset === 0 && handledToday.has(reminder.id)) return;
-      const [hour, minute] = reminder.time_of_day.split(":").map(Number);
+      byHour.set(reminder.time_of_day, [...(byHour.get(reminder.time_of_day) ?? []), reminder]);
+    });
+    byHour.forEach((doses, time) => {
+      const [hour, minute] = time.split(":").map(Number);
       const date = new Date(day.getFullYear(), day.getMonth(), day.getDate(), hour, minute);
       if (date <= now) return;
-      plan.push({ date, ...alertOf(reminder, other) });
+      plan.push({ date, ...alertOf(doses, other) });
     });
   }
   plan.sort((a, b) => a.date - b.date);
@@ -95,10 +109,10 @@ async function ensureSetup() {
     await Notifications.deleteNotificationChannelAsync(OLD_CHANNEL_ID);
   }
   // Both actions open the app so they also work when Android has stopped it.
-  await Notifications.setNotificationCategoryAsync(CATEGORY_ID, [
-    { identifier: ACTION_TAKE, buttonTitle: "Ya la tomé", options: { opensAppToForeground: true } },
+  await Promise.all([[CATEGORY_ID, "Ya la tomé"], [SHARED_CATEGORY_ID, "Ya las tomé"]].map(([category, buttonTitle]) => Notifications.setNotificationCategoryAsync(category, [
+    { identifier: ACTION_TAKE, buttonTitle, options: { opensAppToForeground: true } },
     { identifier: ACTION_SNOOZE, buttonTitle: `Posponer ${SNOOZE_MINUTES} min`, options: { opensAppToForeground: true } }
-  ]);
+  ])));
   const current = await Notifications.getPermissionsAsync();
   if (current.granted) return true;
   if (!current.canAskAgain) return false;
@@ -115,7 +129,7 @@ function schedule({ title, body, ...data }, date) {
       // iPhone: la hora de una medicina suena aunque esté puesto un modo de concentración.
       interruptionLevel: "timeSensitive",
       // The test alarm has no dose to record or postpone.
-      ...(data.test ? {} : { categoryIdentifier: CATEGORY_ID }),
+      ...(data.test ? {} : { categoryIdentifier: data.reminderIds ? SHARED_CATEGORY_ID : CATEGORY_ID }),
       // `at` tells one planned alert from another, so an update only touches what changed.
       data: { ...data, at: date.getTime() }
     },
@@ -136,8 +150,8 @@ async function planFor(person, now) {
 let replacing = Promise.resolve();
 let lastAnswer = null;
 
-function keyOf({ title, body, reminderId, profileId }, at) {
-  return JSON.stringify([title, body, reminderId, profileId ?? null, at]);
+function keyOf({ title, body, profileId, ...alert }, at) {
+  return JSON.stringify([title, body, doseIdsOf(alert), profileId ?? null, at]);
 }
 
 async function replaceAlerts(plan, handledToday) {
@@ -146,7 +160,7 @@ async function replaceAlerts(plan, handledToday) {
   const stale = scheduled.filter(({ content }) => {
     const data = content.data ?? {};
     if (data.test) return false;
-    if (data.snoozed) return handledToday.has(data.reminderId);
+    if (data.snoozed) return doseIdsOf(data).every((id) => handledToday.has(id));
     // Already planned and unchanged: it stays, and is not scheduled again.
     return !wanted.delete(keyOf({ title: content.title, body: content.body, ...data }, data.at));
   });
@@ -198,9 +212,10 @@ export function openDose(content) {
   if (callsOnAlarm(content.data)) {
     requestAlarmCall({
       reminderId: content.data.reminderId,
+      ...(content.data.reminderIds ? { reminderIds: content.data.reminderIds } : {}),
       title: content.title,
       body: content.body,
-      text: `${content.title}. ${content.body} ¿Ya la tomaste?`
+      text: `${content.title}. ${content.body} ¿Ya ${content.data.reminderIds ? "las" : "la"} tomaste?`
     });
   } else {
     announceDose(content);
@@ -211,7 +226,7 @@ export function openDose(content) {
 async function snoozeAlert(alert, now) {
   await schedule({ ...alert, snoozed: true }, new Date(now.getTime() + SNOOZE_MINUTES * 60000));
   try {
-    await markReminderSnoozed(alert.reminderId, alert.profileId);
+    await Promise.all(doseIdsOf(alert).map((id) => markReminderSnoozed(id, alert.profileId)));
   } catch {
     // The alert is already repeated; losing the adherence count offline is acceptable.
   }
@@ -230,29 +245,29 @@ export async function scheduleTestAlert(now = new Date()) {
 }
 
 /** "En 10 minutos" from the app. Returns false when the person denied the alerts, so nobody waits for one in vain. */
-export async function snoozeDose(reminder, now = new Date()) {
+export async function snoozeDoses(reminders, now = new Date()) {
   const other = otherPersonOf(getProfile());
-  return snoozeAlarm({ ...alertOf(reminder, other), ...(other ? { profileId: getProfile().profileId } : {}) }, now);
+  return snoozeAlarm({ ...alertOf(reminders, other), ...(other ? { profileId: getProfile().profileId } : {}) }, now);
 }
 
-/** The same for an alarm already on screen: { reminderId, title, body }. */
-export async function snoozeAlarm({ reminderId, title, body, profileId }, now = new Date()) {
+/** The same for an alarm already on screen: { reminderId, reminderIds, title, body }. */
+export async function snoozeAlarm({ reminderId, reminderIds, title, body, profileId }, now = new Date()) {
   if (!(await ensureSetup())) return false;
-  await snoozeAlert({ title, body, reminderId, ...(profileId ? { profileId } : {}) }, now);
+  await snoozeAlert({ title, body, reminderId, ...(reminderIds ? { reminderIds } : {}), ...(profileId ? { profileId } : {}) }, now);
   return true;
 }
 
 /** Handles a tap on a dose alert and its "Ya la tomé" and "Posponer" buttons. */
 export async function handleDoseResponse(response, now = new Date()) {
   const { content } = response.notification.request;
-  const { reminderId, profileId } = content.data ?? {};
+  const { reminderId, reminderIds, profileId } = content.data ?? {};
   if (!reminderId) return;
   if (response.actionIdentifier === Notifications.DEFAULT_ACTION_IDENTIFIER) {
     openDose(content);
   } else if (response.actionIdentifier === ACTION_TAKE) {
-    await markReminderTaken(reminderId, profileId);
+    await Promise.all(doseIdsOf(content.data).map((id) => markReminderTaken(id, profileId)));
   } else if (response.actionIdentifier === ACTION_SNOOZE) {
-    await snoozeAlert({ title: content.title, body: content.body, reminderId, ...(profileId ? { profileId } : {}) }, now);
+    await snoozeAlert({ title: content.title, body: content.body, reminderId, ...(reminderIds ? { reminderIds } : {}), ...(profileId ? { profileId } : {}) }, now);
   }
 }
 

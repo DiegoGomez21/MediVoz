@@ -24,6 +24,9 @@ function headline(people, now) {
   if (late.length === 0) {
     return people.some((person) => person.reminders.some(isPending)) ? "Todo va bien por ahora" : "No quedan tomas por hoy";
   }
+  if (late.length > 2) {
+    return `${late.length} personas tienen tomas atrasadas`;
+  }
   if (late.length > 1) {
     return `${joinNames(late.map((person) => person.name))} tienen tomas atrasadas`;
   }
@@ -54,7 +57,7 @@ function PersonCard({ person, now, isBusy, onTaken, onOpen }) {
   const next = person.reminders.filter(isPending).sort((first, second) => first.time_of_day.localeCompare(second.time_of_day))[0];
   const names = joinNames(late.map((reminder) => reminder.medication.name));
   const status = late.length > 0
-    ? `Falta ${names}, ${formatTime(late[0].time_of_day)}`
+    ? `Falta ${joinNames(late.map((reminder) => reminder.medication.name), late.length > 3 ? 2 : 3)}, ${formatTime(late[0].time_of_day)}`
     : next
       ? `Sigue ${next.medication.name}, ${formatTime(next.time_of_day)}`
       : person.reminders.length > 0 ? `Ya ${isOwn(person) ? "terminaste" : "terminó"} las tomas de hoy` : `Hoy no ${isOwn(person) ? "tienes" : "tiene"} tomas`;
@@ -81,7 +84,7 @@ function PersonCard({ person, now, isBusy, onTaken, onOpen }) {
           icon="checkmark"
           onPress={() => onTaken(person, late)}
           size="lg"
-          title={isBusy ? "Guardando..." : `Ya ${isOwn(person) ? "me" : "se"} ${late.length > 1 ? "las" : "la"} ${isOwn(person) ? "tomé" : "tomó"}`}
+          title={isBusy ? "Guardando..." : late.length > 3 ? `Ya ${isOwn(person) ? "me tomé" : "se tomó"} las ${late.length}` : `Ya ${isOwn(person) ? "me" : "se"} ${late.length > 1 ? "las" : "la"} ${isOwn(person) ? "tomé" : "tomó"}`}
         />
       ) : null}
     </View>

@@ -21,9 +21,9 @@ export function runVoiceCommand(text, pending) {
 }
 
 // Conversación con el agente: el historial viaja en cada turno porque el servidor no lo guarda (RNF-02).
-// `alarmReminderId`: la toma cuya alarma se contesta, para que «ya me la tomé» no necesite el nombre.
-export async function runVoiceChat(messages, alarmReminderId) {
-  const result = await askJson("/voice/chat", { messages, allow_ai: true, ...(alarmReminderId ? { alarm_reminder_id: alarmReminderId } : {}) }, CHAT_TIMEOUT_MS);
+// `alarmReminderIds`: las tomas cuya alarma se contesta, para que «ya me la tomé» no necesite el nombre.
+export async function runVoiceChat(messages, alarmReminderIds = []) {
+  const result = await askJson("/voice/chat", { messages, allow_ai: true, ...(alarmReminderIds.length > 0 ? { alarm_reminder_id: alarmReminderIds[0], alarm_reminder_ids: alarmReminderIds } : {}) }, CHAT_TIMEOUT_MS);
   // Las demás pantallas y las alarmas solo se actualizan si la conversación cambió algo.
   if (result.actions?.length) {
     notifyDataChanged();

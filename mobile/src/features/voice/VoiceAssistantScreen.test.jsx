@@ -680,6 +680,19 @@ describe("VoiceAssistantScreen", () => {
       expect(onBack).toHaveBeenCalled();
     });
 
+    it("records every medicine of a shared alarm", async () => {
+      markReminderTaken.mockResolvedValue({});
+      const { screen, onBack } = await openAlarm({ ...alarm, reminderIds: [4, 5], title: "Hora de tus 2 medicinas" });
+      expect(visibleText(screen)).toContain("Es hora de tus 2 medicinas");
+
+      await act(async () => {
+        await findButton(screen, "Ya me las tomé").props.onPress();
+      });
+
+      expect(markReminderTaken.mock.calls).toEqual([[4], [5]]);
+      expect(onBack).toHaveBeenCalled();
+    });
+
     it("keeps the alarm on screen with the reason when the dose could not be saved", async () => {
       markReminderTaken.mockRejectedValue(new Error("No hay conexión con MediVoz."));
       const { screen, onBack } = await openAlarm();
@@ -734,7 +747,19 @@ describe("VoiceAssistantScreen", () => {
 
       await sayAPhrase();
 
-      expect(runVoiceChat).toHaveBeenCalledWith([{ role: "assistant", text: alarm.text }, { role: "user", text: "ya me tomé el losartán" }], 4);
+      expect(runVoiceChat).toHaveBeenCalledWith([{ role: "assistant", text: alarm.text }, { role: "user", text: "ya me tomé el losartán" }], [4]);
+    });
+
+    it("keeps the question of a very long alarm, so a yes has something to answer", async () => {
+      await openAlarm({ ...alarm, reminderIds: [4, 5], text: `Hora de tus 20 medicinas. ${"Losartán: 1 tableta. ".repeat(40)}¿Ya las tomaste?` });
+      await endSpeech();
+
+      await sayAPhrase();
+
+      const [messages, ids] = runVoiceChat.mock.calls[0];
+      expect(messages[0].text).toMatch(/¿Ya las tomaste\?$/);
+      expect(messages[0].text.length).toBeLessThanOrEqual(500);
+      expect(ids).toEqual([4, 5]);
     });
 
     it("sounds the alarm once more when nobody answers it", async () => {

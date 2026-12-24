@@ -19,7 +19,8 @@ export function OfflineNotice() {
     return null;
   }
   const lines = [
-    savedAt ? `Sin internet. Ves lo que se guardó ${savedText(savedAt)}.` : null,
+    savedAt ? `Sin internet. Ves lo que se guardó ${savedText(savedAt)}.`.replace("..", ".") // "p. m." ya trae su punto.
+      : null,
     pending > 0 ? `${pending === 1 ? "Falta enviar 1 registro" : `Falta enviar ${pending} registros`}. MediVoz lo hará solo al volver el internet.` : null
   ];
 

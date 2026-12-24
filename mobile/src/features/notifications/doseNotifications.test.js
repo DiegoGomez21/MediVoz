@@ -5,7 +5,7 @@ import { forgetProfile, setProfile } from "../../profile/profileStore";
 import { updateSetting } from "../../settings/settingsStore";
 import { clearToastSilently, getToast } from "../../feedback/toastStore";
 import { speak } from "../voice/voiceService";
-import { onAlarmCall } from "./alarmCall";
+import { doseIdsOf, onAlarmCall } from "./alarmCall";
 import {
   ACTION_SNOOZE,
   ACTION_TAKE,
@@ -17,7 +17,7 @@ import {
   planDoseNotifications,
   scheduleTestAlert,
   snoozeAlarm,
-  snoozeDose,
+  snoozeDoses,
   startDoseNotifications,
   syncDoseNotifications
 } from "./doseNotifications";
@@ -92,6 +92,38 @@ test("plans one alert per dose for the next days, skipping times already past", 
   expect(plan[0]).toMatchObject({ title: "Hora de tu Losartán", body: "Toma 1 unidad." });
 });
 
+test("medicines of the same hour share one alarm", async () => {
+  const same = [
+    reminder({ id: 1, time_of_day: "20:00" }),
+    reminder({ id: 2, time_of_day: "20:00", medication: { name: "Metformina" }, instructions: "Con comida" }),
+    reminder({ id: 3, time_of_day: "21:00", medication: { name: "Omeprazol" } })
+  ];
+
+  expect(planDoseNotifications(same, new Set(), NOW, 1)).toEqual([
+    expect.objectContaining({ reminderId: 1, reminderIds: [1, 2], title: "Hora de tus 2 medicinas", body: "Losartán: 1 unidad.\nMetformina: 1 unidad. Con comida" }),
+    expect.objectContaining({ reminderId: 3, title: "Hora de tu Omeprazol" })
+  ]);
+  // One already taken: the alarm only names what is left.
+  expect(planDoseNotifications(same, new Set([1]), NOW, 1)[0]).toMatchObject({ reminderId: 2, title: "Hora de tu Metformina" });
+  expect(planDoseNotifications(same, new Set(), NOW, 1, "José")[0].title).toBe("Hora de 2 medicinas de José");
+});
+
+test("the buttons of a shared alarm answer for all its medicines", async () => {
+  const shared = (actionIdentifier) => ({
+    actionIdentifier,
+    notification: { request: { content: { title: "Hora de tus 2 medicinas", body: "Losartán: 1 unidad.\nMetformina: 1 unidad.", data: { reminderId: 4, reminderIds: [4, 5] } } } }
+  });
+
+  await handleDoseResponse(shared(ACTION_TAKE), NOW);
+  expect(postJson.mock.calls.map(([path]) => path)).toEqual(["/reminders/4/taken", "/reminders/5/taken"]);
+
+  postJson.mockClear();
+  await handleDoseResponse(shared(ACTION_SNOOZE), NOW);
+  expect(postJson.mock.calls.map(([path]) => path)).toEqual(["/reminders/4/snoozed", "/reminders/5/snoozed"]);
+  expect(Notifications.scheduleNotificationAsync).toHaveBeenCalledTimes(1);
+  expect(Notifications.scheduleNotificationAsync.mock.calls[0][0].content.data).toMatchObject({ reminderIds: [4, 5], snoozed: true });
+});
+
 test("respects end date, weekdays, every-N-days and paused reminders", () => {
   const plan = planDoseNotifications(
     [
@@ -105,7 +137,7 @@ test("respects end date, weekdays, every-N-days and paused reminders", () => {
     7
   );
 
-  const days = (id) => plan.filter((item) => item.reminderId === id).map((item) => item.date.getDate());
+  const days = (id) => plan.filter((item) => doseIdsOf(item).includes(id)).map((item) => item.date.getDate());
   expect(days(1)).toEqual([17, 18]);
   expect(days(2)).toEqual([19]);
   expect(days(3)).toEqual([17, 20, 23]);
@@ -360,7 +392,7 @@ describe("alerts for someone else's medication", () => {
 
 describe("asking for ten more minutes inside the app", () => {
   it("repeats the alert and records it", async () => {
-    expect(await snoozeDose(reminder({ id: 4 }), NOW)).toBe(true);
+    expect(await snoozeDoses([reminder({ id: 4 })], NOW)).toBe(true);
 
     const [{ content, trigger }] = Notifications.scheduleNotificationAsync.mock.calls[0];
     expect(content).toMatchObject({ title: "Hora de tu Losartán", data: { reminderId: 4, snoozed: true } });

@@ -14,5 +14,5 @@ jest.mock("./src/features/notifications/doseNotifications", () => ({
   TEST_ALERT_SECONDS: 15,
   scheduleTestAlert: jest.fn(() => Promise.resolve(true)),
   snoozeAlarm: jest.fn(() => Promise.resolve(true)),
-  snoozeDose: jest.fn(() => Promise.resolve(true))
+  snoozeDoses: jest.fn(() => Promise.resolve(true))
 }));

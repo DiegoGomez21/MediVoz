@@ -4,6 +4,7 @@ import { useSharedValue } from "react-native-reanimated";
 
 import { ApiError } from "../../api/client";
 import { getSettings, listenPauseOf, updateSetting, useSettings } from "../../settings/settingsStore";
+import { doseIdsOf } from "../notifications/alarmCall";
 import { snoozeAlarm } from "../notifications/doseNotifications";
 import { closeMicrophone, openMicrophone } from "./microphone";
 import { createSpeechDetector, NO_SPEECH_MS } from "./speechDetector";
@@ -57,8 +58,9 @@ function historyOf(messages) {
     // `isLocal`: frases que dice el teléfono solo; el asistente no necesita leerlas.
     .filter((message) => !message.isTranscribing && !message.isLocal && message.text)
     .slice(-HISTORY_MESSAGES)
+    // Una alarma de muchas medicinas es larga: del asistente se conserva el final, donde está la pregunta.
     // `actions`: con eso el servidor sabe qué ya quedó hecho y qué petición sigue abierta.
-    .map((message) => ({ role: message.role, text: message.text.slice(0, HISTORY_TEXT_MAX), ...(message.actions?.length ? { actions: message.actions } : {}) }));
+    .map((message) => ({ role: message.role, text: message.role === "assistant" ? message.text.slice(-HISTORY_TEXT_MAX) : message.text.slice(0, HISTORY_TEXT_MAX), ...(message.actions?.length ? { actions: message.actions } : {}) }));
 }
 
 // Sin conexión no sirve pedir que repita; un audio que no se entendió, sí.
@@ -262,7 +264,7 @@ export function useVoiceAssistantViewModel() {
 
     try {
       const result = await (aiEnabled
-        ? alarmRef.current ? runVoiceChat(historyOf(messagesRef.current), alarmRef.current.reminderId) : runVoiceChat(historyOf(messagesRef.current))
+        ? alarmRef.current ? runVoiceChat(historyOf(messagesRef.current), doseIdsOf(alarmRef.current)) : runVoiceChat(historyOf(messagesRef.current))
         : pending ? runVoiceCommand(cleanedText, pending) : runVoiceCommand(cleanedText));
       if (inThisCall && id !== callId.current) {
         return null;

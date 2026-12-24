@@ -43,6 +43,21 @@ describe("CaregiverScreen", () => {
     expect(findButton(screen, "Registrar la toma de José: Omeprazol")).toBeUndefined();
   });
 
+  it("summarizes instead of filling the screen with names", async () => {
+    const names = ["Losartán", "Metformina", "Omeprazol", "Enalapril", "Insulina"];
+    const late = (from) => names.map((name, index) => dose(from + index, "08:00", name));
+    days = { 1: late(10), 2: late(20), 3: late(30) };
+    getPeople.mockResolvedValue([{ id: 1, name: "Carmen" }, { id: 2, name: "José" }, { id: 3, name: "Ana" }]);
+
+    await render();
+
+    expect(visibleText(screen)).toEqual(expect.arrayContaining([
+      "3 personas tienen tomas atrasadas",
+      expect.stringMatching(/^Falta Losartán, Metformina y 3 más, 8:00/),
+      "Ya se tomó las 5"
+    ]));
+  });
+
   it("registers the late dose for that person", async () => {
     await render();
     days[1] = [dose(10, "08:00", "Losartán", "taken"), days[1][1]];

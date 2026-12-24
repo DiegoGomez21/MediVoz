@@ -12,6 +12,7 @@ import { useProfile } from "../../profile/profileStore";
 import { CONTENT_MAX_WIDTH, makeStyles, useTheme } from "../../theme";
 import { currentTime, formatTime, kindOf } from "../../utils/format";
 import { momentOf, momentPalette } from "../../utils/moments";
+import { doseIdsOf } from "../notifications/alarmCall";
 import { snoozeAlarm } from "../notifications/doseNotifications";
 import { markReminderTaken } from "../reminders/remindersService";
 import { VoiceOrb } from "./VoiceOrb";
@@ -39,7 +40,9 @@ export function AlarmView({ alarm, callState, inCall, level, errorMessage, onSto
   const strong = isNight ? { background: theme.colors.onInk, foreground: theme.colors.night } : { background: theme.colors.ink, foreground: theme.colors.onInk };
   const color = { color: palette.foreground };
   // La alarma de prueba de Ajustes no tiene toma: los botones solo la cierran.
-  const isSample = !alarm.reminderId;
+  const doseIds = doseIdsOf(alarm);
+  const isSample = doseIds.length === 0;
+  const takenTitle = doseIds.length > 1 ? "Ya me las tomé" : "Ya me la tomé";
   const title = alarm.title ?? "Hora de tu medicina";
 
   const answer = (action, message) => async () => {
@@ -77,7 +80,7 @@ export function AlarmView({ alarm, callState, inCall, level, errorMessage, onSto
         {saveError || errorMessage ? <Notice>{saveError ?? errorMessage}</Notice> : null}
       </ScrollView>
       <View style={styles.actions}>
-        <Button accessibilityLabel="Ya me la tomé" disabled={isSaving} icon="checkmark" onPress={answer(() => markReminderTaken(alarm.reminderId), { message: "Toma registrada", tone: "success" })} palette={strong} size="lg" title={isSaving ? "Guardando..." : "Ya me la tomé"} />
+        <Button accessibilityLabel={takenTitle} disabled={isSaving} icon="checkmark" onPress={answer(() => Promise.all(doseIds.map((id) => markReminderTaken(id))), { message: doseIds.length > 1 ? "Tomas registradas" : "Toma registrada", tone: "success" })} palette={strong} size="lg" title={isSaving ? "Guardando..." : takenTitle} />
         <Button accessibilityLabel="Recuérdame en 10 minutos" disabled={isSaving} onPress={answer(() => snoozeAlarm(alarm), { message: "Te aviso otra vez en 10 minutos" })} palette={{ background: palette.soft, foreground: palette.foreground }} size="lg" title="Recuérdame en 10 minutos" />
         {inCall ? null : <Button accessibilityLabel="Responder hablando" icon="mic" onPress={onTalk} palette={{ background: palette.soft, foreground: palette.foreground }} title="Responder hablando" />}
       </View>

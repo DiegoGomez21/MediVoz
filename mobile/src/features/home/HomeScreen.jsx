@@ -12,7 +12,7 @@ import { isReadOnly, otherPersonOf, useProfile } from "../../profile/profileStor
 import { makeStyles, useTheme } from "../../theme";
 import { formatToday, joinNames, leftText, unitOf } from "../../utils/format";
 import { useCurrentTime } from "../../utils/useCurrentTime";
-import { canSnooze, snoozeDose } from "../notifications/doseNotifications";
+import { canSnooze, snoozeDoses } from "../notifications/doseNotifications";
 import { useRemindersViewModel } from "../reminders/useRemindersViewModel";
 import { dayBox, isPending } from "./dayBox";
 import { DayBox, WeekStrip } from "./HomeParts";
@@ -75,8 +75,8 @@ export function HomeScreen({ onNavigate, onOpenMedication, onBack }) {
   const undo = (reminder) => run(viewModel.undoDose, [reminder], { message: `${reminder.medication?.name ?? "La toma"} quedó pendiente` });
 
   const snooze = async (doses) => {
-    const alerts = await Promise.all(doses.map((reminder) => snoozeDose(reminder).catch(() => false)));
-    showToast({ message: alerts.every(Boolean) ? "Te aviso otra vez en 10 minutos" : "Activa los avisos de MediVoz en los ajustes del celular" });
+    const willAlert = await snoozeDoses(doses).catch(() => false);
+    showToast({ message: willAlert ? "Te aviso otra vez en 10 minutos" : "Activa los avisos de MediVoz en los ajustes del celular" });
   };
 
   return (

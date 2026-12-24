@@ -8,7 +8,7 @@ import { findButton, isPressable, press, visibleText } from "../../testUtils";
 
 import { getMedications } from "../medications/medicationsService";
 import { getAdherence, getTodayReminders, markReminderSkipped, markReminderTaken, undoReminderDose } from "../reminders/remindersService";
-import { snoozeDose } from "../notifications/doseNotifications";
+import { snoozeDoses } from "../notifications/doseNotifications";
 import { formatTime } from "../../utils/format";
 import { HomeScreen } from "./HomeScreen";
 
@@ -94,7 +94,7 @@ describe("HomeScreen", () => {
     const screen = await render();
 
     await press(screen, "Avisar en 10 minutos: Metformina");
-    expect(snoozeDose).toHaveBeenCalledWith(morning);
+    expect(snoozeDoses).toHaveBeenCalledWith([morning]);
 
     await press(screen, "Hoy no se toma: Metformina");
     expect(markReminderSkipped).toHaveBeenCalledWith(2);

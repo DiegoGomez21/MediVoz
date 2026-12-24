@@ -155,7 +155,7 @@ export function WeekStrip({ adherence, other }) {
               <Text style={[styles.weekLabel, isToday ? styles.weekLabelToday : null]}>{weekday.short}</Text>
               <View style={[styles.lid, isComplete ? styles.lidComplete : null, hasMissed ? styles.lidMissed : null, isToday ? styles.lidToday : null]}>
                 {isComplete ? <Ionicons color={theme.colors.brand} name="checkmark" size={20} /> : null}
-                {!isComplete && day.scheduled > 0 ? <Text maxFontSizeMultiplier={1.2} style={[styles.lidText, hasMissed ? styles.lidTextMissed : null]}>{`${day.taken}/${day.scheduled}`}</Text> : null}
+                {!isComplete && day.scheduled > 0 ? <Text adjustsFontSizeToFit maxFontSizeMultiplier={1.2} numberOfLines={1} style={[styles.lidText, hasMissed ? styles.lidTextMissed : null]}>{`${day.taken}/${day.scheduled}`}</Text> : null}
               </View>
             </View>
           );

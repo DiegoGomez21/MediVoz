@@ -82,8 +82,11 @@ export function leftText(quantity, unit) {
   return `${quantity <= 1 ? "Queda" : "Quedan"} ${formatUnits(quantity, unit)}`;
 }
 
-// "Metformina, losartán y omeprazol".
-export function joinNames(names) {
+// "Metformina, losartán y omeprazol". Con `max`, "Metformina, losartán y 3 más".
+export function joinNames(names, max = names.length) {
+  if (names.length > max) {
+    return `${names.slice(0, max).join(", ")} y ${names.length - max} más`;
+  }
   return names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} y ${names[names.length - 1]}`;
 }
 
