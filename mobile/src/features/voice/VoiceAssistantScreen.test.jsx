@@ -216,9 +216,10 @@ describe("VoiceAssistantScreen", () => {
     });
   });
   it("listens to the person, shows what it heard and answers it", async () => {
+    updateSetting("aiEnabled", true);
     requestRecordingPermissionsAsync.mockResolvedValue({ granted: true });
     transcribeRecording.mockResolvedValue("ya me tomé el losartán");
-    runVoiceCommand.mockResolvedValue({ intent: "registrar_toma", success: true, response_text: "Listo, registré la toma de Losartán." });
+    runVoiceChat.mockResolvedValue({ response_text: "Listo, registré la toma de Losartán.", success: true, end_conversation: false, resolved_by: "ai", actions: [] });
     let screen;
 
     await act(async () => {
@@ -234,7 +235,7 @@ describe("VoiceAssistantScreen", () => {
 
     expect(mockRecorder.stop).toHaveBeenCalled();
     expect(transcribeRecording).toHaveBeenCalledWith("file:///cache/recording-1.m4a", undefined);
-    expect(runVoiceCommand).toHaveBeenCalledWith("ya me tomé el losartán");
+    expect(runVoiceChat).toHaveBeenCalledWith([{ role: "user", text: "ya me tomé el losartán" }]);
     expect(visibleText(screen)).toEqual(expect.arrayContaining(["ya me tomé el losartán", "Listo, registré la toma de Losartán."]));
     expect(speak).toHaveBeenCalledWith("Listo, registré la toma de Losartán.", expect.any(Object));
   });
@@ -248,6 +249,7 @@ describe("VoiceAssistantScreen", () => {
   });
 
   it("opens the listening panel at once and shows that it hears the voice", async () => {
+    updateSetting("aiEnabled", true);
     requestRecordingPermissionsAsync.mockResolvedValue({ granted: true });
     let screen;
 
@@ -263,6 +265,7 @@ describe("VoiceAssistantScreen", () => {
   });
 
   it("drops the recording when the person ends the call", async () => {
+    updateSetting("aiEnabled", true);
     requestRecordingPermissionsAsync.mockResolvedValue({ granted: true });
     let screen;
 
@@ -282,6 +285,7 @@ describe("VoiceAssistantScreen", () => {
   });
 
   it("explains that it needs the microphone when permission is denied", async () => {
+    updateSetting("aiEnabled", true);
     requestRecordingPermissionsAsync.mockResolvedValue({ granted: false });
     let screen;
 
@@ -578,15 +582,13 @@ describe("VoiceAssistantScreen", () => {
       expect(mockRecorder.record).toHaveBeenCalledTimes(2);
     });
 
-    it("uses the rules endpoint and its pending question when the agent is off", async () => {
+    it("sends no voice without permission, and explains how to give it", async () => {
       updateSetting("aiEnabled", false);
-      runVoiceCommand.mockResolvedValue({ intent: "registrar_toma", success: true, response_text: "Listo." });
-      await openCall();
+      const screen = await openCall();
 
-      await sayAPhrase();
-
-      expect(runVoiceCommand).toHaveBeenCalledWith("ya me tomé el losartán");
-      expect(runVoiceChat).not.toHaveBeenCalled();
+      expect(mockRecorder.record).not.toHaveBeenCalled();
+      expect(transcribeRecording).not.toHaveBeenCalled();
+      expect(visibleText(screen)).toContain("Para hablar, activa «Hablar con MediVoz» en Ajustes, «Voz de MediVoz». También puedes escribir.");
     });
 
     it("asks to repeat when it did not understand, and after three misses explains why and ends", async () => {

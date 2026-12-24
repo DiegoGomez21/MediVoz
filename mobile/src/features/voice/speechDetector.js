@@ -3,8 +3,12 @@
 // todo se compara con el ruido del cuarto y con la voz de quien habla.
 // Ajustado con las grabaciones de backend/scripts/voice_bench.py: voz sin aliento con ventilador, calle, televisor...
 
-// Un adulto mayor con poco aliento hace pausas de 1,5 a 2 s para respirar; no son el fin de la frase.
-export const SILENCE_END_MS = 2500;
+// Silencio normal al final de una frase; Ajustes permite esperar menos o más.
+export const SILENCE_END_MS = 1500;
+// Un adulto mayor con poco aliento hace pausas de 1,5 a 2 s para respirar. Se nota pronto: entre sus palabras
+// ya hay pausas largas, que una frase seguida no tiene. Desde la primera, MediVoz espera más.
+export const BREATHING_PAUSE_MS = 700;
+export const BREATHING_SILENCE_MS = 2500;
 export const NO_SPEECH_MS = 7000;
 // Una instrucción larga y pausada puede durar un minuto.
 export const MAX_UTTERANCE_MS = 60000;
@@ -34,12 +38,13 @@ function percentile(values, share) {
   return sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * share))];
 }
 
-// `noSpeechMs`: tras una alarma la persona tarda en llegar al teléfono y se espera más.
+// `silenceMs`: silencio que termina la frase. `noSpeechMs`: tras una alarma la persona tarda en llegar al teléfono y se espera más.
 // `update(metering, elapsedMs)` devuelve: waiting | speaking | ended | no_speech | max_reached.
-export function createSpeechDetector({ noSpeechMs = NO_SPEECH_MS } = {}) {
+export function createSpeechDetector({ noSpeechMs = NO_SPEECH_MS, silenceMs = SILENCE_END_MS } = {}) {
   const samples = [];
   const levels = [];
   let lastSpeechAt = null;
+  let endSilenceMs = silenceMs;
 
   const isSpeech = (level) => {
     const noise = percentile(levels.slice(-NOISE_SAMPLES), 0.3);
@@ -58,6 +63,9 @@ export function createSpeechDetector({ noSpeechMs = NO_SPEECH_MS } = {}) {
         const level = percentile(samples.slice(-SMOOTH_SAMPLES), 0.5);
         levels.push(level);
         if (isSpeech(level)) {
+          if (lastSpeechAt !== null && elapsedMs - lastSpeechAt >= BREATHING_PAUSE_MS) {
+            endSilenceMs = Math.max(silenceMs, BREATHING_SILENCE_MS);
+          }
           lastSpeechAt = elapsedMs;
         }
       }
@@ -68,7 +76,7 @@ export function createSpeechDetector({ noSpeechMs = NO_SPEECH_MS } = {}) {
       if (lastSpeechAt === null) {
         return elapsedMs >= noSpeechMs ? "no_speech" : "waiting";
       }
-      return elapsedMs - lastSpeechAt >= SILENCE_END_MS ? "ended" : "speaking";
+      return elapsedMs - lastSpeechAt >= endSilenceMs ? "ended" : "speaking";
     }
   };
 }

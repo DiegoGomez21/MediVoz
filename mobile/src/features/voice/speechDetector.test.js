@@ -23,9 +23,26 @@ describe("createSpeechDetector", () => {
     expect(feed(detector, 1500 + SILENCE_END_MS - 100, 1500 + SILENCE_END_MS + 200, -60)).toBe("ended");
   });
 
-  it("keeps listening through a two-second pause to breathe", () => {
+  it("answers about a second sooner than before when the person speaks without stopping", () => {
+    const detector = createSpeechDetector();
+    feed(detector, 0, 500, -60);
+    feed(detector, 500, 2500, -25);
+    expect(feed(detector, 2500, 4300, -60)).toBe("ended");
+  });
+
+  it("waits through a two-second breath once the person has shown they pause", () => {
     // Older adults short of breath stop mid-sentence; that pause must not send half the instruction.
     const detector = createSpeechDetector();
+    feed(detector, 0, 500, -60);
+    feed(detector, 500, 1500, -25);
+    feed(detector, 1500, 2500, -60);
+    feed(detector, 2500, 3500, -25);
+    expect(feed(detector, 3500, 5600, -60)).toBe("speaking");
+    expect(feed(detector, 5600, 6400, -60)).toBe("ended");
+  });
+
+  it("waits as long as the person chose in the settings", () => {
+    const detector = createSpeechDetector({ silenceMs: 2500 });
     feed(detector, 0, 500, -60);
     feed(detector, 500, 1500, -25);
     expect(feed(detector, 1500, 3500, -60)).toBe("speaking");

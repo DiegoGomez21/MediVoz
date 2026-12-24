@@ -3,7 +3,7 @@ import { RecordingPresets, requestRecordingPermissionsAsync, useAudioRecorder } 
 import { useSharedValue } from "react-native-reanimated";
 
 import { ApiError } from "../../api/client";
-import { getSettings, updateSetting, useSettings } from "../../settings/settingsStore";
+import { getSettings, listenPauseOf, updateSetting, useSettings } from "../../settings/settingsStore";
 import { snoozeAlarm } from "../notifications/doseNotifications";
 import { closeMicrophone, openMicrophone } from "./microphone";
 import { createSpeechDetector, NO_SPEECH_MS } from "./speechDetector";
@@ -30,6 +30,7 @@ const NO_SPEECH_TEXT = "Cuando quieras seguir, toca «Hablar».";
 const FIRST_NUDGE_TEXT = "Te escucho. Puedes decirme, por ejemplo: «¿qué me toca ahora?».";
 const REPEAT_TEXT = "No te entendí bien. ¿Me lo repites?";
 const NO_HEADSET_TEXT = "No encontré tu micrófono Bluetooth. Te escucho por el celular.";
+const NO_CONSENT_TEXT = "Para hablar, activa «Hablar con MediVoz» en Ajustes, «Voz de MediVoz». También puedes escribir.";
 const CANNOT_ALERT_TEXT = "No puedo volver a avisarte: los avisos de MediVoz están apagados en los ajustes del celular.";
 // Un silencio largo en una llamada parece que se cayó: pasado este tiempo, MediVoz avisa que sigue ahí.
 const WAIT_TEXT = "Dame un momento.";
@@ -162,6 +163,15 @@ export function useVoiceAssistantViewModel() {
     stopSpeaking();
     setIsSpeaking(false);
     setErrorMessage(null);
+    if (!getSettings().aiEnabled) {
+      // Sin permiso no se envía la voz a nadie: tras una alarma quedan los botones; si pidió hablar, se le explica.
+      if (alarmRef.current?.text) {
+        endConversation();
+      } else {
+        failCall(NO_CONSENT_TEXT);
+      }
+      return;
+    }
     let opened;
     try {
       const permission = await requestRecordingPermissionsAsync();
@@ -192,12 +202,12 @@ export function useVoiceAssistantViewModel() {
       // En la conversación: un aviso flotante taparía el botón para colgar.
       addMessage({ role: "assistant", text: NO_HEADSET_TEXT, success: true, isLocal: true });
     }
-    detector.current = createSpeechDetector({ noSpeechMs: noSpeechMs.current });
+    detector.current = createSpeechDetector({ noSpeechMs: noSpeechMs.current, silenceMs: listenPauseOf(getSettings()) });
     noSpeechMs.current = NO_SPEECH_MS;
     startedAt.current = Date.now();
     listeningRef.current = true;
     setIsListening(true);
-  }, [addMessage, failCall, recorder]);
+  }, [addMessage, endConversation, failCall, recorder]);
 
   // Dice la respuesta y, al terminar de hablar, vuelve a escuchar salvo que la llamada acabe.
   const continueCall = useCallback((text, isLast, id) => {

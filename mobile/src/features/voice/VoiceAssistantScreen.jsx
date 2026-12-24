@@ -13,7 +13,8 @@ import { CONTENT_MAX_WIDTH, makeStyles, useTheme } from "../../theme";
 import { useMotion } from "../../theme/motion";
 import { AlarmView } from "./AlarmView";
 import { useVoiceAssistantViewModel } from "./useVoiceAssistantViewModel";
-import { Pulse, VoiceBars } from "./VoiceBars";
+import { Pulse } from "./Pulse";
+import { VoiceOrb } from "./VoiceOrb";
 
 const GREETING = "Hola. Puedes decirme, por ejemplo, «ya me tomé la metformina» o «¿qué me toca ahora?».";
 
@@ -36,6 +37,7 @@ const DONE_LABELS = {
   cambiar_horario: "Horario actualizado",
   cambiar_medicamento: "Medicina corregida",
   eliminar_medicamento: "Medicina borrada",
+  registrar_sintoma: "Síntoma anotado",
   posponer_alarma: "Te aviso en 10 minutos"
 };
 
@@ -79,14 +81,16 @@ function Message({ message, isLast, children }) {
 function CallPanel({ state, level, onSend, onInterrupt, onWrite, onEnd }) {
   const theme = useTheme();
   const styles = useStyles();
+  const motion = useMotion();
   const isListening = state === "listening";
   const quiet = { background: theme.colors.brand, foreground: theme.colors.onInk };
 
   return (
     <>
-      <VoiceBars color={theme.colors.onInk} isListening={isListening} level={level} />
-      <Text accessibilityLiveRegion="polite" style={styles.panelTitle}>{CALL_LABELS[state]}</Text>
-      {isListening ? <Text style={styles.panelHint}>Habla con calma. Espero a que termines.</Text> : null}
+      <VoiceOrb color={theme.colors.onInk} ink={theme.colors.brandDeep} level={level} state={state} />
+      <View accessibilityLiveRegion="polite">
+        <Animated.Text entering={motion.fade} key={state} style={styles.panelTitle}>{CALL_LABELS[state]}</Animated.Text>
+      </View>
       <View style={styles.row}>
         {isListening ? <Button accessibilityLabel="Ya terminé" icon="send" onPress={onSend} palette={quiet} style={styles.rowItem} title="Ya terminé" /> : null}
         {state === "speaking" ? <Button accessibilityLabel="Interrumpir y hablar" icon="mic" onPress={onInterrupt} palette={quiet} style={styles.rowItem} title="Interrumpir" /> : null}
@@ -274,7 +278,6 @@ const useStyles = makeStyles((theme) => {
     panel: { backgroundColor: theme.colors.brandDeep, borderCurve: "continuous", borderTopLeftRadius: theme.radius.lg, borderTopRightRadius: theme.radius.lg, paddingHorizontal: theme.spacing.mdl, paddingTop: theme.spacing.mdl },
     panelContent: { alignSelf: "center", gap: theme.spacing.smd, maxWidth: CONTENT_MAX_WIDTH, width: "100%" },
     panelTitle: { ...theme.type.title, ...onBlue, textAlign: "center" },
-    panelHint: { ...theme.type.body, ...onBlue, textAlign: "center" },
     row: { flexDirection: "row", flexWrap: "wrap", gap: theme.spacing.sm },
     rowItem: { flexBasis: 130, flexGrow: 1 },
     writeBox: { gap: theme.spacing.smd }

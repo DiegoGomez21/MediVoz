@@ -14,7 +14,7 @@ import { currentTime, formatTime, kindOf } from "../../utils/format";
 import { momentOf, momentPalette } from "../../utils/moments";
 import { snoozeAlarm } from "../notifications/doseNotifications";
 import { markReminderTaken } from "../reminders/remindersService";
-import { VoiceBars } from "./VoiceBars";
+import { VoiceOrb } from "./VoiceOrb";
 
 const PROMPTS = {
   listening: "Te escucho. Di «ya me la tomé».",
@@ -62,14 +62,15 @@ export function AlarmView({ alarm, callState, inCall, level, errorMessage, onSto
       <StatusBar style={isNight ? "light" : "dark"} />
       <ScrollView contentContainerStyle={styles.content}>
         <Text style={[styles.time, color]}>{formatTime(time)}</Text>
-        <View style={[styles.art, { backgroundColor: palette.soft }]}>
-          <PillArt size={132} unit={kindOf({ dose_label: alarm.body })} />
+        {/* Durante la llamada el dibujo se encoge: el círculo de voz es lo que se mira. */}
+        <View style={[styles.art, inCall ? styles.artSmall : null, { backgroundColor: palette.soft }]}>
+          <PillArt size={inCall ? 64 : 132} unit={kindOf({ dose_label: alarm.body })} />
         </View>
         <Text accessibilityRole="header" style={[styles.title, color]}>{`${name ? `${name}, es` : "Es"} ${title.charAt(0).toLowerCase()}${title.slice(1)}`}</Text>
         {alarm.body ? <Text style={[styles.body, color]}>{alarm.body}</Text> : null}
         {inCall ? (
           <View style={styles.voice}>
-            <VoiceBars color={palette.foreground} isListening={callState === "listening"} level={level} />
+            <VoiceOrb color={palette.foreground} ink={palette.background} level={level} state={callState} />
             <Text accessibilityLiveRegion="polite" style={[styles.prompt, color]}>{PROMPTS[callState]}</Text>
           </View>
         ) : null}
@@ -89,6 +90,7 @@ const useStyles = makeStyles((theme) => ({
   content: { alignItems: "center", alignSelf: "center", flexGrow: 1, gap: theme.spacing.md, justifyContent: "center", maxWidth: CONTENT_MAX_WIDTH, padding: theme.spacing.mdl, width: "100%" },
   time: theme.type.title,
   art: { alignItems: "center", borderRadius: theme.radius.full, height: 188, justifyContent: "center", width: 188 },
+  artSmall: { height: 96, width: 96 },
   title: { ...theme.type.display, fontSize: theme.headingFont(34), lineHeight: theme.headingFont(41), textAlign: "center" },
   body: { ...theme.type.title, fontFamily: theme.fonts.regular, textAlign: "center" },
   voice: { alignItems: "center", gap: theme.spacing.sm },
