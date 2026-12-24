@@ -7,31 +7,36 @@ the server. To restore one: stop the API, copy the file over the database, start
 import asyncio
 import logging
 import os
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 from app import database
 
 logger = logging.getLogger(__name__)
 
-KEPT_COPIES = 14
+KEPT_DAYS = 14
 CHECK_SECONDS = 6 * 3600
 
 
 def backup_today(folder: Path) -> Path | None:
-    """Makes today's copy if it is missing and deletes the ones that are too old."""
+    """Makes today's copy if it is missing and deletes the old ones by age: /privacidad promises that limit."""
     folder.mkdir(parents=True, exist_ok=True)
     target = folder / f"medivoz-{date.today().isoformat()}.db"
-    if target.exists():
-        return None
+    made = None if target.exists() else _copy_to(target)
+    oldest = f"medivoz-{(date.today() - timedelta(days=KEPT_DAYS - 1)).isoformat()}.db"
+    for copy in folder.glob("medivoz-*.db"):
+        if copy.name < oldest:
+            copy.unlink()
+    return made
+
+
+def _copy_to(target: Path) -> Path:
     # A copy cut short must never look like a good one.
     partial = target.with_suffix(".partial")
     partial.unlink(missing_ok=True)
     with database.engine.connect() as connection:
         connection.exec_driver_sql("VACUUM INTO ?", (str(partial),))
     partial.replace(target)
-    for old in sorted(folder.glob("medivoz-*.db"))[:-KEPT_COPIES]:
-        old.unlink()
     return target
 
 

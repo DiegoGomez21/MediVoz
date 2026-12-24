@@ -29,7 +29,7 @@ h1{{font-size:1.9rem;line-height:1.2}}h2{{margin-top:2.2rem;font-size:1.3rem}}li
 <li>Qué celulares están conectados a cada persona. De cada celular solo se guarda una clave cifrada, no su número ni su ubicación.</li>
 <li>Cuántas veces se usa cada función de voz, sin nombres ni lo que se dijo.</li>
 </ul>
-<p>Los datos de salud son sensibles. Son opcionales, y MediVoz los guarda solo si lo autorizas al empezar.</p>
+<p>Los datos de salud son sensibles. Tú decides cuáles escribir, y MediVoz no guarda ninguno antes de que aceptes al empezar.</p>
 
 <h2>Tu voz y tus órdenes médicas</h2>
 <p>Si aceptas usar la inteligencia artificial, MediVoz envía a OpenCode, un servicio externo que puede funcionar fuera de Colombia:</p>
@@ -49,7 +49,7 @@ h1{{font-size:1.9rem;line-height:1.2}}h2{{margin-top:2.2rem;font-size:1.3rem}}li
 <li>Toca «Mis datos y celulares».</li>
 <li>Toca «Borrar todos los datos» y confirma.</li>
 </ol>
-<p>Se borran de inmediato y no se pueden recuperar. Las copias de seguridad del servidor se eliminan solas a los 14 días.</p>
+<p>Se borran los datos de la persona elegida; si llevas varias, repítelo con cada una. Desaparecen de inmediato de todos los celulares. Siguen hasta 14 días en las copias de seguridad del servidor, que después se eliminan solas. Queda solo la clave cifrada de tu celular, sin tu nombre.</p>
 
 <h2>Tus derechos</h2>
 <p>Según la Ley 1581 de 2012 puedes conocer, corregir y borrar tus datos, y retirar tu autorización. {contact} También puedes presentar una queja ante la Superintendencia de Industria y Comercio.</p>
