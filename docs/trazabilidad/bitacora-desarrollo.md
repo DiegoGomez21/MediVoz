@@ -127,6 +127,22 @@ Registro cronológico de las iteraciones del MVP. Las fechas y hashes salen de `
 - **Publicación:** consentimiento, política de privacidad, borrado de datos, copias y firma propia. Ver ADR-025.
 - **Pruebas:** 304 en el móvil y 461 en el backend.
 
+## 2026-12-24 · Casos límite y rendimiento (0.8.1)
+
+- **Hora del servidor:** usaba la hora universal y desde las 7 p. m. registraba las tomas en el día siguiente. Ahora usa la de Colombia.
+- **Datos imposibles:** números enormes o texto dañado daban un error del servidor; ahora se rechazan. Los errores ya no repiten los datos enviados y el inventario tiene un tope de 100.000 unidades.
+- **Sin conexión:** Hoy, la vista del cuidador y Salud vuelven a cargar solas cada 15 segundos. Si una toma no se guarda, el aviso sale donde la persona está mirando.
+- **Rendimiento:** medido en un emulador de dos núcleos sin tarjeta gráfica, en segundos de procesador que gasta la app:
+
+| Acción | 40 medicinas, Fluido | 8 medicinas, Fluido | 8 medicinas, Ahorro |
+| --- | --- | --- | --- |
+| Abrir la app (14 s) | 8,1 | 5,7 | 4,9 |
+| Abrir Medicinas | 5,6 | 0,8 a 1,3 | 0,7 a 1,5 |
+| Pantalla de voz, saludo y escucha (10 s) | 1,7 a 6,2 | 4,5 a 4,9 | 0,7 |
+
+- **Celulares modestos:** con 3 GB de memoria o menos, MediVoz empieza en «Equilibrado», sin movimiento ni sombras: ya escuchando gasta 0,4 s de cada 10, frente a 2,6 s en «Fluido»; durante el saludo hablado gasta casi igual. La mayor parte es dibujo, que en un celular real hace la tarjeta gráfica. Las pantallas ya no se vuelven a dibujar si llegó lo mismo.
+- **Pruebas:** 309 en el móvil y 471 en el backend. Falta medir en un celular real de gama baja.
+
 ## Próximos pasos
 
 1. Levantar backend y app en el dispositivo y hacer la QA manual del flujo completo, incluida la voz.
